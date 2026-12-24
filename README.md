@@ -6,7 +6,11 @@ An app for watching anime, built on [ani-cli](https://github.com/pystardust/ani-
 
 ## Install
 
-Send or open the one file for your system. Everything Serifu needs is inside, and each file is under 10 MB.
+The files are on the [Releases page](../../releases/latest) of this repository, under *Assets*. They are not among the code, because they are built from it. `make packages` puts new ones in `dist/packages`, a folder that stays on your computer.
+
+Open the one file for your system, or send it to somebody. Everything Serifu needs is inside, and each file is under 10 MB. GitHub writes dots for the spaces in a name.
+
+While this repository is private, only its owner can open the Releases page. Send friends the file itself.
 
 | | File | What to do |
 |---|---|---|

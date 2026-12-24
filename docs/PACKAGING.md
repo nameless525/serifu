@@ -4,16 +4,21 @@ Someone gets one file in a chat, opens it, and watches. `SPEC.md`, section 15, s
 
 1. **Set the version.** `VERSION` in the `Makefile`. Everything else takes it from there.
 2. **Push to the private repository.** The workflow *packages* builds everything on Ubuntu, then installs and uses it on a real Windows and a real Linux. It takes about 15 minutes. Wait until it is green, and look at the pictures in *shots-windows* and *shots-linux*: a test can't see that something is ugly.
-3. **Get the packages** for Windows and Linux:
+3. **Get the packages** for Windows and Linux, with the number of the green run. Without a number, gh takes the newest, green or not:
 
-       gh run download -n packages -D dist/packages
+       gh run list --branch main --status success
+       gh run download <number> -n packages -D dist/packages
 
 4. **Make the one for the Mac** on a Mac. The first line takes less than a minute and is only needed once for each version of ffmpeg:
 
        packaging/ffmpeg/build.sh darwin-universal dist/parts/ffmpeg/darwin-universal
        make web dmg
 
-5. **Send them.** Whoever gets one on Windows sees "Windows protected your PC" and on a Mac "can't be opened". `How to install.txt` says what to press. Serifu is not signed, and nothing in it tries to get around that.
+5. **Put them on the Releases page**, at the commit they were built from. The words after `#` are what the page shows:
+
+       gh release create v0.4.0 --target <commit> --title "Serifu 0.4.0" "dist/packages/Serifu for Windows.zip#Serifu for Windows.zip" …
+
+6. **Send them.** Whoever gets one on Windows sees "Windows protected your PC" and on a Mac "can't be opened". `How to install.txt` says what to press. Serifu is not signed, and nothing in it tries to get around that.
 
 Never send anything called *kit*: those builds take orders from outside. `make packages` fails when one of them gets into a package, and when a package is over 10 MB.
 
