@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	perSecond = fetchtest.PerSecond
-	early     = fetchtest.Early
+	pictures = fetchtest.PerSecond
+	early    = fetchtest.Early
 )
 
 func TestMain(m *testing.M) {
@@ -188,7 +188,7 @@ func has(t *testing.T, file string, n int) {
 		t.Error("there are more pictures than there should be")
 	}
 	m, err := lookMP4(file)
-	if want := float64(n) / perSecond; err != nil || m.seconds < want-0.3 || m.seconds > want+0.3 || !m.early {
+	if want := float64(n) / pictures; err != nil || m.seconds < want-0.3 || m.seconds > want+0.3 || !m.early {
 		t.Errorf("%+v, %v: want %v s", m, err, want)
 	}
 }

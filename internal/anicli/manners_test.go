@@ -17,6 +17,7 @@ import (
 
 	"serifu/internal/downloads"
 	"serifu/internal/fetch/fetchtest"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/model"
 	"serifu/internal/relay"
 	"serifu/internal/store"

@@ -1,6 +1,7 @@
 package anicli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -151,4 +152,50 @@ func FuzzOutput(f *testing.F) {
 			t.Errorf("query %q", cleanQuery(s))
 		}
 	})
+}
+
+// ani-cli writes "_" for all that no file name may have. People see these names.
+func TestNamesReadNaturally(t *testing.T) {
+	const title = `Frieren: Beyond "Journey's" End?`
+	d, _ := another(t, "ep=$(printf '1\\n2\\n' | dmenu -l 20 -p 'Select episode: ')\nt='Frieren: Beyond \"Journey'\"'\"'s\" End?'\n"+
+		"n=\"$ANI_CLI_DOWNLOAD_DIR/$(printf '%s' \"$t Episode $ep\" | tr '<>:\"/\\\\|?*' '_')\"\nprintf 'video %s' $ep >\"$n.mp4\"\nprintf WEBVTT >\"$n.vtt\"\n"+
+		"printf '%s\\tal:1\\t%s\\n' $ep \"$t\" >>\"$ANI_CLI_HIST_DIR/ani-hsts\"\n")
+	d.Store.LearnPick(1, store.Pick{Query: "X", Title: "X"})
+	run := func(dir, ep, title string) string {
+		t.Helper()
+		got, err := (&Downloader{Driver: d}).Run(t.Context(), downloadJob(dir, 1, ep, title), func(downloads.Update) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data, err := os.ReadFile(got.File); string(data) != "video "+ep || got.Subs != strings.TrimSuffix(got.File, ".mp4")+".vtt" {
+			t.Errorf("%+v holds %q, %v", got, data, err)
+		}
+		at, err := filepath.Rel(dir, got.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return filepath.ToSlash(at)
+	}
+	dir := t.TempDir()
+	const name = "Frieren - Beyond 'Journey's' End"
+	if got := run(dir, "1", title); got != name+"/"+name+" Episode 1.mp4" {
+		t.Error(got)
+	}
+	// Another show may get the same name. Neither loses its episode.
+	if got := run(dir, "1", title+"?"); got != name+"/"+name+" Episode 1 (2).mp4" {
+		t.Error(got)
+	}
+	// A folder from an earlier Serifu goes on being the show's, and what is in it stays.
+	dir = t.TempDir()
+	old := filepath.Join(dir, "Frieren_ Beyond _Journey's_ End_")
+	before := filepath.Join(old, "Frieren_ Beyond _Journey's_ End_ Episode 1.mp4")
+	if err := errors.Join(os.Mkdir(old, 0o755), os.WriteFile(before, []byte("before"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(dir, "2", title); got != filepath.Base(old)+"/"+name+" Episode 2.mp4" {
+		t.Error(got)
+	}
+	if data, _ := os.ReadFile(before); string(data) != "before" {
+		t.Error("the older episode was touched")
+	}
 }

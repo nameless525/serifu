@@ -48,6 +48,7 @@ var (
 	errEmpty = errors.New("the server sent nothing")
 	errPage  = errors.New("the server sent something that isn't video")
 	errBroke = errors.New("the connection broke")
+	errQuiet = errors.New("the server says nothing")
 )
 
 // disk is a failure of this computer, which no server can help with.

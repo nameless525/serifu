@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -288,7 +289,7 @@ func TestTwoThousandPieces(t *testing.T) {
 	list, n := "#EXTM3U\n", 2000
 	for i := range n {
 		name := fmt.Sprintf("/p%d.ts", i)
-		s.files[name] = ts(i, i+1, early+float64(i)/perSecond, true, true)
+		s.files[name] = ts(i, i+1, early+float64(i)/pictures, true, true)
 		list += "#EXTINF:0.1,\n" + name + "\n"
 	}
 	s.list(list + "#EXT-X-ENDLIST\n")
@@ -316,5 +317,52 @@ func TestCalm(t *testing.T) {
 	must(t, err)
 	if s.most != 2 {
 		t.Errorf("%d at once", s.most)
+	}
+}
+
+// Whoever watches has to hear of every standstill: of a refusal, and of a server that takes the next
+// request and says nothing.
+func TestAStandstillIsTold(t *testing.T) {
+	for name, refuse := range map[string]bool{"silence": false, "a refusal, then silence": true} {
+		s := serve(t)
+		s.hls(pieces(20))
+		var mu sync.Mutex
+		var told []string
+		enough := make(chan struct{})
+		s.odd = func(w http.ResponseWriter, r *http.Request, _ int) bool {
+			if r.URL.Path != "/p5.ts" {
+				return false
+			}
+			if refuse && s.count("/p5.ts") == 1 {
+				return says(429, w)
+			}
+			select { // says nothing until the download has said so, three times
+			case <-enough:
+				return false
+			case <-r.Context().Done():
+				return true
+			}
+		}
+		file, err := s.get(t.Context(), "/v.m3u8", func(f *Film) {
+			f.AtOnce = 1 // so that nothing else comes meanwhile
+			f.Tell = func(p Progress) {
+				mu.Lock()
+				defer mu.Unlock()
+				if p.Trouble != nil {
+					if told = append(told, p.Trouble.Error()); len(told) == 3 {
+						close(enough)
+					}
+				}
+			}
+		})
+		must(t, err)
+		has(t, file, 200)
+		want := errQuiet.Error()
+		if refuse {
+			want = "HTTP Error 429: Too Many Requests"
+		}
+		if len(told) < 3 || told[0] != want {
+			t.Errorf("%s: %q", name, told)
+		}
 	}
 }

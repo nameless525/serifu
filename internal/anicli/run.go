@@ -152,7 +152,7 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "ani-hsts")); err == nil {
 		if h := store.ParseHistory(data); len(h) > 0 {
-			o.id = h[len(h)-1].ID
+			o.id, o.title = h[len(h)-1].ID, h[len(h)-1].Title
 			if len(o.eps) == 0 {
 				o.eps = []string{h[len(h)-1].Ep} // a lone episode skips the menu
 			}

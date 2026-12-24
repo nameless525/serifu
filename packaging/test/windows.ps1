@@ -149,7 +149,13 @@ function Until-Page($words, $seconds = 60) {
 	Write-Host "   $(Words $w)"
 }
 function Setup-Closed { [void](Until 'the setup to close' 15 { -not (Window '#32770' 'Serifu') }) }
-function Close-Setup { [void][Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Setup-Closed }
+# With the X, unless the window is so large here that its top is out of sight.
+function Close-Setup {
+	$r = New-Object Win+Rect
+	[void][Win]::GetWindowRect($w, [ref]$r)
+	if ($r.T -ge 0) { Click ($r.R - 24) ($r.T + 14) } else { [void][Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+	Setup-Closed
+}
 function Install-Silently {
 	$p = Start-Process $setup '/S' -PassThru -Wait
 	Must ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"

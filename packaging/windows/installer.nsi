@@ -324,6 +324,14 @@ Function ${UN}Glow
 	System::Call 'user32::InvalidateRect(p $Word, p 0, i 1)'
 FunctionEnd
 
+; Closing the window is fine again once everything is done: Escape, and the X, which NSIS keeps grey.
+Function ${UN}LetClose
+	GetDlgItem $0 $HWNDPARENT 2
+	EnableWindow $0 1
+	System::Call 'user32::GetSystemMenu(p $HWNDPARENT, i 0)p.r0'
+	System::Call 'user32::EnableMenuItem(p r0, i 0xF060, i 0)'
+FunctionEnd
+
 ; The page with the progress: a thin bar in our colours, and one line that says what happens.
 Function ${UN}Progress
 	FindWindow $Page "#32770" "" $HWNDPARENT
@@ -528,7 +536,7 @@ Section
 	Call LookForWebView
 	${If} $Missing = 1
 		SetDetailsPrint textonly
-		DetailPrint "Getting the part from Microsoft that shows the window. This takes a minute or two."
+		DetailPrint "Getting one more part from Microsoft. This takes a minute or two."
 		SetDetailsPrint none
 		SetOutPath $PLUGINSDIR
 		File "/oname=webview2.exe" "${WEBVIEW}"
@@ -541,8 +549,7 @@ Section
 SectionEnd
 
 Function Done
-	GetDlgItem $0 $HWNDPARENT 2 ; closing the window is fine from here on
-	EnableWindow $0 1
+	Call LetClose
 	Call Blank
 	${If} $Missing = 1
 		${Say} 0 66 $Text ${INK2} "One part is missing: Microsoft's WebView2, which shows the window. It comes from the internet, and that didn't work just now."
@@ -673,8 +680,7 @@ Section Uninstall
 SectionEnd
 
 Function un.Done
-	GetDlgItem $0 $HWNDPARENT 2
-	EnableWindow $0 1
+	Call un.LetClose
 	Call un.Blank
 	${If} $Left = 1
 		${Say} 0 66 $Text ${INK2} "Serifu is gone, but some of the files you wanted deleted are still there. Another program may have them open."

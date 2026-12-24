@@ -201,8 +201,7 @@ elsewhere:
 	_ = os.RemoveAll(tmp)
 	got, err := collect(stage)
 	if err == nil {
-		learned, _ := d.Driver.Store.Pick(j.ID)
-		err = rename(&got, len(dest), j.Mode, append([]string{learned.Title, p.Title, j.Title.Main}, j.Names...))
+		err = rename(&got, len(dest), j.Mode, append([]string{o.title, p.Title, j.Title.Main}, j.Names...))
 	}
 	if err != nil {
 		return none, err

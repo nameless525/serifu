@@ -147,8 +147,8 @@ func TestSeparateSound(t *testing.T) {
 		}
 		s.files["/"+name+".m3u8"] = []byte(text + "#EXT-X-ENDLIST\n")
 	}
-	list("v", func(from, to int) []byte { return ts(from, to, early+float64(from)/perSecond, true, false) })
-	list("a", func(from, to int) []byte { return ts(from, to, early+float64(from)/perSecond, false, true) })
+	list("v", func(from, to int) []byte { return ts(from, to, early+float64(from)/pictures, true, false) })
+	list("a", func(from, to int) []byte { return ts(from, to, early+float64(from)/pictures, false, true) })
 	list("r", func(from, to int) []byte { // nothing around it, and a tag before each piece
 		return append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), bytes.Repeat(silence(), 86)...)
 	})

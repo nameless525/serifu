@@ -71,6 +71,12 @@ function Window($class, $title) {
 # The words that can be read in a window, whoever draws them.
 function Words($w) { ([Win]::Inside($w) | ForEach-Object { [Win]::Text($_) } | Where-Object { $_ }) -join ' | ' }
 
+function Click($x, $y) {
+	[void][Win]::SetCursorPos([int]$x, [int]$y)
+	Start-Sleep -Milliseconds 250
+	[Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40; [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+}
+
 # Presses with the mouse, as a person does.
 function Press($w, $text) {
 	$c = [Win]::Inside($w) | Where-Object { [Win]::Text($_) -eq $text -and [Win]::Class($_) -eq 'Static' } | Select-Object -First 1
@@ -78,7 +84,5 @@ function Press($w, $text) {
 	$r = New-Object Win+Rect
 	[void][Win]::GetWindowRect($c, [ref]$r)
 	[void][Win]::SetForegroundWindow($w)
-	[void][Win]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
-	Start-Sleep -Milliseconds 250
-	[Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40; [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+	Click (($r.L + $r.R) / 2) (($r.T + $r.B) / 2)
 }

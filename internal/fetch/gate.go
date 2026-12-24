@@ -187,12 +187,12 @@ func (g *gate) refuse(turn int, err error) int {
 	return g.row
 }
 
-// closed says what the gate is closed for, and for how much longer.
-func (g *gate) closed() (why error, left time.Duration) {
+// trouble is what was refused last, as long as nothing has worked since, and when it is tried again.
+func (g *gate) trouble() (why error, wait time.Duration) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if left = time.Until(g.until); left <= 0 {
+	if g.row == 0 {
 		return nil, 0
 	}
-	return g.why, left
+	return g.why, max(time.Until(g.until), 0)
 }

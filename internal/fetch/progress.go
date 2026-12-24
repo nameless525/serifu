@@ -14,13 +14,14 @@ type Progress struct {
 	Rate          float64
 	Left          time.Duration // -1 when it can't be said
 	Piece, Pieces int           // how many are here. 0 of 0 for a plain file
-	Trouble       error         // why nothing is asked for at the moment
-	Wait          time.Duration // and for how much longer
+	Trouble       error         // why nothing comes at the moment
+	Wait          time.Duration // until the next try, 0 when it is under way
 }
 
 const (
-	tellEvery = 250 * time.Millisecond
+	perSecond = 4  // times to look
 	rateOver  = 20 // of those
+	quietFor  = 3  // seconds without a byte before that alone is worth a word
 )
 
 // report tells how it goes until the returned function is called.
@@ -35,6 +36,7 @@ func (g *fetcher) report(tracks *[]*track) (stop func()) {
 	past := []sample{{time.Now(), 0}}
 	var last Progress
 	var told time.Time
+	came := time.Now() // when there last was something new
 	tell := func(end bool) {
 		now := time.Now()
 		g.mu.Lock()
@@ -51,23 +53,29 @@ func (g *fetcher) report(tracks *[]*track) (stop func()) {
 					p.Left = time.Duration(float64(max(p.Total-p.Bytes, 0)) / p.Rate * float64(time.Second))
 				}
 			}
-			last = p
+			last, came = p, now
 			g.Tell(p)
 		}
-		if why, wait := g.gate.closed(); why != nil && !end {
-			if now.Sub(told) >= second {
+		// Told again and again for as long as nothing comes, not only while the gate is closed: a server
+		// may also take the next request and say nothing.
+		if quiet := now.Sub(came); quiet >= second && now.Sub(told) >= second && !end {
+			why, wait := g.gate.trouble()
+			if why == nil && quiet >= quietFor*second {
+				why = errQuiet
+			}
+			if why != nil {
 				told = now
 				p := last
 				p.Trouble, p.Wait = why, wait
 				g.Tell(p)
+				past = append(past[:0], sample{now, p.Bytes})
 			}
-			past = append(past[:0], sample{now, p.Bytes})
 		}
 	}
 	done, ended := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(ended)
-		tick := time.NewTicker(tellEvery)
+		tick := time.NewTicker(second / perSecond)
 		defer tick.Stop()
 		for {
 			select {
