@@ -12,7 +12,7 @@ An app for Windows, Mac and Linux, built on [ani-cli](https://github.com/pystard
 
 <br>
 
-<a href="docs/media/tour.mp4"><img src="docs/media/tour.webp" alt="A search with a typo finds Frieren. A search for something that was said finds the line, and Enter plays the episode from that second. Then the scrubber and the script." width="100%"></a>
+<a href="docs/media/tour.webp"><img src="docs/media/tour.webp" alt="A search with a typo finds Frieren. A search for something that was said finds the line, and Enter plays the episode from that second. Then the scrubber and the script." width="100%"></a>
 
 <sub>Search with typos, find a line by what was said, and play it from that second.</sub>
 
