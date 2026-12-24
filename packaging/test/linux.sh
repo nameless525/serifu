@@ -23,8 +23,10 @@ trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done' EXIT
 now=
 step() { now=$1; echo "== $1"; }
 photo() { import -window root "$shots/$(printf %02d "$(($(find "$shots" -name '*.png' | wc -l) + 1))")-$1.png"; }
+# The page has painted: a window that is still empty has a handful of colours, a page with pictures thousands.
+painted() { [ "$(import -window "$(xdotool search --onlyvisible --class serifu | tail -1)" png:- | identify -format %k png:-)" -gt 2000 ]; }
 fail() {
-	photo "FAILED-${now// /-}" || true
+	photo "FAILED-$(tr -cs 'A-Za-z0-9\n' - <<<"$now")" || true
 	tail -n 40 "$shots"/logs/*.log 2>/dev/null
 	echo "::error::FAILED: $now. $*"
 	exit 1
@@ -88,7 +90,8 @@ until_ 20 page
 until_ 20 xdotool search --onlyvisible --class serifu
 sleep 1
 photo deb-at-once
-sleep 7
+until_ 25 painted
+sleep 2
 photo deb
 xprop -id "$(xdotool search --onlyvisible --class serifu | tail -1)" WM_CLASS _NET_WM_NAME
 step "it ends with its window"
@@ -101,7 +104,8 @@ step "the AppImage opens"
 start appimage "$image"
 until_ 30 page
 until_ 20 xdotool search --onlyvisible --class serifu
-sleep 6
+until_ 25 painted
+sleep 2
 photo appimage
 close_window
 until_ 20 no_page

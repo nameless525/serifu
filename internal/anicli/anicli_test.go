@@ -262,7 +262,7 @@ func TestDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(dir, "Lantern Road_ What_If_", "Lantern Road Episode 2.mp4"); got.File != want || got.Subs != strings.TrimSuffix(want, "mp4")+"vtt" {
+	if want := filepath.Join(dir, "Lantern Road - What-If", "Lantern Road Episode 2.mp4"); got.File != want || got.Subs != strings.TrimSuffix(want, "mp4")+"vtt" {
 		t.Errorf("got %+v, want %s", got, want)
 	}
 	if data, _ := os.ReadFile(got.File); string(data) != "video 720" {

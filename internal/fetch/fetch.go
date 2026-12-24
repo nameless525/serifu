@@ -267,13 +267,13 @@ func (g *fetcher) key(ctx context.Context, address string) ([]byte, error) {
 // further than the time before, though not all the way.
 func (g *fetcher) insist(ctx context.Context, try func(context.Context) (moved bool, err error)) error {
 	for n := 1; ; n++ {
-		began, err := g.gate.enter(ctx)
+		turn, err := g.gate.enter(ctx)
 		if err != nil {
 			return err
 		}
 		moved, err := try(ctx)
 		if err == nil {
-			g.gate.well(began)
+			g.gate.well(turn)
 		}
 		g.gate.leave()
 		var unfit Unfit
@@ -289,7 +289,7 @@ func (g *fetcher) insist(ctx context.Context, try func(context.Context) (moved b
 			n = 0
 			continue
 		}
-		if row := g.gate.refuse(began, err); n >= tries(err) || row >= triesAll {
+		if row := g.gate.refuse(turn, err); n >= tries(err) || row >= triesAll {
 			return &GaveUp{err, max(n, row)}
 		}
 	}

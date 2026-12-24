@@ -5,12 +5,14 @@ package host
 import (
 	"encoding/binary"
 	"errors"
+	"flag"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -77,13 +79,51 @@ func Name(program string) string {
 	return n
 }
 
+// atHome are the folders of whoever started this program, as they were then.
+var atHome = map[string]string{}
+
+func init() {
+	for name, dir := range homes {
+		atHome[name], _ = dir()
+	}
+}
+
+var homes = map[string]func() (string, error){
+	"home": os.UserHomeDir, "config": os.UserConfigDir, "cache": os.UserCacheDir,
+	// Git Bash goes by HOME, which Windows itself doesn't set.
+	"shell": func() (string, error) {
+		if h := os.Getenv("HOME"); filepath.IsAbs(h) {
+			return h, nil
+		}
+		return os.UserHomeDir()
+	},
+}
+
+func inTest() bool { return flag.Lookup("test.v") != nil }
+
+// of finds one of these folders. No test may touch what is somebody's, whatever it forgets, so unless it
+// has named another place it is sent to one that is nobody's.
+func of(name string) (string, error) {
+	dir, err := homes[name]()
+	if err == nil && inTest() && dir == atHome[name] {
+		return filepath.Join(os.TempDir(), "serifu-tests-"+strconv.Itoa(os.Getpid()), name), nil
+	}
+	return dir, err
+}
+
+// Home is the person's own folder. Everything here asks for it with this.
+func Home() (string, error) { return of("home") }
+
+// ShellHome is what ani-cli takes for it when somebody runs it in a terminal.
+func ShellHome() (string, error) { return of("shell") }
+
 // LibraryDir is where the library and the settings are kept.
 func LibraryDir() (string, error) {
-	base, name := os.UserConfigDir, "serifu"
+	base, name := "config", "serifu"
 	if OS == "windows" { // the other one follows people from computer to computer, stills and all
-		base, name = os.UserCacheDir, "Serifu"
+		base, name = "cache", "Serifu"
 	}
-	dir, err := base()
+	dir, err := of(base)
 	return filepath.Join(dir, name), err
 }
 
@@ -106,9 +146,12 @@ var (
 )
 
 func usersDir(d userDir) (string, error) {
-	home, err := os.UserHomeDir()
+	home, err := Home()
 	if err != nil {
 		return "", err
+	}
+	if inTest() { // the desktop only knows the real ones
+		return filepath.Join(home, d.name), nil
 	}
 	if dir := toldDir(d, home); filepath.IsAbs(dir) && dir != filepath.Clean(home) {
 		return dir, nil

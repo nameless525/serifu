@@ -46,7 +46,7 @@ func Chooser() func(ctx context.Context, dir string) (string, error) {
 	}
 	return func(ctx context.Context, dir string) (string, error) {
 		if !filepath.IsAbs(dir) {
-			dir, _ = os.UserHomeDir()
+			dir, _ = Home()
 		}
 		out, err := exec.CommandContext(ctx, program, args(filepath.Clean(dir))...).Output()
 		var exit *exec.ExitError
@@ -59,7 +59,7 @@ func Chooser() func(ctx context.Context, dir string) (string, error) {
 
 // toldDir reads what the desktop calls the folder, which is in the person's own language.
 func toldDir(d userDir, home string) string {
-	config, err := os.UserConfigDir()
+	config, err := of("config")
 	if err != nil {
 		return ""
 	}

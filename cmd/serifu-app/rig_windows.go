@@ -5,6 +5,8 @@
 // SERIFU_RIG=1 takes them on standard input and answers on standard output (give it pipes: a windowed
 // program has no console). SERIFU_RIG=4700 takes them on 127.0.0.1:4700 instead, one caller at a time.
 // SERIFU_RIG_PORT=9333 opens WebView2's debugging port there as well.
+// SERIFU_RIG_SLOW=8000 makes a start take that many milliseconds longer, half of them before the web view is
+// made and half before it loads the page, for a look at what stands there meanwhile.
 //
 // One order a line, and one line back for each, before the next order is read. What fails begins with
 // "error". Orders work while a question is open. When standard input ends, the window closes.
@@ -18,7 +20,8 @@
 //	frame FILE         a picture of the window with its frame, as it is on the screen
 //	print FILE         the same, drawn by the window itself, for when something is in front of it
 //	desktop FILE       a picture of the whole screen
-//	state              what the window, the page and the server are doing, as JSON
+//	state              what the window, the page and the server are doing, as JSON. "mark" is what stands
+//	                   there until the page does: "", "mark" or "line"
 //	bar                the colour that the title bar and the border should have, and the ones they have
 //	windows            all windows of this process
 //	front              brings the window to the front, and says whether it is
@@ -61,16 +64,15 @@ func init() {
 	if port := os.Getenv("SERIFU_RIG_PORT"); port != "" {
 		browserArgs = append(browserArgs, "--remote-debugging-address=127.0.0.1", "--remote-debugging-port="+port)
 	}
+	if ms, _ := strconv.Atoi(os.Getenv("SERIFU_RIG_SLOW")); ms > 0 {
+		wait = time.Duration(ms) * time.Millisecond / 2
+	}
 }
 
 var (
 	shlwapi = windows.NewLazySystemDLL("shlwapi.dll")
 
-	bitBlt                 = gdi32.NewProc("BitBlt")
 	clientToScreen         = user32.NewProc("ClientToScreen")
-	createCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
-	createCompatibleDC     = gdi32.NewProc("CreateCompatibleDC")
-	deleteDC               = gdi32.NewProc("DeleteDC")
 	dwmGetWindowAttribute  = dwmapi.NewProc("DwmGetWindowAttribute")
 	getClassName           = user32.NewProc("GetClassNameW")
 	getDC                  = user32.NewProc("GetDC")
@@ -81,7 +83,6 @@ var (
 	mapVirtualKey          = user32.NewProc("MapVirtualKeyW")
 	printWindow            = user32.NewProc("PrintWindow")
 	releaseDC              = user32.NewProc("ReleaseDC")
-	selectObject           = gdi32.NewProc("SelectObject")
 	sendInput              = user32.NewProc("SendInput")
 	setCursorPos           = user32.NewProc("SetCursorPos")
 	shCreateStreamOnFileEx = shlwapi.NewProc("SHCreateStreamOnFileEx")
@@ -311,7 +312,13 @@ func (r *rig) state() {
 	}
 	title := make([]uint16, 300)
 	getWindowText.Call(a.w.hwnd, uintptr(unsafe.Pointer(&title[0])), 300)
-	s := map[string]any{"url": url, "title": windows.UTF16ToString(title), "alive": a.page.alive, "visible": a.w.visible(), "minimized": a.w.minimized(),
+	mark := ""
+	if a.mark.hwnd != 0 {
+		if mark = "mark"; a.mark.words != "" {
+			mark = "line"
+		}
+	}
+	s := map[string]any{"mark": mark, "url": url, "title": windows.UTF16ToString(title), "alive": a.page.alive, "visible": a.w.visible(), "minimized": a.w.minimized(),
 		"front": inFront(a.w.hwnd), "full": a.w.full, "pageFull": a.page.full, "dpi": dpiOf(a.w.hwnd), "frame": fmt.Sprint(windowRect(a.w.hwnd)), "place": a.w.place(),
 		"player": map[string]bool{"open": a.page.player.Open, "playing": a.page.player.Playing, "controls": a.page.player.Controls},
 		"badge":  a.bar.n, "part": a.bar.part, "room": a.w.room, "asking": a.asking != nil, "crashes": len(a.page.crashes), "version": version}

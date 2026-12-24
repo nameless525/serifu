@@ -34,6 +34,7 @@ func fakePlayer(out string) {
 		}
 		c, err := accept(path)
 		if err != nil {
+			os.WriteFile(out+".err", []byte(err.Error()), 0o600)
 			os.Exit(1)
 		}
 		in := bufio.NewScanner(c)
@@ -96,7 +97,8 @@ func TestFollowsThePlayer(t *testing.T) {
 		select {
 		case g := <-got:
 			if g != want {
-				t.Errorf("got %+v, want %+v", g, want)
+				why, _ := os.ReadFile(log + ".err")
+				t.Fatalf("got %+v, want %+v. The player says: %s", g, want, why)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("no %q report", want.state)

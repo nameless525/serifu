@@ -105,7 +105,7 @@ func (c *Cache) put(key string, v any, at time.Time) *item {
 }
 
 // Get returns the cached value if there is one, refreshing it in the background when older than
-// ttl. With nothing cached it waits for load. Callers asking for the same key share one load.
+// ttl, or always when ttl is 0. With nothing cached it waits for load. Callers asking for the same key share one load.
 func Get[T any](ctx context.Context, c *Cache, key string, ttl time.Duration, load func(context.Context) (T, error)) (T, error) {
 	v, at, ok := Peek[T](c, key)
 	if ok {
@@ -130,7 +130,7 @@ func Get[T any](ctx context.Context, c *Cache, key string, ttl time.Duration, lo
 // wrong, and says nothing.
 func old(at time.Time, ttl time.Duration) bool {
 	age := time.Since(at)
-	return age > ttl || age < 0
+	return age >= ttl || age < 0 // two looks at a clock may see the same time
 }
 
 // start loads in its own time, so a caller who leaves does not waste the work.

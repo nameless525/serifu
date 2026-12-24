@@ -227,13 +227,15 @@ func askVersion(ctx context.Context, path string, args []string) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
-	host.Quiet(cmd)
-	cmd.WaitDelay = time.Second // a wrapper script's child may hold the pipe after the script is gone
-	out, err := cmd.Output()
-	if err != nil {
+	host.Group(cmd) // a wrapper script's child must not live on, nor hold the pipe
+	defer host.EndGroup(cmd)
+	cmd.WaitDelay = time.Second
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if host.Start(cmd) != nil || cmd.Wait() != nil {
 		return ""
 	}
-	first, _, _ := bytes.Cut(out, []byte("\n"))
+	first, _, _ := bytes.Cut(out.Bytes(), []byte("\n"))
 	return string(numberRe.Find(first))
 }
 

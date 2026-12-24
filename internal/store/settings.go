@@ -2,7 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -70,7 +69,7 @@ func Clean(v model.Settings) model.Settings {
 func expand(p string) string {
 	p = strings.TrimSpace(p)
 	if rest, ok := strings.CutPrefix(filepath.ToSlash(p), "~/"); ok {
-		if home, err := os.UserHomeDir(); err == nil {
+		if home, err := host.Home(); err == nil {
 			return filepath.Join(home, rest)
 		}
 	}

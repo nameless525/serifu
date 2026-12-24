@@ -47,6 +47,31 @@ function Keep-Logs {
 # What runs of Serifu, and of what it starts.
 function Alive { Get-Process Serifu, busybox, ffmpeg -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } }
 
+# What stands in the window until the page does. $slow makes the start take so many milliseconds longer.
+function See-Mark($exe, $name, $slow, $times, $size) {
+	$env:SERIFU_RIG_SLOW = $slow
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	Start-Rig $exe
+	Remove-Item env:SERIFU_RIG_SLOW
+	$words = @()
+	foreach ($t in $times) {
+		if ($size -and $clock.ElapsedMilliseconds -lt 5000 -and $t -gt 5000) {
+			Start-Sleep -Milliseconds ([Math]::Max(0, 5000 - $clock.ElapsedMilliseconds))
+			Write-Host "   size: $(Order "size $size")"
+		}
+		Start-Sleep -Milliseconds ([Math]::Max(0, $t - $clock.ElapsedMilliseconds))
+		$at = $clock.ElapsedMilliseconds
+		Shot "$name-$t"
+		$mark = try { (Order 'state' | ConvertFrom-Json).mark } catch { "no answer: $($_.Exception.Message)" }
+		Write-Host "   picture at $at ms, mark '$mark'"
+	}
+	[void](Until 'the first paint' 40 { (Get-Content "$library\serifu.log" -Raw -ErrorAction SilentlyContinue) -match 'first paint' })
+	Shot "$name-painted"
+	[void](Until 'the mark to go' 20 { (Order 'state' | ConvertFrom-Json).mark -eq '' })
+	Must (-not (Select-String -Quiet 'no word of a first paint' "$library\serifu.log")) 'the log has "no word of a first paint"'
+}
+function Start-Afresh { Close-Serifu 0x5E1F; Keep-Logs; Move-Item "$library\serifu.log" "$logs\$($args[0]).log" -Force }
+
 # The window, with everything a person does in it. $exe is a build for tests, its tools beside it.
 function Use-Serifu($exe) {
 	Step 'the window opens' {
@@ -57,8 +82,16 @@ function Use-Serifu($exe) {
 		Start-Sleep -Milliseconds 700; Shot 'window-later'
 		foreach ($o in 'state', 'bar', 'windows', 'front') { Write-Host "   $o`: $(Order $o)" }
 	}
-	Drive welcome home search show play full download
-	Step 'the frame of the window' { Write-Host "   $(Order "frame $Shots\frame.png") $(Order "print $Shots\print.png")" }
+	Drive welcome home search show play
+	Step 'the title bar of the player' {
+		Start-Sleep -Milliseconds 600
+		Write-Host "   $(Order "frame $Shots\player-frame.png") $(Order 'bar')"
+	}
+	Drive full download
+	Step 'the frame of the window' {
+		Write-Host "   $(Order 'bar')"
+		Write-Host "   $(Order "frame $Shots\frame.png") $(Order "print $Shots\print.png")"
+	}
 	Step 'the source is gone' { Stop-Source }
 	Drive offline
 	Start-Source
@@ -288,6 +321,10 @@ try {
 	switch ($What) {
 		'installer' { Try-Setup }
 		'window' {
+			# First of all, because nothing on this machine has used WebView2 before.
+			Step 'the very first start' { See-Mark "$rig\Serifu.exe" 'cold' 0 (200, 1000, 4000); Start-Afresh cold }
+			Step 'a slow start' { See-Mark "$rig\Serifu.exe" 'slow' 8000 (1000, 3500, 6000, 8000); Start-Afresh slow }
+			Step 'a slow start, made smaller meanwhile' { See-Mark "$rig\Serifu.exe" 'slow-sized' 8000 (4000, 6000, 8000) '700 500'; Start-Afresh slow-sized }
 			Use-Serifu "$rig\Serifu.exe"
 			Step 'the installer closes it without a question' { Close-Serifu 0x5E1F }
 			Step 'deleting the library and the downloads' {

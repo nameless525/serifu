@@ -1,10 +1,13 @@
 package doctor
 
 import (
+	"cmp"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,23 +37,27 @@ func TestWhichAniCli(t *testing.T) {
 	t.Setenv("PATH", sys)
 	setting := ""
 	d := &Doctor{Dir: own, Settings: func() model.Settings { return model.Settings{AniCliPath: setting} }}
-	if got := d.AniCli(); got != "" || host.OS == "windows" {
-		t.Skipf("this computer has %s, or doesn't look", got)
+	if got := d.AniCli(); got != "" {
+		t.Skipf("this computer has %s", got)
 	}
 	if d.Last().Ready {
 		t.Error("not ready without ani-cli")
 	}
 	system := script(t, sys, "5.2.4")
-	if d.AniCli() != system {
-		t.Error("the system's should be used")
+	usual := system
+	if host.OS == "windows" { // where whatever has that name is no script for our shell
+		usual = ""
+	}
+	if d.AniCli() != usual {
+		t.Error("the system's should be used, but not on Windows")
 	}
 	mine := script(t, own, "5.10.0")
 	if d.AniCli() != mine {
 		t.Error("our newer copy should be used")
 	}
 	script(t, sys, "5.10.0")
-	if d.AniCli() != system {
-		t.Error("the system's wins a tie")
+	if got := d.AniCli(); got != cmp.Or(usual, mine) {
+		t.Errorf("the system's wins a tie, not %s", got)
 	}
 	setting = script(t, t.TempDir(), "1.0")
 	if d.AniCli() != setting {
@@ -104,11 +111,23 @@ func TestNewer(t *testing.T) {
 
 // Some programs are wrapper scripts. Stopping one leaves its child, which must not hold up the check.
 func TestStuckWrapperIsGivenUp(t *testing.T) {
-	path := hosttest.Program(t, filepath.Join(t.TempDir(), "mpv"), "#!/bin/sh\nsleep 12\necho mpv 1.2.3\n")
+	log := filepath.Join(t.TempDir(), "pid")
+	path := hosttest.Program(t, filepath.Join(t.TempDir(), "mpv"), "#!/bin/sh\nsh -c 'echo $$ >\"$1\"; sleep 60; :' x '"+log+"'\necho mpv 1.2.3\n")
 	began := time.Now()
 	askVersion(t.Context(), path, nil)
 	if d := time.Since(began); d > 6*time.Second {
 		t.Errorf("took %v", d)
+	}
+	data, _ := os.ReadFile(log)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; host.Alive(pid); n++ {
+		if n == 100 {
+			t.Fatal("what it started lives on")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

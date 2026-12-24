@@ -14,6 +14,7 @@ import (
 
 	"serifu/internal/downloads"
 	"serifu/internal/host"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/model"
 	"serifu/internal/subs"
 )
@@ -48,13 +49,10 @@ var known = &downloads.Film{Seconds: 100, Height: 720, Text: true}
 func newShelf(t *testing.T, film *downloads.Film, old func(dir string) string) *shelf {
 	t.Helper()
 	w := &shelf{world: newWorld(t), dir: t.TempDir()}
-	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\nfor a; do last=$a; done\nif [ \"$last\" = - ]; then cat <<'END'\n" + vtt + "END\nelse cat >&2 <<'END'\n" + look + "END\nexit 1\nfi\n"
-	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	ffmpeg := hosttest.Program(t, filepath.Join(t.TempDir(), "ffmpeg"), script)
 	w.FFmpeg = func() string { return ffmpeg }
-	w.do("PUT", "/api/settings", `{"downloadDir":"`+w.dir+`"}`)
+	w.downloadTo(t, w.dir)
 	list := filepath.Join(w.Store.Dir(), "queue.json")
 	if old != nil {
 		os.WriteFile(list, []byte(old(w.dir)), 0o600)
@@ -66,6 +64,13 @@ func newShelf(t *testing.T, film *downloads.Film, old func(dir string) string) *
 	go func() { w.Downloads.Start(ctx); close(ended) }()
 	t.Cleanup(func() { stop(); <-ended })
 	return w
+}
+
+func (w *world) downloadTo(t *testing.T, dir string) {
+	t.Helper()
+	if got := get[model.Settings](t, w.do("PUT", "/api/settings", `{"downloadDir":`+hosttest.JSON(dir)+`}`)); got.DownloadDir != dir {
+		t.Fatalf("downloads go to %q instead of %q", got.DownloadDir, dir)
+	}
 }
 
 func (w *shelf) wait(t *testing.T, key, state string) model.Download {
@@ -170,7 +175,7 @@ func TestPlayingAnOldDownloadOffline(t *testing.T) {
 		file := filepath.Join(dir, "Boat", "1.mp4")
 		os.MkdirAll(filepath.Dir(file), 0o755)
 		os.WriteFile(file, []byte(video), 0o600)
-		return `[{"id":5,"ep":"1","mode":"sub","state":"done","title":{"main":"Old Boat"},"file":"` + file + `","names":["Old Boat"]}]`
+		return `[{"id":5,"ep":"1","mode":"sub","state":"done","title":{"main":"Old Boat"},"file":` + hosttest.JSON(file) + `,"names":["Old Boat"]}]`
 	})
 	w.offline()
 	s := w.play(t, `{"id":5,"ep":"1","mode":"sub"}`)
@@ -250,10 +255,47 @@ func TestServingAFile(t *testing.T) {
 		}
 	}
 	file := filepath.Join(w.dir, "Boat", "Episode 2 sub.mp4")
-	os.Rename(file, file+".moved")
-	os.Symlink(file+".moved", file)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
 	if r := w.do("GET", at, ""); r.Code != 404 {
-		t.Errorf("a link was followed: %d", r.Code)
+		t.Errorf("a file that is gone: %d", r.Code)
+	}
+	// Neither the file nor its folder may lead somewhere else. The second kind anybody can make on Windows.
+	away := t.TempDir()
+	secret := filepath.Join(away, filepath.Base(file))
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	show := filepath.Dir(file)
+	if err := os.Remove(show); err != nil {
+		t.Fatal(err)
+	}
+	hosttest.Junction(t, away, show)
+	if data, err := os.ReadFile(file); string(data) != "secret" {
+		t.Fatalf("the folder leads nowhere: %q %v", data, err)
+	}
+	if r := w.do("GET", at, ""); r.Code != 404 {
+		t.Errorf("a folder that leads elsewhere was followed: %d %s", r.Code, r.Body)
+	}
+	if r := w.do("DELETE", "/api/downloads/1-2-sub?file=1", ""); r.Code != 400 {
+		t.Errorf("deleting through it: %d %s", r.Code, r.Body)
+	}
+	if err := os.Remove(show); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(show, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hosttest.Link(t, secret, file)
+	if data, err := os.ReadFile(file); string(data) != "secret" {
+		t.Fatalf("the link leads nowhere: %q %v", data, err)
+	}
+	if r := w.do("GET", at, ""); r.Code != 404 {
+		t.Errorf("a link was followed: %d %s", r.Code, r.Body)
+	}
+	if data, _ := os.ReadFile(secret); string(data) != "secret" {
+		t.Error("a stranger's file was touched")
 	}
 }
 
@@ -341,7 +383,7 @@ func TestOpeningTheFolder(t *testing.T) {
 	var opened string
 	openFolder = func(dir string) error { opened = dir; _, err := os.Stat(dir); return err }
 	dir := filepath.Join(w.dir, "new", "folder")
-	w.do("PUT", "/api/settings", `{"downloadDir":"`+dir+`"}`)
+	w.downloadTo(t, dir)
 	if r := w.do("POST", "/api/downloads-folder/open", ""); r.Code != 204 || opened != dir {
 		t.Errorf("%d %s, opened %q", r.Code, r.Body, opened)
 	}

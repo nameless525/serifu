@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -121,7 +122,7 @@ func (d *Downloader) Run(ctx context.Context, j downloads.Job, progress func(dow
 		query = j.Names[0]
 	}
 
-	dest := filepath.Join(j.Dir, folderName(j.Title.Main))
+	dest := filepath.Join(j.Dir, folderOf(j.Dir, j.Title.Main))
 	stage := filepath.Join(j.Dir, ".serifu-"+j.Key)
 	tmp := filepath.Join(stage, "tmp")
 	clean := func() error { return errors.Join(os.RemoveAll(stage), os.MkdirAll(tmp, 0o755)) }
@@ -200,7 +201,8 @@ elsewhere:
 	_ = os.RemoveAll(tmp)
 	got, err := collect(stage)
 	if err == nil {
-		err = rename(&got, len(dest), j.Mode)
+		learned, _ := d.Driver.Store.Pick(j.ID)
+		err = rename(&got, len(dest), j.Mode, append([]string{learned.Title, p.Title, j.Title.Main}, j.Names...))
 	}
 	if err != nil {
 		return none, err
@@ -284,17 +286,33 @@ func collect(stage string) (got downloads.Saved, err error) {
 	return got, nil
 }
 
-// folderName leaves room for the names of the episodes where paths are short.
-func folderName(title string) string {
-	name := fsx.SafeName(title)
-	if host.MaxPath > 0 {
-		name = fsx.SafeName(fsx.Shorten(name, 60))
+// folderOf is the name of a show's folder. One that has it from an earlier Serifu keeps it.
+func folderOf(dir, title string) string {
+	names := []string{fsx.OldName(title), fsx.SafeName(title)}
+	for n, name := range names {
+		if host.MaxPath > 0 { // leave room for the names of the episodes
+			name = fsx.Shorten(name, 60)
+		}
+		if i, err := os.Lstat(filepath.Join(dir, name)); n == len(names)-1 || err == nil && i.IsDir() {
+			return name
+		}
+	}
+	return ""
+}
+
+// natural undoes what ani-cli does to the title in a file's name, a "_" for all that is not allowed there.
+func natural(name string, titles []string) string {
+	underscored := strings.NewReplacer("<", "_", ">", "_", ":", "_", `"`, "_", "/", "_", `\`, "_", "|", "_", "?", "_", "*", "_")
+	for _, t := range titles {
+		if rest, ok := strings.CutPrefix(name, underscored.Replace(t)); ok && t != "" && strings.HasPrefix(rest, " Episode ") {
+			return cmp.Or(fsx.Natural(t), "untitled") + rest
+		}
 	}
 	return name
 }
 
 // rename gives the files the names they will keep in a folder whose path is this long.
-func rename(got *downloads.Saved, folder int, mode model.Mode) error {
+func rename(got *downloads.Saved, folder int, mode model.Mode, titles []string) error {
 	room := 240 // of the 255 that disks allow, with something left for endings
 	if host.MaxPath > 0 {
 		room = max(min(room, host.MaxPath-folder-10), 40)
@@ -303,8 +321,7 @@ func rename(got *downloads.Saved, folder int, mode model.Mode) error {
 		if *p == "" {
 			continue
 		}
-		// ani-cli has already left out what no file name may have.
-		name := filepath.Base(*p)
+		name := natural(filepath.Base(*p), titles)
 		name = cmp.Or(strings.TrimLeft(name, " ."), name)
 		if mode == model.Dub { // ani-cli gives both languages the same name, and one would replace the other
 			ext := filepath.Ext(name)
@@ -322,16 +339,23 @@ func rename(got *downloads.Saved, folder int, mode model.Mode) error {
 	return nil
 }
 
-// place moves the files into the show's folder.
+// place moves the files into the show's folder. What is there already stays: it may be of another show,
+// whose name only differs in what no file name may have.
 func place(got downloads.Saved, dest string) (downloads.Saved, error) {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return got, err
+	}
+	taken := func(path string) bool { _, err := os.Lstat(path); return err == nil }
+	name := strings.TrimSuffix(filepath.Base(got.File), filepath.Ext(got.File))
+	free := name
+	for n := 2; taken(filepath.Join(dest, free+filepath.Ext(got.File))) || got.Subs != "" && taken(filepath.Join(dest, free+filepath.Ext(got.Subs))); n++ {
+		free = fmt.Sprintf("%s (%d)", name, n)
 	}
 	for _, p := range []*string{&got.File, &got.Subs} {
 		if *p == "" {
 			continue
 		}
-		to := filepath.Join(dest, filepath.Base(*p))
+		to := filepath.Join(dest, free+filepath.Ext(*p))
 		if err := host.Replace(*p, to); err != nil {
 			return got, err
 		}

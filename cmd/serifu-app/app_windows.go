@@ -29,6 +29,7 @@ type app struct {
 	memory memory
 	w      window
 	page   page
+	mark   mark
 	bar    *taskbar
 
 	server *serve.Server
@@ -77,13 +78,14 @@ func run() error {
 		return nil
 	}
 
-	a.memory = recall(s.keep)
-	a.page.a = a
+	a.memory = recall(s.keep, systemRoom())
+	a.page.a, a.mark.a = a, a
 	a.start() // gets ready while the window opens
 	a.w.onSize = func(minimized bool) {
 		a.page.show(!minimized)
 		if !minimized {
 			a.page.fit()
+			a.mark.fit()
 		}
 	}
 	a.w.onMove = a.page.moved
@@ -215,6 +217,19 @@ func (a *app) explain(title, words string, again func()) {
 }
 
 /* ---------- what the page and the keys want ---------- */
+
+// tone gives the window the colour of what is in it. The player is black in every theme.
+func (a *app) tone() {
+	c := a.memory.Room
+	if a.page.player.Open {
+		c = room{"#000000", true}
+	}
+	if c != a.w.room {
+		a.w.paint(c)
+		a.page.paint(c)
+		a.mark.draw()
+	}
+}
 
 func (a *app) refit() { a.w.fillScreen(a.wantFull || a.page.full) }
 

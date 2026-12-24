@@ -20,12 +20,18 @@ import (
 
 	"serifu/internal/anicli"
 	"serifu/internal/downloads"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/meta"
 	"serifu/internal/model"
 	"serifu/internal/relay"
 	"serifu/internal/store"
 	"serifu/internal/subs"
 )
+
+func TestMain(m *testing.M) {
+	hosttest.Main()
+	os.Exit(m.Run())
+}
 
 const vtt = "WEBVTT\n\n00:10.000 --> 00:12.000\nThe kettle is still broken.\n\n00:20.000 --> 00:22.000\nIt whistles at the wrong time.\n\n01:30.000 --> 01:32.000\nThen it fits right in.\n"
 

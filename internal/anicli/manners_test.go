@@ -265,11 +265,22 @@ func TestWaitingWhenNobodyElseHasIt(t *testing.T) {
 
 // The server that was chosen may have no subtitles while another does.
 func TestSubtitlesFromAnotherServer(t *testing.T) {
-	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg") // which says what the real one says of a plain video
-	if err := os.WriteFile(ffmpeg, []byte("#!/bin/sh\nprintf \"Input #0, mov,mp4,m4a, from 'x':\\n  Duration: 00:24:00.00, start: 0\\n  Stream #0:0: Video: h264 (High), yuv420p, 854x480, 24 fps\\n\" >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	script := "[ \"$1\" = -d ] && printf film >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"\n" +
+	// It says what the real one says of a plain video.
+	t.Run("made up", func(t *testing.T) {
+		otherSubtitles(t, "printf film", hosttest.Program(t, filepath.Join(t.TempDir(), "ffmpeg"), "#!/bin/sh\nprintf \"Input #0, mov,mp4,m4a, from 'x':\\n  Duration: 00:24:00.00, start: 0\\n  Stream #0:0: Video: h264 (High), yuv420p, 854x480, 24 fps\\n\" >&2\nexit 1\n"))
+	})
+	t.Run("real", func(t *testing.T) {
+		film := filepath.Join(t.TempDir(), "film")
+		if err := os.WriteFile(film, bytes.Join(fetchtest.Pieces(4), nil), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		otherSubtitles(t, "cat '"+film+"'", fetchtest.FFmpeg(t))
+	})
+}
+
+func otherSubtitles(t *testing.T, film, ffmpeg string) {
+	t.Helper()
+	script := "[ \"$1\" = -d ] && " + film + " >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"\n" +
 		"printf 'All links:\\n480p A >https://a.example/x.m3u8|||1||\\n1080p B >https://b.example/x.m3u8|||1||https://b.example/broken.vtt\\n1080p C >https://c.example/x.m3u8|||1||https://c.example/en.vtt\\nSelected link:\\n'\n" +
 		"printf '1\\tal:1\\tX\\n' >>\"$ANI_CLI_HIST_DIR/ani-hsts\"\n"
 	d, _ := another(t, script)

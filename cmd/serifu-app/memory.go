@@ -40,13 +40,14 @@ const (
 	leastW, leastH = 480, 400
 )
 
-func recall(dir string) memory {
+// recall reads what is known. The room is the usual one until the page has said its own.
+func recall(dir string, usual room) memory {
 	m := memory{file: filepath.Join(dir, "window.json")}
 	if data, err := os.ReadFile(m.file); err == nil {
 		_ = json.Unmarshal(data, &m)
 	}
 	if _, _, _, ok := m.Room.rgb(); !ok {
-		m.Room = room{"#111110", true}
+		m.Room = usual
 	}
 	return m
 }

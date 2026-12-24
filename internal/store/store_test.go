@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
@@ -191,7 +192,7 @@ func TestSurvivesRestartAndCorruption(t *testing.T) {
 	if set.Subs.Size != 1.6 || set.Subs.Color != "white" || set.Speed != 1.5 || !set.Subs.Shown || !set.AutoNext {
 		t.Errorf("settings = %+v", set)
 	}
-	if i, _ := os.Stat(filepath.Join(dir, "library.json")); i.Mode().Perm() != 0o600 {
+	if i, _ := os.Stat(filepath.Join(dir, "library.json")); host.OS != "windows" && i.Mode().Perm() != 0o600 { // where files have none, the folder of the person protects them
 		t.Errorf("mode = %v", i.Mode())
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".tmp-*")); len(left) > 0 {
@@ -301,7 +302,7 @@ func TestHistoryWrite(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("got:\n%s", got)
 	}
-	if i, _ := os.Stat(path); i.Mode().Perm() != 0o640 {
+	if i, _ := os.Stat(path); host.OS != "windows" && i.Mode().Perm() != 0o640 {
 		t.Errorf("mode changed to %v", i.Mode())
 	}
 	s.WriteHistory(path, 99, "1", "New\tand\nodd")
@@ -328,18 +329,28 @@ func TestHistoryWrite(t *testing.T) {
 }
 
 func TestHistoryPath(t *testing.T) {
-	t.Setenv("HOME", "/h")
+	home, state, own := t.TempDir(), t.TempDir(), t.TempDir()
+	look := func(what string, want ...string) {
+		t.Helper()
+		if got := HistoryPath(); got != filepath.Join(want...) {
+			t.Errorf("%s: %s", what, got)
+		}
+	}
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("ANI_CLI_HIST_DIR", "")
-	if got := HistoryPath(); got != "/h/.local/state/ani-cli/ani-hsts" {
-		t.Error(got)
+	if got := HistoryPath(); !strings.HasPrefix(got, os.TempDir()) {
+		t.Errorf("a test was given the person's own: %s", got)
 	}
-	t.Setenv("XDG_STATE_HOME", "/s")
-	if got := HistoryPath(); got != "/s/ani-cli/ani-hsts" {
-		t.Error(got)
+	if host.OS == "windows" { // which knows nothing of HOME, but Git Bash does
+		t.Setenv("HOME", "")
+		t.Setenv("USERPROFILE", home)
+		look("by itself", home, ".local", "state", "ani-cli", "ani-hsts")
+		home = t.TempDir()
 	}
-	t.Setenv("ANI_CLI_HIST_DIR", "/d")
-	if got := HistoryPath(); got != "/d/ani-hsts" {
-		t.Error(got)
-	}
+	t.Setenv("HOME", home)
+	look("HOME", home, ".local", "state", "ani-cli", "ani-hsts")
+	t.Setenv("XDG_STATE_HOME", state)
+	look("XDG_STATE_HOME", state, "ani-cli", "ani-hsts")
+	t.Setenv("ANI_CLI_HIST_DIR", own)
+	look("ANI_CLI_HIST_DIR", own, "ani-hsts")
 }

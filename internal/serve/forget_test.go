@@ -11,6 +11,7 @@ import (
 
 	"serifu/internal/downloads"
 	"serifu/internal/host"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/model"
 )
 
@@ -125,13 +126,8 @@ func TestForgetLeavesWhatIsNotOurs(t *testing.T) {
 }
 
 func TestForgetNamesAFolderItCantRead(t *testing.T) {
-	if host.OS == "windows" || os.Getuid() == 0 {
-		t.Skip("needs a folder that can't be read")
-	}
 	state, _ := lived(t)
-	dir := filepath.Join(state, "meta")
-	os.Chmod(dir, 0)
-	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	hosttest.Hide(t, filepath.Join(state, "meta"))
 	if err := Forget(state, true, false); err == nil || !strings.Contains(err.Error(), "meta") {
 		t.Errorf("it says %v", err)
 	}
@@ -166,17 +162,22 @@ func TestForgetFollowsNoLinks(t *testing.T) {
 	state, films := lived(t)
 	away := t.TempDir()
 	tree{"1.sub.json": "x", "home.json": "x", "EBWebView/x": "x", "Show/5.mp4": "x"}.put(t, away)
-	link := func(to, from string) {
-		os.RemoveAll(from)
-		if err := os.Symlink(to, from); err != nil {
-			t.Skip(err)
+	link := func(how func(testing.TB, string, string), to, from string) {
+		if err := os.RemoveAll(from); err != nil {
+			t.Fatal(err)
 		}
+		how(t, to, from)
 	}
-	link(away, filepath.Join(state, "cues", "13"))
-	link(away, filepath.Join(state, "meta"))
-	link(away, filepath.Join(state, "window"))
-	link(filepath.Join(away, "home.json"), filepath.Join(state, "saved.json"))
-	link(filepath.Join(away, "Show"), filepath.Join(films, "Show"))
+	link(hosttest.Junction, away, filepath.Join(state, "cues", "13"))
+	link(hosttest.Junction, away, filepath.Join(state, "meta"))
+	link(hosttest.Junction, away, filepath.Join(state, "window"))
+	link(hosttest.Junction, away, filepath.Join(state, "stand-ins"))
+	link(hosttest.Junction, filepath.Join(away, "Show"), filepath.Join(films, "Show"))
+	if t.Run("a file", func(t *testing.T) {
+		link(hosttest.Link, filepath.Join(away, "home.json"), filepath.Join(state, "saved.json"))
+	}); t.Failed() {
+		return
+	}
 	jobs, _ := json.Marshal([]downloads.Job{{Dir: films, Download: model.Download{ID: 1, Ep: "5", Mode: model.Sub, State: "done", File: filepath.Join(films, "Show", "5.mp4")}},
 		{Dir: films, Download: model.Download{ID: 1, Ep: "6", Mode: model.Sub, State: "done", File: filepath.Join(away, "home.json")}}})
 	tree{"downloads.json": string(jobs)}.put(t, state)
@@ -190,9 +191,6 @@ func TestForgetFollowsNoLinks(t *testing.T) {
 }
 
 func TestForgetGoesOn(t *testing.T) {
-	if host.OS == "windows" || os.Getuid() == 0 {
-		t.Skip("needs a folder that can't be written to")
-	}
 	state, films := lived(t)
 	tree{"Locked/9.mp4": "x"}.put(t, films)
 	var jobs []downloads.Job
@@ -201,10 +199,8 @@ func TestForgetGoesOn(t *testing.T) {
 	jobs = append([]downloads.Job{{Dir: films, Download: model.Download{ID: 1, Ep: "9", Mode: model.Sub, State: "done", File: filepath.Join(films, "Locked", "9.mp4")}}}, jobs...)
 	data, _ = json.Marshal(jobs)
 	tree{"downloads.json": string(data)}.put(t, state)
-	for _, d := range []string{filepath.Join(films, "Locked"), filepath.Join(state, "stills")} {
-		os.Chmod(d, 0o500)
-		t.Cleanup(func() { os.Chmod(d, 0o700) })
-	}
+	hosttest.Keep(t, filepath.Join(films, "Locked", "9.mp4"))
+	hosttest.Keep(t, filepath.Join(state, "stills", "12-1.jpg"))
 	err := Forget(state, true, true)
 	if err == nil || !strings.Contains(err.Error(), "9.mp4") || !strings.Contains(err.Error(), "stills/12-1.jpg") {
 		t.Errorf("it says %v", err)

@@ -7,7 +7,7 @@ import (
 
 func TestMemory(t *testing.T) {
 	dir := t.TempDir()
-	m := recall(dir)
+	m := recall(dir, night)
 	if m.Room != (room{"#111110", true}) || m.Place != (place{}) {
 		t.Fatalf("a new one is %+v", m)
 	}
@@ -15,13 +15,13 @@ func TestMemory(t *testing.T) {
 	if err := m.save(); err != nil {
 		t.Fatal(err)
 	}
-	if got := recall(dir); got != m {
+	if got := recall(dir, night); got != m {
 		t.Errorf("got %+v, want %+v", got, m)
 	}
 	if err := os.WriteFile(m.file, []byte(`{"room":{"bg":"red"},"pl`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := recall(dir); got.Room.BG != "#111110" {
+	if got := recall(dir, night); got.Room.BG != "#111110" {
 		t.Errorf("a broken file gives %+v", got)
 	}
 }

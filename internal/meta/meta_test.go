@@ -48,8 +48,16 @@ func TestCacheServesStaleThenRefreshes(t *testing.T) {
 	if v, _ := Get(t.Context(), c, "a/b", 0, load); v != 1 {
 		t.Errorf("stale value should come at once, got %d", v)
 	}
-	if k := <-fresh; k != "a/b" {
-		t.Error(k)
+	select {
+	case k := <-fresh:
+		if k != "a/b" {
+			t.Error(k)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("it was never refreshed")
+	}
+	if now := time.Now(); !old(now.Add(-time.Hour), time.Hour) || old(now.Add(-time.Hour), 2*time.Hour) || !old(now.Add(time.Hour), 2*time.Hour) {
+		t.Error("what is as old as it may be is old, and so is what comes from the future")
 	}
 	if v, _, ok := Peek[int](NewCache(c.dir), "a/b"); !ok || v != 2 {
 		t.Errorf("on disk: %d %v", v, ok)

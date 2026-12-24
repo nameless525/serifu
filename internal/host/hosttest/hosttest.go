@@ -2,6 +2,7 @@
 package hosttest
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,4 +61,38 @@ func Program(t testing.TB, path, script string) string {
 // Path is a PATH with these folders in front of the usual ones.
 func Path(dirs ...string) string {
 	return strings.Join(append(dirs, os.Getenv("PATH")), string(filepath.ListSeparator))
+}
+
+// Link makes from a symbolic link to a file or a folder. Where only some may do that, the test ends here.
+func Link(t testing.TB, to, from string) {
+	t.Helper()
+	if err := os.Symlink(filepath.FromSlash(to), filepath.FromSlash(from)); err != nil {
+		if host.Symlinks {
+			t.Fatal(err)
+		}
+		t.Skip(err)
+	}
+}
+
+// Junction makes from another way into the folder to, by the means that everybody has on Windows.
+func Junction(t testing.TB, to, from string) {
+	t.Helper()
+	if err := junction(to, from); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Keep makes sure that a file can't be deleted before the test is over.
+func Keep(t testing.TB, file string) { t.Helper(); keep(t, file) }
+
+// Hide makes a folder unreadable for the rest of the test.
+func Hide(t testing.TB, dir string) { t.Helper(); hide(t, dir) }
+
+// JSON is a string as JSON has it, with its quotes. The paths of Windows are full of backslashes.
+func JSON(s string) string {
+	data, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
 }

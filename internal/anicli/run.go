@@ -30,6 +30,7 @@ type outcome struct {
 	menu   []string // the "N title" lines, empty when a lone result skipped the menu
 	picked string   // the line the bridge chose
 	id     int      // the AniList id ani-cli really picked, from its history
+	title  string   // and what it calls that show
 	err    *model.Error
 	pages  [keepFirst]page // what the source answered to the first requests, when that may be kept
 	old    bool            // one of its pages was from earlier

@@ -27,7 +27,7 @@ func HistoryPath() string {
 	if dir == "" {
 		state := os.Getenv("XDG_STATE_HOME")
 		if state == "" {
-			home, err := os.UserHomeDir()
+			home, err := host.ShellHome()
 			if err != nil {
 				return ""
 			}

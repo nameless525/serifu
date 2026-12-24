@@ -61,14 +61,47 @@ func ReadJSON(path string, v any) error {
 // reserved are names that Windows takes for devices, whatever comes after a dot.
 var reserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.|$)`)
 
-// SafeName makes a title usable as a file name on any system.
-func SafeName(s string) string {
+var (
+	apartRe    = regexp.MustCompile(`\s+[:/\\|*]+\s*|[:/\\|*]+\s+`)
+	togetherRe = regexp.MustCompile(`[:/\\|*]+`)
+	spaceRe    = regexp.MustCompile(`\s+`)
+)
+
+// Natural writes what no file name may have the way a person would: "Road: What/If?" is "Road - What-If".
+func Natural(s string) string {
 	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '<':
+			return '('
+		case r == '>':
+			return ')'
+		case r == '"':
+			return '\''
+		case unicode.IsSpace(r):
+			return ' '
+		case r == '?' || unicode.IsControl(r) || r == utf8.RuneError:
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.Trim(s, ` :/\|*`)
+	return spaceRe.ReplaceAllString(togetherRe.ReplaceAllString(apartRe.ReplaceAllString(s, " - "), "-"), " ")
+}
+
+// SafeName makes a title usable as a file name on any system.
+func SafeName(s string) string { return usable(Natural(strings.TrimLeft(s, ` .:/\|*`))) }
+
+// OldName is what SafeName said until 1.1, for the folders that are there already.
+func OldName(s string) string {
+	return usable(strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`<>:"/\|?*`, r) || unicode.IsControl(r) || r == utf8.RuneError {
 			return '_'
 		}
 		return r
-	}, s)
+	}, s))
+}
+
+func usable(s string) string {
 	if s = strings.Trim(cut(strings.Trim(s, " ."), 120), " ."); s == "" {
 		return "untitled"
 	}

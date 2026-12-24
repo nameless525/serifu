@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -185,17 +184,6 @@ func TestActiveContentIsNeverLabelledAsSuch(t *testing.T) {
 		}
 		up.Close()
 	}
-}
-
-func descriptors(t *testing.T) int {
-	t.Helper()
-	d, err := os.Open("/dev/fd")
-	if err != nil {
-		t.Skip(err)
-	}
-	defer d.Close()
-	names, _ := d.Readdirnames(-1)
-	return len(names)
 }
 
 // Starting and leaving many streams at every stage leaves nothing behind.

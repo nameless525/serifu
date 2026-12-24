@@ -104,6 +104,12 @@ func (f environmentDone) EnvironmentCompleted(hr webviewloader.HRESULT, env *web
 /* ---------- making it ---------- */
 
 func (p *page) create() {
+	p.a.mark.begin()
+	if wait > 0 && p.tries == 0 {
+		p.tries++
+		p.a.w.after(wait, p.create)
+		return
+	}
 	p.round++
 	round := p.round
 	// Set here, because the call for it comes after the first white frame.
@@ -116,6 +122,7 @@ func (p *page) create() {
 			p.notMade(fmt.Errorf("the environment: %w", orUnknown(err)))
 			return
 		}
+		trace("environment made")
 		env.addRef()
 		p.env = env
 		h := handle(func(hr, controller uintptr) {
@@ -173,6 +180,7 @@ func (p *page) made(controller *com) {
 	p.controller, p.view, p.tries = controller, view, 0
 	trace("web view made")
 	p.paint(p.a.w.room)
+	p.a.mark.raise()
 	p.fit()
 	report("showing the web view", controller.call(controllerPutVisible, number(!p.a.w.minimized())))
 	if c4, err := controller.as("97D418D5-A426-4E49-A151-E1A10F327D9E"); err == nil {
@@ -188,6 +196,7 @@ func (p *page) made(controller *com) {
 			return
 		}
 		report("the start script", failed(hr))
+		trace("web view ready")
 		p.ready = true
 		if p.server != "" {
 			p.open(p.server)
@@ -310,6 +319,9 @@ func (p *page) open(server string) {
 	}
 	if p.alive { // the last server is gone, but the page may still know what it could not save
 		p.leave(load)
+	} else if wait > 0 {
+		p.a.w.after(wait, load)
+		wait = 0
 	} else {
 		load()
 	}
@@ -348,6 +360,7 @@ func (p *page) tell(event string, detail any) {
 // gone starts the page again after a crash, without a word unless that keeps happening.
 func (p *page) gone(browser bool) {
 	p.alive, p.full, p.player = false, false, told{}
+	p.a.tone()
 	p.a.refit()
 	p.a.bar.show(0, -1)
 	now := time.Now()
@@ -417,6 +430,7 @@ func (p *page) listen() {
 		trace("page arrived")
 		// A new page starts from nothing, and says so only when there is something.
 		p.alive, p.player = true, told{}
+		p.a.tone()
 		p.a.bar.show(0, -1)
 	})
 	v.on(viewOnNavigated, "loading", func(_, b uintptr) {
@@ -425,6 +439,12 @@ func (p *page) listen() {
 		if args.num(success) != 0 {
 			trace("page loaded")
 			p.retries = 0
+			p.a.w.after(3*time.Second, func() { // it should have said that it has painted
+				if p.round == round && p.alive && p.a.mark.on {
+					trace("no word of a first paint")
+					p.a.mark.end()
+				}
+			})
 			return
 		}
 		why := args.num(status)
@@ -516,12 +536,12 @@ func (p *page) received(words string, later func(func())) {
 		c := room{m.BG, m.Dark}
 		if _, _, _, ok := c.rgb(); ok {
 			p.a.memory.Room = c
-			p.a.w.paint(c)
-			p.paint(c)
+			p.a.tone()
 			p.a.remember()
 		}
 	case "player":
 		p.player = m
+		p.a.tone()
 	case "badge":
 		part := -1.0
 		if m.Part != nil && *m.Part > 0 { // nothing yet looks better as a bar that only moves
@@ -532,6 +552,7 @@ func (p *page) received(words string, later func(func())) {
 		later(func() { p.a.folder(m.Dir) })
 	case "painted":
 		trace("first paint")
+		p.a.mark.end()
 	case "left":
 		if p.left != nil {
 			later(func() {
@@ -546,6 +567,9 @@ func (p *page) received(words string, later func(func())) {
 		}
 	}
 }
+
+// wait makes a start slower. Only a build for tests sets it.
+var wait time.Duration
 
 // listener hears what only a build for tests understands.
 var listener func(words string)

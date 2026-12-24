@@ -90,16 +90,16 @@ func retryAfter(h http.Header, now time.Time) time.Duration {
 type gate struct {
 	most int
 
-	mu      sync.Mutex
-	change  chan struct{} // closed at every change
-	limit   int
-	busy    int
-	level   int       // the next wait is 1, 2, 4 ... seconds
-	row     int       // refusals since something last worked
-	good    int       // what worked since the last refusal
-	until   time.Time // when it opens again
-	refused time.Time // when it closed
-	why     error
+	mu     sync.Mutex
+	change chan struct{} // closed at every change
+	limit  int
+	busy   int
+	level  int       // the next wait is 1, 2, 4 ... seconds
+	row    int       // refusals since something last worked
+	good   int       // what worked since the last refusal
+	until  time.Time // when it opens again
+	turn   int       // how often it has closed
+	why    error
 }
 
 func newGate(most int) *gate { return &gate{most: most, limit: most, change: make(chan struct{})} }
@@ -109,10 +109,10 @@ func (g *gate) changed() {
 	g.change = make(chan struct{})
 }
 
-func (g *gate) enter(ctx context.Context) (began time.Time, err error) {
+func (g *gate) enter(ctx context.Context) (turn int, err error) {
 	for {
 		if ctx.Err() != nil {
-			return began, ctx.Err()
+			return 0, ctx.Err()
 		}
 		g.mu.Lock()
 		limit, wait := g.limit, time.Until(g.until)
@@ -121,8 +121,9 @@ func (g *gate) enter(ctx context.Context) (began time.Time, err error) {
 		}
 		if wait <= 0 && g.busy < limit {
 			g.busy++
+			turn = g.turn
 			g.mu.Unlock()
-			return time.Now(), nil
+			return turn, nil
 		}
 		change := g.change
 		g.mu.Unlock()
@@ -147,10 +148,10 @@ func (g *gate) leave() {
 }
 
 // well is told of what worked. When it began before the last refusal it says nothing of what is now.
-func (g *gate) well(began time.Time) {
+func (g *gate) well(turn int) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if began.Before(g.refused) {
+	if turn != g.turn {
 		return
 	}
 	if g.good++; g.good%10 == 0 {
@@ -165,14 +166,14 @@ func (g *gate) well(began time.Time) {
 
 // refuse closes the gate. Requests that were already under way when it last closed count as the same
 // refusal. It returns how many there were in a row.
-func (g *gate) refuse(began time.Time, err error) int {
+func (g *gate) refuse(turn int, err error) int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now, wait := time.Now(), time.Duration(0)
-	if !began.Before(g.refused) {
+	if turn == g.turn {
 		wait = min(second<<g.level, maxWait*second)
 		g.level = min(g.level+1, 5)
-		g.row, g.good, g.refused, g.why = g.row+1, 0, now, err
+		g.row, g.good, g.turn, g.why = g.row+1, 0, g.turn+1, err
 		g.limit = max(g.limit/2, 1)
 	}
 	var s *status

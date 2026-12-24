@@ -8,8 +8,9 @@ import (
 )
 
 var odd = map[string]string{
-	"Lantern Road": "Lantern Road", "What/If?": "What_If_", `a<b>c:d"e/f\g|h?i*j`: "a_b_c_d_e_f_g_h_i_j", "": "untitled", "...": "untitled", " .hidden. ": "hidden",
-	"Ends with dots...": "Ends with dots", "a\x00b\nc": "a_b_c", "台詞": "台詞",
+	"Lantern Road": "Lantern Road", "What/If?": "What-If", `a<b>c:d"e/f\g|h?i*j`: "a(b)c-d'e-f-g-hi-j", "": "untitled", "...": "untitled", " .hidden. ": "hidden",
+	"Ends with dots...": "Ends with dots", "a\x00b\nc": "ab c", "Frieren: Beyond Journey’s End": "Frieren - Beyond Journey’s End", "Re:Zero": "Re-Zero", "Fate/Zero": "Fate-Zero", "A / B |C": "A - B - C", "Who? Me: *Really*?": "Who Me - Really",
+	": Road :": "Road", "???": "untitled", "../../up": "up", "K-On!!": "K-On!!", "台詞": "台詞",
 	"CON": "_CON", "nul": "_nul", "Aux.mp4": "_Aux.mp4", "com1": "_com1", "LPT9.x.y": "_LPT9.x.y", "COM¹": "_COM¹", "con .txt": "_con .txt", "CONOUT$": "_CONOUT$",
 	"Con Artist": "Con Artist", "Null": "Null", "com": "com", "COM10": "COM10", "Aux Champs": "Aux Champs",
 }
@@ -40,6 +41,14 @@ func TestSafeNamesAreFiles(t *testing.T) {
 			t.Errorf("%q became %v, %v", name, list, err)
 		}
 		os.Remove(filepath.Join(dir, name))
+	}
+}
+
+func TestOldNames(t *testing.T) {
+	for in, want := range map[string]string{"Frieren: Beyond": "Frieren_ Beyond", "What/If?": "What_If_", "Gintama.": "Gintama", "": "untitled", "nul": "_nul"} {
+		if got := OldName(in); got != want {
+			t.Errorf("OldName(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -17,6 +17,9 @@ func TestMain(m *testing.M) {
 	for _, v := range []string{"HTTP_PROXY", "HTTPS_PROXY"} { // nothing here may reach the network
 		os.Setenv(v, "http://127.0.0.1:1")
 	}
+	for _, v := range []string{"ANI_CLI_HIST_DIR", "XDG_STATE_HOME"} { // nor read what somebody watched
+		os.Unsetenv(v)
+	}
 	os.Exit(m.Run())
 }
 

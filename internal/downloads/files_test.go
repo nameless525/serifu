@@ -1,6 +1,8 @@
 package downloads
 
 import (
+	"bytes"
+	"cmp"
 	"io"
 	"os"
 	"os/exec"
@@ -9,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"serifu/internal/fetch/fetchtest"
+	"serifu/internal/host"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/model"
 )
 
@@ -40,7 +45,7 @@ func TestDeletingAFile(t *testing.T) {
 		now     func(p place) string             // the download folder of today, if it is another
 		refused bool
 		gone    []string // paths under dir
-		stay    []string // paths under dir, or absolute
+		stay    []string // paths under dir, or under out when they start with a slash
 	}{
 		"empty show folder": {
 			make: func(p place) (string, string) { return p.dir, put(t, p.dir+"/Show/1.mp4") },
@@ -76,7 +81,7 @@ func TestDeletingAFile(t *testing.T) {
 		"a link": {
 			make: func(p place) (string, string) {
 				os.MkdirAll(p.dir+"/Show", 0o755)
-				os.Symlink(put(t, p.out+"/1.mp4"), p.dir+"/Show/1.mp4")
+				hosttest.Link(t, put(t, p.out+"/1.mp4"), p.dir+"/Show/1.mp4")
 				return p.dir, p.dir + "/Show/1.mp4"
 			},
 			refused: true, stay: []string{"Show/1.mp4", "/1.mp4"},
@@ -84,7 +89,7 @@ func TestDeletingAFile(t *testing.T) {
 		"through a linked folder": {
 			make: func(p place) (string, string) {
 				put(t, p.out+"/1.mp4")
-				os.Symlink(p.out, p.dir+"/Show")
+				hosttest.Junction(t, p.out, p.dir+"/Show")
 				return p.dir, p.dir + "/Show/1.mp4"
 			},
 			refused: true, stay: []string{"Show", "/1.mp4"},
@@ -131,7 +136,7 @@ func TestDeletingAFile(t *testing.T) {
 				}
 			}
 			for _, x := range c.stay {
-				if filepath.IsAbs(x) {
+				if strings.HasPrefix(x, "/") {
 					x = p.out + x
 				} else {
 					x = filepath.Join(p.dir, x)
@@ -213,8 +218,8 @@ func TestOnlyRegularFilesOfTheQueueAreOpened(t *testing.T) {
 	dir, out := t.TempDir(), t.TempDir()
 	put(t, dir+"/Show/1.mp4")
 	put(t, out+"/1.mp4")
-	os.Symlink(out+"/1.mp4", dir+"/Show/2.mp4")
-	os.Symlink(out, dir+"/Linked")
+	hosttest.Junction(t, out, dir+"/Linked")
+	hosttest.Link(t, out+"/1.mp4", dir+"/Show/2.mp4")
 	for file, ok := range map[string]bool{dir + "/Show/1.mp4": true, dir + "/Show/2.mp4": false, dir + "/Linked/1.mp4": false, dir + "/Show": false, out + "/1.mp4": false, "": false} {
 		f, _, err := done(t, dir, dir, file, "").OpenFile("1-1-sub")
 		if (err == nil) != ok {
@@ -273,11 +278,52 @@ func TestReadLook(t *testing.T) {
 	}
 }
 
-// The same with the real ffmpeg: HEVC as it comes out of a stream, with subtitles in it.
+func run(t *testing.T, ffmpeg string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command(ffmpeg, append([]string{"-nostdin", "-v", "error"}, args...)...).CombinedOutput()
+	if err != nil {
+		return cmp.Or(strings.TrimSpace(string(out)), err.Error())
+	}
+	return ""
+}
+
+// The same with the real ffmpeg, which can be the small one that comes with Serifu.
 func TestFitAndText(t *testing.T) {
+	ffmpeg, dir := fetchtest.FFmpeg(t), t.TempDir()
+	stream, vtt, file := filepath.Join(dir, "in.ts"), filepath.Join(dir, "s.vtt"), filepath.Join(dir, "x: ü.mp4")
+	if host.OS == "windows" {
+		file = filepath.Join(dir, "x ü.mp4")
+	}
+	film := bytes.Join(fetchtest.Pieces(4), nil)
+	os.WriteFile(stream, film, 0o600)
+	os.WriteFile(vtt, []byte("WEBVTT\n\n00:01.000 --> 00:02.000\nThe kettle is still broken.\n"), 0o600)
+	if problem := run(t, ffmpeg, "-i", stream, "-i", vtt, "-map", "0", "-map", "1", "-c", "copy", "-bsf:a", "aac_adtstoasc", "-c:s", "mov_text", file); problem != "" {
+		t.Fatal(problem)
+	}
+	if f := Fit(t.Context(), ffmpeg, file); f == nil || !f.Text || f.odd || f.Height == 0 || f.Seconds < 3 || f.Seconds > 5 {
+		t.Fatalf("%+v", f)
+	}
+	if s, err := Text(t.Context(), ffmpeg, file); err != nil || !strings.HasPrefix(string(s), "WEBVTT") || !strings.Contains(string(s), "kettle") {
+		t.Errorf("%q, %v", s, err)
+	}
+	// A stream that only goes by the name of an mp4 is made into one.
+	os.WriteFile(file, film, 0o600)
+	if f := Fit(t.Context(), ffmpeg, file); f == nil || !f.odd || f.Text {
+		t.Errorf("%+v", f)
+	}
+	if again, ok := Look(t.Context(), ffmpeg, file); !ok || again.odd || again.Seconds < 3 {
+		t.Errorf("%+v", again)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 3 {
+		t.Errorf("left behind %v", left)
+	}
+}
+
+// HEVC as it comes out of a stream, with subtitles in it. Only a large ffmpeg can make that.
+func TestFitHEVC(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("no ffmpeg here")
+		t.Skip("no ffmpeg here that can make the clip")
 	}
 	dir := t.TempDir()
 	vtt, file := filepath.Join(dir, "s.vtt"), filepath.Join(dir, "x.mp4")

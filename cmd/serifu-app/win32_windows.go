@@ -17,6 +17,9 @@ var (
 	comctl32 = windows.NewLazySystemDLL("comctl32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
+	beginPaint                    = user32.NewProc("BeginPaint")
+	drawText                      = user32.NewProc("DrawTextW")
+	endPaint                      = user32.NewProc("EndPaint")
 	adjustWindowRectExForDpi      = user32.NewProc("AdjustWindowRectExForDpi")
 	allowSetForegroundWindow      = user32.NewProc("AllowSetForegroundWindow")
 	createWindowEx                = user32.NewProc("CreateWindowExW")
@@ -61,6 +64,14 @@ var (
 	translateMessage              = user32.NewProc("TranslateMessage")
 	updateWindow                  = user32.NewProc("UpdateWindow")
 
+	bitBlt                      = gdi32.NewProc("BitBlt")
+	createCompatibleBitmap      = gdi32.NewProc("CreateCompatibleBitmap")
+	createCompatibleDC          = gdi32.NewProc("CreateCompatibleDC")
+	createFont                  = gdi32.NewProc("CreateFontW")
+	deleteDC                    = gdi32.NewProc("DeleteDC")
+	selectObject                = gdi32.NewProc("SelectObject")
+	setBkMode                   = gdi32.NewProc("SetBkMode")
+	setTextColor                = gdi32.NewProc("SetTextColor")
 	createSolidBrush            = gdi32.NewProc("CreateSolidBrush")
 	deleteObject                = gdi32.NewProc("DeleteObject")
 	dwmSetWindowAttribute       = dwmapi.NewProc("DwmSetWindowAttribute")
@@ -77,6 +88,7 @@ const (
 	wmMove            = 0x0003
 	wmSize            = 0x0005
 	wmSetFocus        = 0x0007
+	wmPaint           = 0x000F
 	wmClose           = 0x0010
 	wmQueryEndSession = 0x0011
 	wmQuit            = 0x0012
@@ -96,6 +108,8 @@ const (
 	closeWithoutAsking = 0x5E1F // the wParam that the installer sends with wmClose
 
 	wsOverlappedWindow = 0x00CF0000
+	wsChild            = 0x40000000
+	wsClipSiblings     = 0x04000000
 	wsClipChildren     = 0x02000000
 	wsMaximize         = 0x01000000
 
@@ -110,6 +124,7 @@ const (
 	swpNoMove       = 0x0002
 	swpNoZOrder     = 0x0004
 	swpNoActivate   = 0x0010
+	swpShowWindow   = 0x0040
 	swpFrameChanged = 0x0020
 	swpNoOwnerZ     = 0x0200
 
@@ -142,6 +157,15 @@ type windowClass struct {
 	Cursor, Background  uintptr
 	MenuName, ClassName *uint16
 	SmallIcon           uintptr
+}
+
+type paintStruct struct {
+	DC      uintptr
+	Erase   int32
+	Area    rect
+	Restore int32
+	Update  int32
+	_       [32]byte
 }
 
 type placement struct {

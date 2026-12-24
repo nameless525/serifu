@@ -4,7 +4,7 @@
 //
 // Each step says that it worked, or the program stops with what went wrong and a picture. SHOTS is where
 // pictures go. SCREEN is a command that photographs the whole screen into the file it is given.
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -82,7 +82,7 @@ async function click(selector) {
 let shot = readdirSync(shots).length;
 async function look(name) {
   const file = join(shots, `${String(++shot).padStart(2, "0")}-${name}.png`);
-  if (process.env.SCREEN) execFileSync(process.env.SCREEN, [file], { shell: process.platform === "win32", stdio: "inherit" });
+  if (process.env.SCREEN) execSync(`${process.env.SCREEN} "${file}"`, { stdio: "inherit" });
   else writeFileSync(file, Buffer.from((await ask("Page.captureScreenshot")).data, "base64"));
 }
 
