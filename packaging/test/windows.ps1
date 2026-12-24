@@ -97,9 +97,187 @@ function Close-Serifu($wparam) {
 	[void](Until 'everything that Serifu started to end' 10 { -not (Alive) })
 }
 
+# ---- the setup
+
+$listing = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Serifu'
+$start = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Serifu.lnk"
+$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Serifu.lnk'
+
+function Open-Setup($file, $name) {
+	Start-Process $file
+	$script:w = Until 'the window of the setup' 20 { Window '#32770' 'Serifu' }
+	Start-Sleep -Milliseconds 700
+	Shot $name
+	Write-Host "   $(Words $w)"
+}
+function Until-Page($words, $seconds = 60) {
+	[void](Until "the page with '$words'" $seconds { (Words $w) -match $words })
+	Start-Sleep -Milliseconds 350
+	Write-Host "   $(Words $w)"
+}
+function Setup-Closed { [void](Until 'the setup to close' 15 { -not (Window '#32770' 'Serifu') }) }
+function Close-Setup { [void][Win]::PostMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Setup-Closed }
+function Install-Silently {
+	$p = Start-Process $setup '/S' -PassThru -Wait
+	Must ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
+}
+function Check-Installed {
+	foreach ($f in 'Serifu.exe', 'Uninstall.exe', 'Licences.txt', 'tools\ani-cli', 'tools\busybox.exe', 'tools\ffmpeg.exe') { Must (Test-Path "$dir\$f") "$f is not there" }
+	Must ((Get-ItemProperty $listing).DisplayVersion -eq (Get-Item "$dir\Serifu.exe").VersionInfo.ProductVersion) 'the version in Settings > Apps is not that of the program'
+	Must (Test-Path $start) 'no entry in the Start menu'
+	$folder = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $start))
+	$id = $folder.ParseName('Serifu.lnk').ExtendedProperty('System.AppUserModel.ID')
+	Must ($id -eq 'Serifu.Serifu') "the shortcut calls itself '$id'"
+}
+function Check-Removed {
+	[void](Until 'the program to be removed' 30 { -not (Test-Path $dir) })
+	Must (-not (Test-Path $listing)) 'still in Settings > Apps'
+	Must (-not (Test-Path $start)) 'still in the Start menu'
+	Must (-not (Test-Path $desktop)) 'still on the desktop'
+}
+function Remove-Silently { Start-Process "$dir\Uninstall.exe" '/S' -Wait; Check-Removed }
+function Make-Rig {
+	Copy-Item "$rig\Serifu.exe" "$dir\Serifu.exe" -Force
+	Copy-Item "$rig\tools\ani-cli" "$dir\tools\ani-cli" -Force
+}
+
+function Try-Setup {
+	Step 'the zip opens' {
+		Expand-Archive "$Kit\Serifu for Windows.zip" "$Kit\chat" -Force
+		Get-ChildItem "$Kit\chat" | ForEach-Object { Write-Host "   $($_.Name) $($_.Length)" }
+		$script:setup = "$Kit\chat\Serifu Setup.exe"
+		$v = (Get-Item $setup).VersionInfo
+		Write-Host "   $($v.FileDescription) $($v.ProductVersion)"
+	}
+	Step "WebView2's setup is from Microsoft" {
+		$s = Get-AuthenticodeSignature "$Kit\webview2.exe"
+		Must ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Microsoft Corporation') "its signature: $($s.Status)"
+	}
+	Step 'installing without a window' { Install-Silently; Check-Installed; Must (Test-Path $desktop) 'nothing on the desktop' }
+	Step 'removing without a window' { Remove-Silently }
+
+	foreach ($dpi in 144, 192) {
+		Step "the pages at $($dpi / 0.96) percent" {
+			Open-Setup "$Kit\setup-$dpi.exe" "setup-at-$dpi"
+			Press $w 'Install'
+			Until-Page 'Open Serifu'
+			Shot "setup-at-$dpi-done"
+			Close-Setup
+		}
+		Step 'and gone again' { Remove-Silently }
+	}
+
+	Step 'installing by hand' {
+		Open-Setup $setup 'setup'
+		$r = New-Object Win+Rect
+		[void][Win]::GetWindowRect($w, [ref]$r); [void][Win]::SetCursorPos($r.L + 190, $r.T + 250)
+		Start-Sleep -Milliseconds 300
+		Shot 'setup-pointed-at'
+		Press $w 'Install'
+		1..5 | ForEach-Object { Start-Sleep -Milliseconds 120; Shot 'setup-progress' }
+		Until-Page 'Open Serifu'
+		Shot 'setup-done'
+		Check-Installed
+	}
+	Step 'Open Serifu opens it, and that is the real program' {
+		Press $w 'Open Serifu'
+		[void](Until 'the window of Serifu' 20 { Window 'Serifu' })
+		Setup-Closed
+		Start-Sleep 5
+		Shot 'first-start'
+		Must (-not (Get-NetTCPConnection -LocalPort 4700, 9333 -State Listen -ErrorAction SilentlyContinue)) 'it opened a port for tests'
+	}
+	Step 'installing over it while it runs' {
+		$script:serifu = Get-Process Serifu
+		Open-Setup $setup 'setup-again'
+		Press $w 'Install again'
+		Until-Page 'Open Serifu'
+		Must $serifu.HasExited 'the old one still runs'
+		Close-Setup
+		Must (Test-Path "$library\lock") 'the library is gone'
+	}
+
+	Step 'the installed one becomes a build for tests' { Make-Rig }
+	Use-Serifu "$dir\Serifu.exe"
+	Step 'an update while something is downloading' {
+		Install-Silently
+		Must $serifu.HasExited 'the old one still runs'
+		[void](Until 'all that it started to end' 10 { -not (Alive) })
+		Make-Rig
+		Start-Rig "$dir\Serifu.exe"
+		[void](Until 'the window' 20 { Window 'Serifu' })
+	}
+	Drive again
+	Step 'closing it' { Close-Serifu 0x5E1F }
+
+	Step 'removing it by hand, keeping what is mine' {
+		Set-Content "$dir\mine.txt" 'a file of somebody else'
+		Open-Setup "$dir\Uninstall.exe" 'remove'
+		Press $w 'Also delete my library'; Start-Sleep -Milliseconds 300
+		Shot 'remove-ticked'
+		Press $w 'Also delete my library'; Start-Sleep -Milliseconds 300
+		Press $w 'Remove'
+		Until-Page 'Close'
+		Shot 'removed'
+		Press $w 'Close'
+		Setup-Closed
+		$left = @(Get-ChildItem -Recurse $dir).Name -join ', '
+		Must ($left -eq 'mine.txt') "left: $left"
+		Remove-Item -Recurse $dir
+		Must (-not (Test-Path $listing)) 'still in Settings > Apps'
+		Must (Test-Path "$library\library.json") 'the library is gone'
+		Must (Get-ChildItem -Recurse $films -Filter *.mp4) 'the downloads are gone'
+	}
+	Step 'removing it with everything' {
+		Install-Silently
+		Keep-Logs
+		Open-Setup "$dir\Uninstall.exe" 'remove-all'
+		Press $w 'Also delete my library'
+		Press $w 'Also delete downloaded episodes'; Start-Sleep -Milliseconds 300
+		Shot 'remove-all-ticked'
+		Press $w 'Remove'
+		Until-Page 'Close'
+		Shot 'removed-all'
+		Press $w 'Close'
+		Setup-Closed
+		Check-Removed
+		$left = Get-ChildItem -Recurse $films, $library -ErrorAction SilentlyContinue
+		Must (-not $left) "left: $($left.FullName -join ', ')"
+	}
+
+	# Closing the whole network would also cut this machine off from the workflow, so only the address
+	# that Microsoft's setup asks first is led astray.
+	$hosts = "$env:windir\System32\drivers\etc\hosts"
+	Step 'WebView2 is missing, and there is no internet' {
+		$webview = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+		foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\$webview", "HKCU:\Software\$webview") {
+			if (Test-Path $k) { Write-Host "   was $((Get-ItemProperty $k).pv)"; Remove-ItemProperty $k pv }
+		}
+		Copy-Item $hosts "$env:TEMP\hosts"
+		Add-Content $hosts "`r`n127.0.0.1 msedge.api.cdp.microsoft.com"
+		ipconfig /flushdns | Out-Null
+		Open-Setup $setup 'no-webview'
+		Press $w 'Install'
+		Start-Sleep 2
+		Shot 'no-webview-progress'
+		Until-Page 'Try again|Open Serifu' 240
+		Shot 'no-webview-no-internet'
+		Must ((Words $w) -match 'Try again') 'it does not say that a part is missing'
+	}
+	Step 'with the internet back, Try again gets it' {
+		Copy-Item "$env:TEMP\hosts" $hosts -Force
+		ipconfig /flushdns | Out-Null
+		Press $w 'Try again'
+		Until-Page 'Open Serifu' 300
+		Shot 'webview-is-here'
+		Close-Setup
+	}
+}
+
 try {
 	Start-Source
 	switch ($What) {
+		'installer' { Try-Setup }
 		'window' {
 			Use-Serifu "$rig\Serifu.exe"
 			Step 'the installer closes it without a question' { Close-Serifu 0x5E1F }

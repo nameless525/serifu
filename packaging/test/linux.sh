@@ -1,0 +1,148 @@
+#!/bin/bash
+# Tries the finished packages on a real Linux, under Xvfb.
+#
+#   linux.sh <kit>
+#
+# With the Chrome that is there, and at the end with no browser at all. <kit> is what the first job of the workflow made. This installs a package and uses the real library
+# folder: it is for machines that are thrown away afterwards.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+kit=$(cd "$1" && pwd)
+[ "${GITHUB_ACTIONS:-}" ] || { echo "This installs and deletes things for real. It only runs on the machines of the workflow."; exit 1; }
+shots=${SHOTS:-$PWD/shots}
+mkdir -p "$shots/logs"
+export DISPLAY=${DISPLAY:-:99}
+rig=$kit/rig-linux
+library=${XDG_CONFIG_HOME:-$HOME/.config}/serifu
+image="$kit/Serifu for Linux.AppImage"
+app=/usr/lib/serifu
+pids=()
+trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done' EXIT
+
+now=
+step() { now=$1; echo "== $1"; }
+photo() { import -window root "$shots/$(printf %02d "$(($(find "$shots" -name '*.png' | wc -l) + 1))")-$1.png"; }
+fail() {
+	photo "FAILED-${now// /-}" || true
+	tail -n 40 "$shots"/logs/*.log 2>/dev/null
+	echo "::error::FAILED: $now. $*"
+	exit 1
+}
+must() { "$@" || fail "$*"; }
+until_() { # seconds, then a command
+	local n=$(($1 * 5)); shift
+	while [ $n -gt 0 ]; do "$@" >/dev/null 2>&1 && return 0; sleep 0.2; n=$((n - 1)); done
+	fail "waited for: $*"
+}
+gone() { ! kill -0 "$1" 2>/dev/null; }
+page() { curl -fs -m 2 http://127.0.0.1:4649/api/health; }
+no_page() { ! page; }
+no_browser_left() { ! pgrep -f "user-data-dir=$library"; }
+
+if ! xdpyinfo >/dev/null 2>&1; then
+	Xvfb "$DISPLAY" -screen 0 1440x900x24 >"$shots/logs/xvfb.log" 2>&1 &
+	pids+=($!)
+	until_ 10 xdpyinfo
+	openbox >/dev/null 2>&1 &
+	pids+=($!)
+fi
+
+source_on() {
+	"$rig/source" serve "$kit/rig/film" >>"$shots/logs/source.log" 2>&1 &
+	source=$!
+	pids+=($source)
+	until_ 10 curl -fs http://127.0.0.1:47190/episodes
+}
+drive() { SHOTS="$shots" SCREEN="import -window root" node "$here/drive.mjs" 9333 "$@" || { now="driving: $*"; fail "see above"; }; }
+start() { # name, program...
+	local name=$1; shift
+	"$@" >>"$shots/logs/$name.log" 2>&1 &
+	serifu=$!
+	pids+=($serifu)
+}
+
+step "the desktop files are right"
+must dpkg-deb --info "$kit"/serifu_*_amd64.deb
+rm -rf squashfs-root
+chmod +x "$image" # a download loses this, and How to install says so
+"$image" --appimage-extract >/dev/null || fail "the AppImage does not unpack"
+must desktop-file-validate squashfs-root/usr/share/applications/serifu.desktop
+appstreamcli validate --no-net squashfs-root/usr/share/metainfo/app.serifu.Serifu.metainfo.xml || echo "   (only a warning)"
+
+step "the .deb installs"
+sudo dpkg -i "$kit"/serifu_*_amd64.deb >"$shots/logs/dpkg.log" 2>&1 || sudo apt-get -qy -f install >>"$shots/logs/dpkg.log" 2>&1 || fail "$(cat "$shots/logs/dpkg.log")"
+must test -x /usr/bin/serifu
+must desktop-file-validate /usr/share/applications/serifu.desktop
+$app/tools/ffmpeg -version | head -1
+
+step "the installed one opens"
+start deb serifu
+until_ 20 page
+until_ 20 xdotool search --onlyvisible --class serifu
+sleep 3
+photo deb
+xprop -id "$(xdotool search --onlyvisible --class serifu | tail -1)" WM_CLASS _NET_WM_NAME
+step "it ends with its window"
+xdotool search --onlyvisible --class serifu windowclose
+until_ 20 gone $serifu
+until_ 5 no_page
+until_ 10 no_browser_left
+
+step "the AppImage opens"
+start appimage "$image"
+until_ 30 page
+until_ 20 xdotool search --onlyvisible --class serifu
+sleep 3
+photo appimage
+xdotool search --onlyvisible --class serifu windowclose
+until_ 20 no_page
+until_ 10 no_browser_left
+
+step "a build for tests, with the made-up source"
+sudo cp "$rig/serifu" $app/serifu
+sudo cp "$rig/tools/ani-cli" $app/tools/ani-cli
+source_on
+start rig env SERIFU_RIG=1 SERIFU_RIG_PORT=9333 serifu
+until_ 20 page
+drive home search show play full download
+step "the source is gone"
+kill $source
+drive offline
+source_on
+drive slow
+step "a second start joins the first"
+start second env SERIFU_RIG=1 serifu
+sleep 3
+photo second-start
+step "closing while something is downloading"
+xdotool search --onlyvisible --class serifu windowclose
+sleep 3
+photo closed-while-downloading
+kill $serifu 2>/dev/null
+sleep 1
+pkill -TERM -x serifu
+until_ 20 no_page
+
+step "what was downloaded is still there after a new start"
+start again env SERIFU_RIG=1 SERIFU_RIG_PORT=9333 serifu
+until_ 20 page
+drive again
+kill $serifu
+until_ 20 no_page
+
+step "without a browser it says what it needs"
+sudo rm -f /usr/bin/google-chrome* /usr/bin/chromium* /usr/bin/microsoft-edge* /usr/bin/firefox* /usr/local/bin/chrom* /snap/bin/firefox /snap/bin/chromium
+start alone serifu
+sleep 5
+photo no-browser
+cat "$shots/logs/alone.log"
+grep -qi 'browser' "$shots/logs/alone.log" || fail "it says nothing about a browser"
+pkill -x xmessage; pkill -x zenity
+until_ 10 gone $serifu
+
+step "removing the package leaves the library"
+sudo dpkg -r serifu >>"$shots/logs/dpkg.log" 2>&1 || fail "$(tail -5 "$shots/logs/dpkg.log")"
+must test ! -e /usr/lib/serifu
+must test ! -e /usr/share/applications/serifu.desktop
+must test -e "$library/library.json"
+echo "All of it works."

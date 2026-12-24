@@ -19,7 +19,7 @@
 .voices .seg button { color: var(--ink-2); }
 .voices .seg [aria-pressed="true"] { color: var(--ink); }
 .starts { position: relative; z-index: 2; }
-.starts h2 { font-size: var(--t-sm); font-weight: 560; color: var(--ink-2); margin-bottom: var(--s4); }
+.starts h2 { font-size: var(--t-sm); font-weight: 560; margin-bottom: var(--s4); }
 .starts > div { display: grid; grid-template-columns: repeat(6, 62px); gap: 14px; }
 .starts button { border-radius: var(--r-img); }
 .starts .pic { opacity: .72; transition: opacity var(--fast); }
@@ -30,10 +30,11 @@
 .starts .quiet { display: block; width: fit-content; margin-top: var(--s4); color: var(--ink-2); }
 
 @media (max-width: 1100px) {
-  .welcome .still { --corner: initial; }
+  .welcome .still { --corner: linear-gradient(to right, oklch(from var(--bg) l c h/.8), oklch(from var(--bg) l c h/.55) 50%, transparent 95%); }
   .welcome { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 }
 @media (max-width: 760px) {
+  .welcome .still { --corner: linear-gradient(to top, oklch(from var(--bg) l c h/.85) 25%, oklch(from var(--bg) l c h/.5) 55%, transparent 75%); }
   .welcome { padding: 34vh var(--gutter) var(--s4); gap: 20px; }
   .welcome .acts { margin-top: 14px; }
   .welcome .btn { padding: 0 14px; }

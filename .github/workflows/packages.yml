@@ -90,8 +90,39 @@ jobs:
         with: { name: kit, path: kit }
       - name: window
         shell: pwsh
-        env: { SHOTS: "${{ github.workspace }}\\shots" }
+        env: { SHOTS: "${{ github.workspace }}\\shots\\window" }
         run: packaging/test/windows.ps1 window kit
+      - name: installer
+        if: always()
+        shell: pwsh
+        env: { SHOTS: "${{ github.workspace }}\\shots\\installer" }
+        run: packaging/test/windows.ps1 installer kit
       - if: always()
         uses: actions/upload-artifact@v5
         with: { name: shots-windows, path: shots, retention-days: 7 }
+
+  linux:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v5
+        with: { name: kit, path: kit }
+      - name: tools
+        run: $APT update && $APT install --no-install-recommends xvfb openbox xdotool imagemagick x11-utils desktop-file-utils appstream fuse3
+      - name: go test
+        run: |
+          chmod +x kit/rig-linux/* kit/rig-linux/tools/*
+          SERIFU_FFMPEG=$PWD/kit/rig-linux/tools/ffmpeg go test ./...
+      - name: packages
+        if: always()
+        env: { SHOTS: "${{ github.workspace }}/shots" }
+        run: packaging/test/linux.sh kit
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: shots-linux, path: shots, retention-days: 7 }

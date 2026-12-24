@@ -1,4 +1,5 @@
-# What is fetched and put into the packages: name, sha256, address. packaging/pack reads it.
+# What is put into the packages and not made here: name, sha256, address. packaging/pack reads it.
+# busybox lies in packaging/kept as well, because its site turns away the machines of the workflow.
 # WebView2's setup is replaced by Microsoft now and then, always at this address, so it has no sum here.
 # Instead its signature is checked on the real Windows of the workflow, before anyone gets a package.
 busybox.exe 36b266923fc5765b42f5f981319f39568498fba60b53ccf26e8fc1e575e2a9a9 https://frippery.org/files/busybox/busybox-w64u-FRP-6354-g5f09fb446.exe

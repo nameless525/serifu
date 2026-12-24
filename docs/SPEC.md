@@ -128,10 +128,11 @@ A quiet dark room with one bright thing in it. The pictures and what is playing 
 
 **Signatures**, used only for what they mean:
 1. **「 」** Corner brackets mark the picture in focus: hover, keyboard focus, current selection, and the logo. Plain controls get a 2 px `--now` outline.
-2. **Voice.** `--say`, bold, yellow, black edge. Only for spoken lines, and the few times the app itself speaks: empty states and first run.
+2. **Voice.** `--say`, bold, yellow, black edge. Only for spoken lines, and the few times the app itself speaks: empty states and first run. Small lines on a light page are amber without the edge.
 3. **Ribbon.** Dialogue over time: in the player's scrubber, and under the paused episode on Home. Never drawn empty. Small progress is a plain line (`.prog`) in `--show`.
 4. **Mincho** native titles, system fonts. Down the side of the big picture on Home when there is room (over 1100 px), across under the name on a title page. Left out when it isn't in Japanese or only repeats the name.
-5. **The room takes the show's colour.** Surfaces are nearly neutral; `--show` is the full colour, for progress, the current tab and downloads under way. Both ease over 420 ms.
+5. **The room takes the show's colour.** Surfaces are nearly neutral; `--show` is the full colour, for progress, the current tab and downloads under way. Both ease over 420 ms. Without a show the room is at rest: warm paper, hue 75, tint 0.15, and `--show` is then close to ink. So switches, sliders, tabs and the rail are neutral there, never a colour of their own.
+6. **One show among others wears its own colour** (`.its`, `--own`): the progress line on its picture, and the dot that says a release is on your list.
 
 Yellow means *spoken* or *now*. Nothing else is yellow.
 
@@ -141,15 +142,19 @@ Yellow means *spoken* or *now*. Nothing else is yellow.
 - *Page head*: the name of the page in `--t-2xl`, with its controls on the same line at the right.
 - Content uses the width. Text columns stop at 68 characters, but something useful stands beside them.
 - Spacing comes in `--s1` to `--s8`. Things that belong together are 8 to 16 px apart, sections 56.
+- *First run* (`pages/Welcome.tsx`): Home before anything was watched. Six shows written down in the page, so it needs no answer from anybody: art, two lines that spoil nothing, Play episode 1, More about it, and Sub or Dub asked in passing. Everything lies on one place, so nothing moves from one show to the next. Nothing turns by itself. A row of popular shows is partly in view at 1280 x 800.
+- *Week*: seven columns from 1200 px, below that a row for each day. In narrow columns the name goes under the picture and has the whole column.
+- *An empty place* says what goes there in one line, offers the next step, and has a row of shows below (`ui/Suggest.tsx`) when there is nothing else on the page.
+- *Scrollbars* are thin and in the page's colours, and their room is always kept, except in the player.
 - One primary button per view (`.go`). The next in weight are `.btn`, and what can be said with a known sign is a `.tool` (icon, 40 px, with a title and a label).
 
 **Parts** (all in `base.css` and `ui/`; pages arrange them and add as little as they can): `.go`, `.btn`, `.btn.small`, `.tool`, `.seg`, `.pick`, `.field`, `.tabs`, `.chips`, `.panel`, `.prog`, `.night`, `Menu`, `Dialog` with `.sheet`, `Pic`, `Poster`, `FrameCard`, `DownloadButton`, `Empty`, `Failed`.
 
 **Rules.** Text on a picture sits on a scrim in a `.night` block, so it is light in both themes. No other gradients, no glass. A shadow (`--lift`) only under what floats: menus, sheets, toasts. No pill badges, no icons beside headings, no eyebrow labels, no all caps. Body text is `--ink` or `--ink-2`; `--ink-3` is for what can be missed. Nothing under 12 px. Low-resolution art is never blown up past twice its size: it is shown small on a dark blur of itself. Shelves show whole rows only.
 
-**Motion** says what changed and is over quickly. Presses answer at once (`:active` settles by 2%). Hover and menus under 150 ms, view transitions for poster to title page and picture to player, the download ring fills smoothly, one ribbon draw-in on load. All of it off with `prefers-reduced-motion`.
+**Motion** says what changed and is over quickly. Presses answer at once (`:active` settles by 2%). Hover and menus under 150 ms, view transitions for poster to title page and picture to player, the download ring fills smoothly, one ribbon draw-in on load. Pictures fade in over 200 ms the first time they are seen. What stands in for a page that loads has the shape of what comes. All of it off with `prefers-reduced-motion`.
 
-**Words**: sentence case, short, plain, active. Buttons say what happens (`Skip opening`, `Resume 12:41`). Times are local and relative when near ("in 40 min", "last night"). Errors say what happened and what to do, with a button that does it. No em dashes, no exclamation marks, no "Oops". Nothing that spoils: no filler or recap captions unless `episodeLabels` is on.
+**Words**: sentence case, short, plain, active. Buttons say what happens (`Skip opening`, `Resume 12:41`). Times are local and relative when near ("in 40 min", "last night"). Errors say what happened and what to do, with a button that does it. One word for one thing. Names that differ between systems come from `lib/platform.ts`. No em dashes, no exclamation marks, no "Oops". Nothing that spoils: no filler or recap captions unless `episodeLabels` is on.
 
 Works from 360 px to 2560 px, dark and light, by mouse, touch, or keyboard alone. Real links for navigation, real buttons for actions, labelled controls, a live region for player messages, 4.5:1 text contrast, touch targets of 44 px on phones.
 

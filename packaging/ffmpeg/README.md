@@ -1,6 +1,6 @@
 # The ffmpeg inside Serifu's packages
 
-ffmpeg 9.1, built from the official source with only what Serifu and ani-cli use. It copies video and sound into an mp4 and turns subtitles from one kind into another. It has no encoder for video or sound, no network and no assembly, and it links to nothing but the system. About 2 MB for each processor.
+ffmpeg 9.1, built from the official source with only what Serifu and ani-cli use. It copies video and sound into an mp4 and turns subtitles from one kind into another. It has no encoder for video or sound, no network and no assembly, and it links to nothing but the system. About 2 MB for each kind of Mac, and about 3 MB for Windows and Linux.
 
     build.sh <windows-amd64|linux-amd64|darwin-arm64|darwin-amd64|darwin-universal> <out-dir>
 

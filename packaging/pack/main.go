@@ -95,7 +95,10 @@ func parts(dir string) error {
 		if data, err := os.ReadFile(path); err == nil && right(name, sum, data) == nil {
 			continue
 		}
-		data, err := get(url)
+		data, err := os.ReadFile(filepath.Join("packaging/kept", name))
+		if err != nil {
+			data, err = get(url)
+		}
 		if err == nil {
 			err = right(name, sum, data)
 		}
@@ -105,7 +108,7 @@ func parts(dir string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		log.Printf("fetched %s, %d kB", name, len(data)/1000)
+		log.Printf("got %s, %d kB", name, len(data)/1000)
 	}
 	// The same way and with the same checks as Serifu itself.
 	d := doctor.Doctor{Dir: dir}
@@ -324,7 +327,8 @@ func tarball(root string, edit func(name string, body []byte) ([]byte, bool), mo
 	for i := 0; err == nil && i+1 < len(more); i += 2 {
 		err = add(more[i], tar.TypeReg, 0o644, []byte(more[i+1]), "")
 	}
-	return b.Bytes(), cmp.Or(err, t.Close(), z.Close())
+	err = cmp.Or(err, t.Close(), z.Close())
+	return b.Bytes(), err
 }
 
 // ---- checks
