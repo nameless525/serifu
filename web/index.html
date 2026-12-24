@@ -20,6 +20,7 @@
 t=b?b.settings.theme:localStorage.getItem("serifu.theme")||"system";
 if(t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches))d.dataset.theme="light";
 c=b&&b.home&&location.pathname==="/"&&b.home.resume[0]&&b.home.resume[0].card.color;
+if(!/Mac|iP/.test(navigator.platform))d.dataset.bars="";
 if(c){d.style.setProperty("--hue",c.hue);d.style.setProperty("--tint",c.tint)}})(document.documentElement)
 </script>
 <script type="module" src="/src/index.tsx"></script>

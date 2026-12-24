@@ -114,7 +114,7 @@ struct Room {
 
     static var last: Room {
         Setup.defaults.string(forKey: "room").flatMap { Room(hex: $0, dark: Setup.defaults.object(forKey: "dark") as? Bool ?? true) }
-            ?? Room(hex: "#11171b", dark: true)!
+            ?? Room(hex: "#111110", dark: true)!
     }
 
     func remember() {

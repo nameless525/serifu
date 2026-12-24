@@ -1,9 +1,17 @@
 /* ---------- ground ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-/* On Windows and Linux they are always there and take room. */
 * { scrollbar-width: thin; }
 /* A percentage: in WebKit a rem here is taken from the last frame's size while --hue eases, so all text would shrink. */
 html { background: var(--bg); color: var(--ink); font: 400 93.75%/1.5 var(--ui); transition: --hue var(--slow) linear, --tint var(--slow) linear; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; scrollbar-color: oklch(from var(--ink-3) l c h/.7) transparent; -webkit-tap-highlight-color: transparent; }
+/* On Windows and Linux they are always there and take room, and Chromium's thin ones have arrows. These are ours. */
+@supports selector(::-webkit-scrollbar) {
+  :where([data-bars], [data-bars] *) { scrollbar-width: auto; }
+  [data-bars] { scrollbar-color: auto; }
+  [data-bars]::-webkit-scrollbar, [data-bars] ::-webkit-scrollbar { width: 12px; height: 12px; }
+  [data-bars]::-webkit-scrollbar-thumb, [data-bars] ::-webkit-scrollbar-thumb { min-height: 44px; border: 3px solid transparent; border-radius: 6px; background: oklch(from var(--ink-3) l c h/.55) padding-box; }
+  [data-bars]::-webkit-scrollbar-thumb:hover, [data-bars] ::-webkit-scrollbar-thumb:hover { background-color: var(--ink-3); }
+  [data-bars] ::-webkit-scrollbar-corner { background: none; }
+}
 body { margin: 0; padding-left: var(--spine); min-height: 100vh; overflow-x: clip; }
 :root:has(> body.watching) { scrollbar-gutter: auto; scrollbar-width: none; } /* the picture has the whole window */
 a { color: inherit; text-decoration: none; }

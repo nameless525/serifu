@@ -10,8 +10,9 @@ import { join } from "node:path";
 
 const [port, ...steps] = process.argv.slice(2);
 const shots = process.env.SHOTS ?? "shots";
-const title = "Cowboy Bebop"; // source/main.go has the same show
+const title = "Cowboy Bebop"; // source/main.go has the same shows
 const id = 1;
+const first = 153518; // the one that a new Serifu suggests first
 mkdirSync(shots, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,7 +93,23 @@ const film = () => js(`(() => { const v = document.querySelector("video"); retur
 const download = (ep) => js(`fetch("/api/downloads").then((r) => r.json()).then((l) => l.find((d) => d.key === "${id}-${ep}-sub") ?? null)`);
 const voice = () => until("a subtitle on the picture", 15, () => js(`document.querySelector(".p-subs .voice")?.textContent.match(/line \\d+ of the test/)?.[0]`));
 
+const go = (path) => js(`(history.pushState(null, "", ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent("popstate")))`);
+
 const does = {
+  // What a friend sees who has just installed it: a suggestion, one press, and it plays.
+  async welcome() {
+    await until("the welcome", 30, () => js(`document.querySelector(".welcome a.go")?.textContent.includes("Play episode 1")`));
+    await sleep(2500);
+    console.log(`   ${await js("document.documentElement.dataset.app ?? 'no app mark'")}, ${await js("innerWidth + ' x ' + innerHeight + ' at ' + devicePixelRatio")}`);
+    await look("welcome");
+    await click(".welcome a.go");
+    await at(`/watch/${first}/1`);
+    const began = Date.now();
+    await plays(1);
+    console.log(`   plays after ${((Date.now() - began) / 1000).toFixed(1)} s, ${JSON.stringify(await film())}, says "${await voice()}"`);
+    await look("first-episode");
+    await go("/");
+  },
   async home() {
     await until("Home", 30, () => js(`document.querySelector("main") && document.body.innerText.length > 40`));
     await sleep(1500);
@@ -143,7 +160,7 @@ const does = {
     await look("window-again");
   },
   async download() {
-    await js(`(history.pushState(null, "", "/title/${id}"), dispatchEvent(new PopStateEvent("popstate")))`);
+    await go(`/title/${id}`);
     await click('li.ep[data-ep="2"] button[aria-label^="Download episode"]');
     await until("the download to begin", 30, async () => ["finding", "downloading", "done"].includes((await download(2))?.state));
     await sleep(700);
@@ -155,7 +172,7 @@ const does = {
   },
   // The source is stopped by now, so this comes from the disk.
   async offline() {
-    await js(`(history.pushState(null, "", "/watch/${id}/2"), dispatchEvent(new PopStateEvent("popstate")))`);
+    await go(`/watch/${id}/2`);
     await plays(1);
     const s = await js(`document.querySelector("video").currentSrc`);
     if (!s.includes("/api/file/")) throw new Error(`it plays ${s} and not the file`);
@@ -166,7 +183,7 @@ const does = {
   },
   // Episode 3 comes slowly, so it is still on its way when the window is closed.
   async slow() {
-    await js(`(history.pushState(null, "", "/title/${id}"), dispatchEvent(new PopStateEvent("popstate")))`);
+    await go(`/title/${id}`);
     await click('li.ep[data-ep="3"] button[aria-label^="Download episode"]');
     await until("the slow download to be under way", 40, async () => (await download(3))?.state === "downloading");
     await sleep(500);

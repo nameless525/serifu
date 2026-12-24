@@ -57,7 +57,7 @@ function Use-Serifu($exe) {
 		Start-Sleep -Milliseconds 700; Shot 'window-later'
 		foreach ($o in 'state', 'bar', 'windows', 'front') { Write-Host "   $o`: $(Order $o)" }
 	}
-	Drive home search show play full download
+	Drive welcome home search show play full download
 	Step 'the frame of the window' { Write-Host "   $(Order "frame $Shots\frame.png") $(Order "print $Shots\print.png")" }
 	Step 'the source is gone' { Stop-Source }
 	Drive offline
@@ -164,7 +164,14 @@ function Try-Setup {
 			Shot "setup-at-$dpi-done"
 			Close-Setup
 		}
-		Step 'and gone again' { Remove-Silently }
+		Step "removing at $($dpi / 0.96) percent, closed with the X" {
+			Open-Setup "$dir\Uninstall.exe" "remove-at-$dpi"
+			Press $w 'Remove'
+			Until-Page 'Serifu is gone'
+			Shot "remove-at-$dpi-done"
+			Close-Setup
+			Check-Removed
+		}
 	}
 
 	Step 'installing by hand' {
@@ -213,11 +220,13 @@ function Try-Setup {
 	Step 'removing it by hand, keeping what is mine' {
 		Set-Content "$dir\mine.txt" 'a file of somebody else'
 		Open-Setup "$dir\Uninstall.exe" 'remove'
+		$ticks = [Win]::Inside($w) | Where-Object { [Win]::Text($_) -match '^ +Also' } | ForEach-Object { [int][Win]::SendMessage($_, 0xF0, [IntPtr]::Zero, [IntPtr]::Zero) }
+		Must (($ticks -join ' ') -eq '0 0') "the boxes should start empty: $ticks"
 		Press $w 'Also delete my library'; Start-Sleep -Milliseconds 300
 		Shot 'remove-ticked'
 		Press $w 'Also delete my library'; Start-Sleep -Milliseconds 300
 		Press $w 'Remove'
-		Until-Page 'Close'
+		Until-Page 'Serifu is gone'
 		Shot 'removed'
 		Press $w 'Close'
 		Setup-Closed
@@ -236,7 +245,7 @@ function Try-Setup {
 		Press $w 'Also delete downloaded episodes'; Start-Sleep -Milliseconds 300
 		Shot 'remove-all-ticked'
 		Press $w 'Remove'
-		Until-Page 'Close'
+		Until-Page 'Serifu is gone'
 		Shot 'removed-all'
 		Press $w 'Close'
 		Setup-Closed

@@ -29,7 +29,7 @@ The app is one window with the same Serifu inside. It shares its library with th
 
 Open the app, or run `serifu`, which opens http://127.0.0.1:4649. Browsing works straight away. To play something it needs ani-cli: use the one you have, or press *Get ani-cli* and Serifu fetches the official script into its own folder.
 
-Optional, and found by themselves when installed: mpv, IINA, VLC and Syncplay to watch outside the browser; ffmpeg for downloads, and yt-dlp to make them faster; curl-impersonate if ani-cli says it is blocked. *Settings* shows what is here and the command for what is not.
+Optional, and found by themselves when installed: mpv, IINA, VLC and Syncplay to watch outside Serifu; curl-impersonate if ani-cli says it is blocked. Downloads need ffmpeg, which the packages bring along. yt-dlp is not needed. *Settings* shows what is here and the command for what is not.
 
 If you already use ani-cli in a terminal, both keep the same history. You can turn that off in Settings.
 

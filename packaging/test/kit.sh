@@ -6,6 +6,7 @@ out=$1 parts=dist/parts
 rm -rf "$out"
 mkdir -p "$out/rig/tools" "$out/rig-linux/tools"
 cp dist/packages/* $parts/webview2.exe "$out/"
+cp -R web/dist "$out/page"
 go run ./packaging/test/source patch $parts/ani-cli "$out/rig/tools/ani-cli"
 cp "$out/rig/tools/ani-cli" "$out/rig-linux/tools/"
 go run ./packaging/test/source film "$out/rig/film" ffmpeg

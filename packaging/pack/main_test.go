@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,6 +41,9 @@ func members(t *testing.T, data []byte) map[string][]byte {
 }
 
 func TestDeb(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no modes and other links, and no .deb is made there")
+	}
 	root, out := t.TempDir(), filepath.Join(t.TempDir(), "x.deb")
 	put(t, filepath.Join(root, "DEBIAN/control"), "Package: x\nVersion: VERSION\nInstalled-Size: SIZE\n", 0o644)
 	put(t, filepath.Join(root, "DEBIAN/postinst"), "#!/bin/sh\n", 0o755)

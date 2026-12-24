@@ -17,7 +17,7 @@ import (
 )
 
 func TestColor(t *testing.T) {
-	for hex, want := range map[string]model.Color{"": {Hue: 215, Tint: 0.4}, "#zzz": {Hue: 215, Tint: 0.4}, "#808080": {Hue: 215, Tint: 0}, "#ff0000": {Hue: 29.2, Tint: 1}, "#0000ff": {Hue: 264.1, Tint: 1}} {
+	for hex, want := range map[string]model.Color{"": {Hue: 75, Tint: 0.15}, "#zzz": {Hue: 75, Tint: 0.15}, "#808080": {Hue: 75, Tint: 0}, "#ff0000": {Hue: 29.2, Tint: 1}, "#0000ff": {Hue: 264.1, Tint: 1}} {
 		if got := colorOf(hex); got != want {
 			t.Errorf("colorOf(%q) = %+v, want %+v", hex, got, want)
 		}

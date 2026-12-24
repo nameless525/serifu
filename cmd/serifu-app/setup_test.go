@@ -42,7 +42,7 @@ func TestFreeName(t *testing.T) {
 		"a/b:c?.png":                      "a-b-c-.png",
 		".png":                            "Picture.png",
 		"":                                "Picture",
-		strings.Repeat("長", 200) + ".png": strings.Repeat("長", 120) + ".png",
+		strings.Repeat("長", 200) + ".png": strings.Repeat("長", 66) + ".png",
 	} {
 		if got := freeName(dir, in); got != filepath.Join(dir, want) {
 			t.Errorf("%q became %q", in, got)

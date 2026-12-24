@@ -261,7 +261,7 @@ function Tools() {
       <Row name="Where ani-cli is" hint="Leave it empty and Serifu finds it by itself." wide><Path label="Path to ani-cli" value={settings().aniCliPath} placeholder="Found by itself" save={async (aniCliPath) => { await put({ aniCliPath }); setDoctor(await api.doctor()); }} /></Row>
       <Show when={doctor() && others().length}>
         <details class="others">
-          <summary class="set"><Words name="Other players" hint={`Serifu can open episodes in ${list(others().map((t) => t.name))} too.`} /><i class="chev" aria-hidden="true" /></summary>
+          <summary class="set"><Words name="Other programs" hint={`Serifu can open episodes in ${list(others().filter((t) => t.id !== "curl-impersonate").map((t) => t.name))} too.`} /><i class="chev" aria-hidden="true" /></summary>
           <For each={others()}>{(t) => <One t={t} />}</For>
           <Show when={!missing()}><Check /></Show>
         </details>

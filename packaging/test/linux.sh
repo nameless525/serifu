@@ -3,8 +3,9 @@
 #
 #   linux.sh <kit>
 #
-# With the Chrome that is there, and at the end with no browser at all. <kit> is what the first job of the workflow made. This installs a package and uses the real library
-# folder: it is for machines that are thrown away afterwards.
+# With the Chrome that is there, and at the end with no browser at all. <kit> is what the first job of the
+# workflow made. This installs a package and uses the real library folder: it is for machines that are
+# thrown away afterwards.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 kit=$(cd "$1" && pwd)
@@ -38,6 +39,12 @@ gone() { ! kill -0 "$1" 2>/dev/null; }
 page() { curl -fs -m 2 http://127.0.0.1:4649/api/health; }
 no_page() { ! page; }
 no_browser_left() { ! pgrep -f "user-data-dir=$library"; }
+
+# As a person does. xdotool's own windowclose only tears the window away, and the browser stays.
+close_window() {
+	xdotool windowactivate --sync "$(xdotool search --onlyvisible --class serifu | tail -1)"
+	xdotool key --clearmodifiers alt+F4
+}
 
 if ! xdpyinfo >/dev/null 2>&1; then
 	Xvfb "$DISPLAY" -screen 0 1440x900x24 >"$shots/logs/xvfb.log" 2>&1 &
@@ -79,11 +86,13 @@ step "the installed one opens"
 start deb serifu
 until_ 20 page
 until_ 20 xdotool search --onlyvisible --class serifu
-sleep 3
+sleep 1
+photo deb-at-once
+sleep 7
 photo deb
 xprop -id "$(xdotool search --onlyvisible --class serifu | tail -1)" WM_CLASS _NET_WM_NAME
 step "it ends with its window"
-xdotool search --onlyvisible --class serifu windowclose
+close_window
 until_ 20 gone $serifu
 until_ 5 no_page
 until_ 10 no_browser_left
@@ -92,9 +101,9 @@ step "the AppImage opens"
 start appimage "$image"
 until_ 30 page
 until_ 20 xdotool search --onlyvisible --class serifu
-sleep 3
+sleep 6
 photo appimage
-xdotool search --onlyvisible --class serifu windowclose
+close_window
 until_ 20 no_page
 until_ 10 no_browser_left
 
@@ -104,7 +113,7 @@ sudo cp "$rig/tools/ani-cli" $app/tools/ani-cli
 source_on
 start rig env SERIFU_RIG=1 SERIFU_RIG_PORT=9333 serifu
 until_ 20 page
-drive home search show play full download
+drive welcome home search show play full download
 step "the source is gone"
 kill $source
 drive offline
@@ -115,7 +124,7 @@ start second env SERIFU_RIG=1 serifu
 sleep 3
 photo second-start
 step "closing while something is downloading"
-xdotool search --onlyvisible --class serifu windowclose
+close_window
 sleep 3
 photo closed-while-downloading
 kill $serifu 2>/dev/null

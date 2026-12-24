@@ -28,7 +28,7 @@ var scales = []int{100, 125, 150, 175, 200, 250, 300}
 const buttonW, buttonH, buttonR = 184, 46, 9
 
 var (
-	room   = rgb(0x0C1013)
+	room   = rgb(0x111110)
 	voice  = rgb(0xFFE14D)
 	bright = rgb(0xFFEA85) // under the pointer
 )

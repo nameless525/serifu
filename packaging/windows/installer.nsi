@@ -26,12 +26,12 @@ XPStyle on
 !define WEBVIEW_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define CLOSE_NOW 0x5E1F ; with WM_CLOSE: close without asking, downloads go on next time
 
-!define ROOM 0x0C1013
+!define ROOM 0x111110 ; the resting colour of the page
 !define VOICE 0xFFE14D
 !define BRIGHT 0xFFEA85
-!define INK 0xF2F5F7
-!define INK2 0xB9C2C8
-!define INK3 0x8C979E
+!define INK 0xF5F5F3
+!define INK2 0xC2C2BE
+!define INK3 0x96968F
 
 !define WIDE 560
 !define HIGH 372
@@ -45,6 +45,10 @@ XPStyle on
 Name "Serifu"
 Caption "Serifu"
 UninstallCaption "Serifu"
+SubCaption 3 " " ; no "Serifu: Completed" in the title
+SubCaption 4 " "
+UninstallSubCaption 1 " "
+UninstallSubCaption 2 " "
 BrandingText " "
 OutFile "${OUT}"
 Icon "${ART}/Serifu.ico"
@@ -164,8 +168,8 @@ Function ${UN}Frame
 
 	; Title bar and edge in the colour of the room. Older ones than Windows 11 only know dark.
 	System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 20, *i 1, i 4)'
-	System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 35, *i 0x13100C, i 4)'
-	System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 34, *i 0x322C23, i 4)'
+	System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 35, *i 0x101111, i 4)'
+	System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 34, *i 0x2D2E2E, i 4)'
 	SetCtlColors $HWNDPARENT ${INK} ${ROOM}
 
 	; The size counts from inside the title bar and the edges. Then to the middle of the screen.
@@ -193,20 +197,21 @@ Function ${UN}Frame
 	IntOp $2 $2 / 2
 	System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i r1, i r2, i r5, i r6, i 0x14)'
 
+	; NSIS has lines and words of its own in the window, not all of them with a number to call them by.
+	System::Call 'user32::GetWindow(p $HWNDPARENT, i 5)p.r0'
+	${DoWhile} $0 P<> 0
+		ShowWindow $0 ${SW_HIDE}
+		System::Call 'user32::GetWindow(p r0, i 2)p.r0'
+	${Loop}
 	; The usual buttons go out of sight. They still answer to Enter and Escape.
 	GetDlgItem $0 $HWNDPARENT 1
 	${Move} $0 0 2000 ${BUTTONW} ${BUTTONH}
+	ShowWindow $0 ${SW_SHOWNA}
 	GetDlgItem $0 $HWNDPARENT 2
 	${Move} $0 200 2000 ${BUTTONW} ${BUTTONH}
+	ShowWindow $0 ${SW_SHOWNA}
 	GetDlgItem $0 $HWNDPARENT 3
 	${Move} $0 400 2000 ${BUTTONW} ${BUTTONH}
-	; The line above the buttons, and the words beside them.
-	GetDlgItem $0 $HWNDPARENT 1035
-	ShowWindow $0 ${SW_HIDE}
-	GetDlgItem $0 $HWNDPARENT 1028
-	ShowWindow $0 ${SW_HIDE}
-	GetDlgItem $0 $HWNDPARENT 1256
-	ShowWindow $0 ${SW_HIDE}
 	; Pages are laid over this one.
 	GetDlgItem $0 $HWNDPARENT 1018
 	${Move} $0 ${LEFT} ${TOP} ${PAGEW} ${PAGEH}
@@ -323,16 +328,23 @@ FunctionEnd
 Function ${UN}Progress
 	FindWindow $Page "#32770" "" $HWNDPARENT
 	SetCtlColors $Page ${INK} ${ROOM}
-	GetDlgItem $0 $Page 1027
-	ShowWindow $0 ${SW_HIDE}
-	GetDlgItem $0 $Page 1016
-	ShowWindow $0 ${SW_HIDE}
+	${Move} $Page ${LEFT} ${TOP} ${PAGEW} ${PAGEH} ; it comes larger, and would lie on the lower bracket
+	; Only the bar and the line of words stay: no icon, no list, no button for details.
+	System::Call 'user32::GetWindow(p $Page, i 5)p.r0'
+	${DoWhile} $0 P<> 0
+		System::Call 'user32::GetDlgCtrlID(p r0)i.r1'
+		${If} $1 <> 1004
+		${AndIf} $1 <> 1006
+			ShowWindow $0 ${SW_HIDE}
+		${EndIf}
+		System::Call 'user32::GetWindow(p r0, i 2)p.r0'
+	${Loop}
 	GetDlgItem $0 $Page 1004
 	System::Call 'uxtheme::SetWindowTheme(p r0, w " ", w " ")' ; Windows' own look has its own colours
 	System::Call 'user32::SetWindowLong(p r0, i -20, i 0)'
 	System::Call 'user32::SetWindowLong(p r0, i -16, i ${WS_CHILD}|${WS_VISIBLE}|1)'
 	SendMessage $0 ${PBM_SETBARCOLOR} 0 0x4DE1FF ; blue first here
-	SendMessage $0 ${PBM_SETBKCOLOR} 0 0x322C23
+	SendMessage $0 ${PBM_SETBKCOLOR} 0 0x2D2E2E
 	${Move} $0 0 24 376 6
 	GetDlgItem $0 $Page 1006
 	${Move} $0 0 42 ${PAGEW} 24
@@ -394,6 +406,9 @@ Function .onInit
 	Pop $0
 	${If} $0 = 183
 		FindWindow $0 "#32770" "Serifu"
+		${If} $0 P= 0
+			FindWindow $0 "#32770" "Serifu " ; while it installs
+		${EndIf}
 		System::Call 'user32::SetForegroundWindow(p r0)'
 		SetErrorLevel 5
 		Quit
@@ -573,9 +588,10 @@ Function un.onGUIInit
 	Call un.Frame
 FunctionEnd
 
-; A box to tick. Windows draws the dark one but not the words beside it, so those are ours.
+; A box to tick. Windows draws the dark one but not dark words beside it, so those are ours. The box has
+; them too, for those who hear the window: the spaces keep them out of the part that is seen.
 !macro Box Y OUT TEXT CLICK
-	${Put} BUTTON "${BS_AUTOCHECKBOX}|${WS_TABSTOP}" 0 ${Y} 18 20 "${TEXT}"
+	${Put} BUTTON "${BS_AUTOCHECKBOX}|${WS_TABSTOP}" 0 ${Y} 18 20 "          ${TEXT}"
 	Pop ${OUT}
 	SetCtlColors ${OUT} ${INK} ${ROOM}
 	System::Call 'uxtheme::SetWindowTheme(p ${OUT}, w "DarkMode_Explorer", p 0)'
@@ -613,6 +629,7 @@ Function un.Chosen
 FunctionEnd
 
 Section Uninstall
+	SetAutoClose true ; AutoCloseWindow is only for the installer
 	SetDetailsPrint textonly
 	Call un.CloseSerifu
 
@@ -661,12 +678,19 @@ Function un.Done
 	Call un.Blank
 	${If} $Left = 1
 		${Say} 0 66 $Text ${INK2} "Serifu is gone, but some of the files you wanted deleted are still there. Another program may have them open."
-	${ElseIf} $WantLibrary = 1
-		${Say} 0 24 $Text ${INK2} "Serifu is gone. Thank you for watching."
+		StrCpy $R9 76
 	${Else}
-		${Say} 0 48 $Text ${INK2} "Serifu is gone. Your library is still here, for when you come back."
+		${Say} 0 24 $Text ${INK2} "Serifu is gone."
+		StrCpy $R9 44
+		${If} $WantLibrary <> 1
+		${AndIf} $WantFilms <> 1
+			${Say} 106 20 $Small ${INK3} "Your library and downloads are still here."
+		${ElseIf} $WantLibrary <> 1
+			${Say} 106 20 $Small ${INK3} "Your library is still here."
+		${ElseIf} $WantFilms <> 1
+			${Say} 106 20 $Small ${INK3} "Your downloads are still here."
+		${EndIf}
 	${EndIf}
-	StrCpy $R9 76
 	Push "Close"
 	Call un.Button
 	nsDialogs::Show

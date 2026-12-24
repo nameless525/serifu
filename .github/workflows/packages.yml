@@ -70,7 +70,8 @@ jobs:
         run: |
           $env:SERIFU_BUSYBOX = (Resolve-Path kit/rig/tools/busybox.exe).Path
           $env:SERIFU_FFMPEG = (Resolve-Path kit/rig/tools/ffmpeg.exe).Path
-          go test -v ./... > test.log 2>&1
+          Copy-Item -Recurse -Force kit/page/* web/dist
+          go test -timeout 3m -v ./... > test.log 2>&1
           $bad = $LASTEXITCODE
           Select-String -Path test.log -Pattern '^\s*--- (FAIL|SKIP)|^(FAIL|panic|ok)\b|build failed' | ForEach-Object { $_.Line }
           exit $bad
@@ -118,7 +119,8 @@ jobs:
       - name: go test
         run: |
           chmod +x kit/rig-linux/* kit/rig-linux/tools/*
-          SERIFU_FFMPEG=$PWD/kit/rig-linux/tools/ffmpeg go test ./...
+          cp -R kit/page/. web/dist/
+          SERIFU_FFMPEG=$PWD/kit/rig-linux/tools/ffmpeg go test -timeout 3m ./...
       - name: packages
         if: always()
         env: { SHOTS: "${{ github.workspace }}/shots" }

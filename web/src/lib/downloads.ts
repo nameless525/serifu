@@ -28,6 +28,8 @@ export const going = table.going;
 /** What downloads need and this computer doesn't have. */
 export const lacking = () => (demo() ? [] : (doctor()?.tools.filter((t) => t.need === "downloads" && !t.found) ?? []));
 
+/** Takes back what was last said about a show being on its way. */
+const sent = new Map<number, () => void>();
 /** Puts episodes in the queue. True once they are there. */
 export async function download(show: { id: number; title: Title }, eps: string[], mode: Mode, quality?: Settings["downloadQuality"]): Promise<boolean> {
   if (!eps.length || needAniCli()) return false;
@@ -42,7 +44,7 @@ export async function download(show: { id: number; title: Title }, eps: string[]
   downloadsQ.patch("", (l) => [...l.filter((d) => isGoing(d) || isHere(d) || !fresh.some((f) => f.key === d.key)), ...fresh.filter((f) => !l.some((d) => d.key === f.key && (isGoing(d) || isHere(d))))]);
   try {
     downloadsQ.put("", await api.download({ id: show.id, eps, mode, quality }));
-    toast(eps.length === 1 ? `${nameOf(show.title)}, episode ${eps[0]} is on its way.` : `${plural(eps.length, "episode")} of ${nameOf(show.title)} are on their way.`, location.pathname === "/downloads" ? undefined : { label: "See downloads", run: () => void navigate("/downloads") });
+    sent.set(show.id, toast(eps.length === 1 ? `${nameOf(show.title)}, episode ${eps[0]} is on its way.` : `${plural(eps.length, "episode")} of ${nameOf(show.title)} are on their way.`, location.pathname === "/downloads" ? undefined : { label: "See downloads", run: () => void navigate("/downloads") }));
     return true;
   } catch (e) {
     if (before) downloadsQ.put("", before);
@@ -79,6 +81,7 @@ on("download", ({ item: d }) => {
   const before = was.get(d.key);
   was.set(d.key, d.state);
   if (!before || before === d.state || location.pathname === "/downloads" || location.pathname.startsWith("/watch/")) return;
+  if (d.state === "done" || d.state === "failed") sent.get(d.id)?.(); // it is not on its way any more
   if (d.state === "done" && !untrack(going).some((x) => x.id === d.id && x.key !== d.key)) toast(`${nameOf(d.title)}, episode ${d.ep} is downloaded.`, { label: "Play", run: () => void navigate(playPath(d)) });
   else if (d.state === "failed") toast(`${nameOf(d.title)}, episode ${d.ep} didn’t download. ${d.error ?? ""}`.trim(), { label: "Try again", run: () => void again(d) });
 });

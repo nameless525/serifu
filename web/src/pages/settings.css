@@ -1,6 +1,7 @@
 .settings .pagehead .side { margin-left: 0; padding-bottom: 4px; }
 .twocol { padding: 0 var(--gutter); }
-.group { margin-bottom: var(--s6); scroll-margin-top: calc(var(--bar) + 16px); }
+.twocol > .parts { min-width: 0; }
+.group { min-width: 0; margin-bottom: var(--s6); scroll-margin-top: calc(var(--bar) + 16px); }
 .group > h2 { font-size: var(--t-lg); font-stretch: 88%; font-weight: 680; margin-bottom: var(--s3); }
 .group > .panel { padding: 4px var(--s5); }
 @media (min-width: 1001px) {

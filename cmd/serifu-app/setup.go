@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"serifu/internal/host"
 	"serifu/internal/serve"
@@ -107,8 +108,9 @@ func freeName(dir, name string) string {
 	}, name)
 	ext := filepath.Ext(name)
 	stem := strings.TrimLeft(strings.TrimSuffix(name, ext), ". ")
-	if r := []rune(stem); len(r) > 120 {
-		stem = string(r[:120])
+	for len(stem) > 200 { // in bytes, because Linux allows a name 255 of them
+		_, last := utf8.DecodeLastRuneInString(stem)
+		stem = stem[:len(stem)-last]
 	}
 	stem = cmp.Or(strings.TrimRight(stem, ". "), "Picture")
 	for n := 1; ; n++ {
@@ -117,7 +119,7 @@ func freeName(dir, name string) string {
 			full += " " + strconv.Itoa(n)
 		}
 		full = filepath.Join(dir, full+ext)
-		if _, err := os.Lstat(full); os.IsNotExist(err) || n > 9999 {
+		if _, err := os.Lstat(full); err != nil || n > 9999 {
 			return full
 		}
 	}

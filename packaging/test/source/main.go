@@ -19,14 +19,16 @@ import (
 	"time"
 )
 
-// The show has to exist, because its name and picture come from AniList. It is a TV series that is over.
 const (
-	show, title = "1", "Cowboy Bebop"
-	episodes    = 6
-	seconds     = 90
-	site        = "127.0.0.1:47190" // answers what ani-cli asks
-	server      = "127.0.0.1:47191" // has the videos
+	episodes = 6
+	seconds  = 90
+	site     = "127.0.0.1:47190" // answers what ani-cli asks
+	server   = "127.0.0.1:47191" // has the videos
 )
+
+// The shows have to exist, because their names and pictures come from AniList: the first of those that a
+// new Serifu suggests, and one that drive.mjs searches for.
+const shows = "al:153518:made-up:0\tDelicious in Dungeon\nal:1:made-up:1\tCowboy Bebop\n"
 
 const functions = `
 # From here to the end of the comment, a test: everything is found on this computer.
@@ -115,7 +117,7 @@ func serve(dir string) error {
 	}
 	find := http.NewServeMux()
 	find.HandleFunc("GET /search", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "al:%s:made-up:%s\t%s\n", show, show, title)
+		fmt.Fprint(w, shows)
 	})
 	find.HandleFunc("GET /episodes", func(w http.ResponseWriter, r *http.Request) {
 		for n := range episodes {

@@ -13,7 +13,7 @@ func colorOf(hex string) model.Color {
 	hex = strings.TrimPrefix(hex, "#")
 	n, err := strconv.ParseUint(hex, 16, 32)
 	if err != nil || len(hex) != 6 {
-		return model.Color{Hue: 215, Tint: 0.4}
+		return model.Color{Hue: 75, Tint: 0.15}
 	}
 	lin := func(v uint64) float64 {
 		c := float64(v&255) / 255
@@ -34,7 +34,7 @@ func colorOf(hex string) model.Color {
 	}
 	tint := min(max(math.Hypot(A, B)/0.12, 0), 1)
 	if tint < 0.01 {
-		h = 215 // grey has no hue of its own
+		h = 75 // grey has no hue of its own
 	}
 	return model.Color{Hue: math.Round(h*10) / 10, Tint: math.Round(tint*100) / 100}
 }
