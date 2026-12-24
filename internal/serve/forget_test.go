@@ -63,7 +63,7 @@ func lived(t *testing.T) (state, films string) {
 	jobs, _ := json.Marshal([]any{job("1", "done", "1.mp4", "1.vtt"), job("2", "done", "2.mp4", ""), job("3", "queued", "", ""), nil, job("4", "done", "moved.mp4", "")})
 	settings, _ := json.Marshal(map[string]string{"downloadDir": films})
 	tree{"lock": "", "library.json": "{}", "settings.json": string(settings), "saved.json": "[]", "picks.json": "{}", "library.json.bad": "x", ".tmp-1": "x",
-		"downloads.json": string(jobs), "cues/12/1.sub.json": "{}", "cues/12/.tmp-3": "", "meta/home.json": "{}", "stills/12-1.jpg": "x", "pages/12-1.gz": "x", "pages/plain": "x",
+		"downloads.json": string(jobs), "cues/12/1.sub.json": "{}", "cues/12/.tmp-3": "", "meta/home.json": "{}", "meta/cards.txt": "x", "stills/12-1.jpg": "x", "pages/12-1.gz": "x", "pages/plain": "x",
 		"bin/ani-cli": "x", "bin/checked": "", "stand-ins/a-b/curl.exe": "x", "window/EBWebView/Default/Cookies": "x", "window.json": "{}", "serifu.log": "x"}.put(t, state)
 	tree{"Show/1.mp4": "x", "Show/1.vtt": "x", "Show/2.mp4": "x"}.put(t, films)
 	return state, films
@@ -100,13 +100,13 @@ func TestForgetOne(t *testing.T) {
 
 func TestForgetLeavesWhatIsNotOurs(t *testing.T) {
 	state, films := lived(t)
-	theirs := tree{"notes.json": "x", "photo.jpg": "x", "library.json/../diary.txt": "x", "cues/12/notes.txt": "x", "bin/mytool": "x", "meta/a/b.json": "x", "stills/photo.png": "x", "sub/library.json": "x"}
+	theirs := tree{"notes.json": "x", "photo.jpg": "x", "library.json/../diary.txt": "x", "cues/12/notes.txt": "x", "bin/mytool": "x", "meta/a/b.json": "x", "meta/notes.txt": "x", "stills/photo.png": "x", "sub/library.json": "x"}
 	theirs.put(t, state)
 	tree{"Show/holiday.mp4": "x", "Other/3.mp4": "x", "readme.txt": "x"}.put(t, films)
 	if err := Forget(state, true, true); err != nil {
 		t.Error(err)
 	}
-	if got, want := list(state), []string{"bin/mytool", "cues/12/notes.txt", "diary.txt", "meta/a/b.json", "notes.json", "photo.jpg", "stills/photo.png", "sub/library.json"}; !slices.Equal(got, want) {
+	if got, want := list(state), []string{"bin/mytool", "cues/12/notes.txt", "diary.txt", "meta/a/b.json", "meta/notes.txt", "notes.json", "photo.jpg", "stills/photo.png", "sub/library.json"}; !slices.Equal(got, want) {
 		t.Errorf("library: %v", got)
 	}
 	if got, want := list(films), []string{"Other/3.mp4", "Show/holiday.mp4", "readme.txt"}; !slices.Equal(got, want) {

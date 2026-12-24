@@ -44,7 +44,12 @@ socket.onmessage = (m) => {
   waiting.delete(d.id);
   if (d.error) w.no(new Error(d.error.message)); else w.ok(d.result);
 };
-const ask = (method, params = {}) => new Promise((ok, no) => { waiting.set(++count, { ok, no }); socket.send(JSON.stringify({ id: count, method, params })); });
+// Without a limit, a window that no longer answers would hold up the whole run, and its log would be lost.
+const ask = (method, params = {}) => new Promise((ok, no) => {
+  const n = ++count, late = setTimeout(() => { waiting.delete(n); no(new Error(`no answer to ${method} in 30 s`)); }, 30_000);
+  waiting.set(n, { ok: (x) => { clearTimeout(late); ok(x); }, no: (e) => { clearTimeout(late); no(e); } });
+  socket.send(JSON.stringify({ id: n, method, params }));
+});
 await ask("Runtime.enable");
 
 async function js(code) {
@@ -82,7 +87,7 @@ async function click(selector) {
 let shot = readdirSync(shots).length;
 async function look(name) {
   const file = join(shots, `${String(++shot).padStart(2, "0")}-${name}.png`);
-  if (process.env.SCREEN) execSync(`${process.env.SCREEN} "${file}"`, { stdio: "inherit" });
+  if (process.env.SCREEN) execSync(`${process.env.SCREEN} "${file}"`, { stdio: "inherit", timeout: 30_000 });
   else writeFileSync(file, Buffer.from((await ask("Page.captureScreenshot")).data, "base64"));
 }
 

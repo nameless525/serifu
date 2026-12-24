@@ -12,6 +12,7 @@ import (
 	"serifu/internal/anicli"
 	"serifu/internal/downloads"
 	"serifu/internal/host"
+	"serifu/internal/meta"
 	"serifu/internal/store"
 )
 
@@ -20,7 +21,7 @@ import (
 var written = []string{
 	"library.json", "settings.json", "saved.json", "picks.json", downloads.List, "*.json.bad", "window.json", "serifu.log",
 	"cues/*/*.json", "cues/*", "cues",
-	"meta/*.json", "meta",
+	"meta/*.json", "meta/" + meta.CardsFile, "meta",
 	"stills/*-*.jpg", "stills",
 	anicli.Pages + "/*.gz", anicli.Pages + "/plain", anicli.Pages,
 	"bin/ani-cli", "bin/checked", "bin",

@@ -170,7 +170,7 @@ func start[T any](c *Cache, key string, load func(context.Context) (T, error), a
 func (c *Cache) Prune(older time.Duration) {
 	entries, _ := os.ReadDir(c.dir)
 	for _, e := range entries {
-		if i, err := e.Info(); err == nil && e.Name() != cardsFile && time.Since(i.ModTime()) > older {
+		if i, err := e.Info(); err == nil && e.Name() != CardsFile && time.Since(i.ModTime()) > older {
 			_ = os.Remove(filepath.Join(c.dir, e.Name()))
 		}
 	}

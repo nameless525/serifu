@@ -201,7 +201,7 @@ func TestBadAnswersAreNotRemembered(t *testing.T) {
 
 func TestCardsOnDisk(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, cardsFile)
+	path := filepath.Join(dir, CardsFile)
 	for _, junk := range []string{"", "x", cardsHead, cardsHead + "c\n\nq\t\t\nc\t1\t2", cardsHead + "c\tx\t1\t1\t{}\nc\t5\t1\t1\t{\"id\":6}\nc\t7\tnow\t1\t{}\nq\ta\t1\t[\nq\tn x\t99999999999\t{\"people\":[{}]}\n"} {
 		os.WriteFile(path, []byte(junk), 0o600)
 		c := NewClient(dir, "1")

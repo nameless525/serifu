@@ -55,7 +55,7 @@ type Client struct {
 func NewClient(dir, version string) *Client {
 	return &Client{
 		Cache:      NewCache(dir),
-		cards:      cards{path: filepath.Join(dir, cardsFile)},
+		cards:      cards{path: filepath.Join(dir, CardsFile)},
 		turn:       make(chan struct{}, 1),
 		http:       &http.Client{Timeout: apiTimeout},
 		agent:      "Serifu/" + version,

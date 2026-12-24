@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	cardsFile = "cards.txt"
+	CardsFile = "cards.txt" // in the folder meta of the library
 	cardsHead = "serifu cards 1\n"
 	maxCards  = 6000
 	maxAsked  = 2000

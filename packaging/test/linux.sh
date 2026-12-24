@@ -21,10 +21,15 @@ pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done' EXIT
 
 now=
-step() { now=$1; echo "== $1"; }
-photo() { import -window root "$shots/$(printf %02d "$(($(find "$shots" -name '*.png' | wc -l) + 1))")-$1.png"; }
+step() { now=$1; echo "== $1 ($SECONDS s)"; }
+# Whatever may wait forever has a limit, because a job that runs out of time loses its log.
+photo() { timeout 20 import -window root "$shots/$(printf %02d "$(($(find "$shots" -name '*.png' | wc -l) + 1))")-$1.png"; }
 # The page has painted: a window that is still empty has a handful of colours, a page with pictures thousands.
-painted() { [ "$(import -window "$(xdotool search --onlyvisible --class serifu | tail -1)" png:- | identify -format %k png:-)" -gt 2000 ]; }
+painted() {
+	local w; w=$(xdotool search --onlyvisible --class serifu | tail -1)
+	[ "$w" ] || return 1 # without a window, import waits for somebody to click on one
+	[ "$(timeout 10 import -window "$w" png:- | identify -format %k png:-)" -gt 2000 ]
+}
 fail() {
 	photo "FAILED-$(tr -cs 'A-Za-z0-9\n' - <<<"$now")" || true
 	tail -n 40 "$shots"/logs/*.log 2>/dev/null
@@ -44,7 +49,7 @@ no_browser_left() { ! pgrep -f "user-data-dir=$library"; }
 
 # As a person does. xdotool's own windowclose only tears the window away, and the browser stays.
 close_window() {
-	xdotool windowactivate --sync "$(xdotool search --onlyvisible --class serifu | tail -1)"
+	timeout 10 xdotool windowactivate --sync "$(xdotool search --onlyvisible --class serifu | tail -1)"
 	xdotool key --clearmodifiers alt+F4
 }
 
@@ -60,9 +65,9 @@ source_on() {
 	"$rig/source" serve "$kit/rig/film" >>"$shots/logs/source.log" 2>&1 &
 	source=$!
 	pids+=($source)
-	until_ 10 curl -fs http://127.0.0.1:47190/episodes
+	until_ 10 curl -fs -m 2 http://127.0.0.1:47190/episodes
 }
-drive() { SHOTS="$shots" SCREEN="import -window root" node "$here/drive.mjs" 9333 "$@" || { now="driving: $*"; fail "see above"; }; }
+drive() { SHOTS="$shots" SCREEN="import -window root" timeout -k 5 240 node "$here/drive.mjs" 9333 "$@" || { now="driving: $*"; fail "see above"; }; }
 start() { # name, program...
 	local name=$1; shift
 	"$@" >>"$shots/logs/$name.log" 2>&1 &
@@ -74,7 +79,7 @@ step "the desktop files are right"
 must dpkg-deb --info "$kit"/serifu_*_amd64.deb
 rm -rf squashfs-root
 chmod +x "$image" # a download loses this, and How to install says so
-"$image" --appimage-extract >/dev/null || fail "the AppImage does not unpack"
+timeout 60 "$image" --appimage-extract >/dev/null || fail "the AppImage does not unpack"
 must desktop-file-validate squashfs-root/usr/share/applications/serifu.desktop
 appstreamcli validate --no-net squashfs-root/usr/share/metainfo/app.serifu.Serifu.metainfo.xml || echo "   (only a warning)"
 
@@ -94,7 +99,7 @@ until_ 25 painted
 sleep 2
 photo deb
 xprop -id "$(xdotool search --onlyvisible --class serifu | tail -1)" WM_CLASS _NET_WM_NAME
-curl -fs http://127.0.0.1:4649/titles.txt | grep -q 'Open Database License' || fail "it does not give out its catalogue, as Licences.txt says"
+curl -fs -m 10 http://127.0.0.1:4649/titles.txt | grep -q 'Open Database License' || fail "it does not give out its catalogue, as Licences.txt says"
 step "it ends with its window"
 close_window
 until_ 20 gone $serifu

@@ -123,6 +123,7 @@ jobs:
           SERIFU_FFMPEG=$PWD/kit/rig-linux/tools/ffmpeg go test -timeout 3m ./...
       - name: packages
         if: always()
+        timeout-minutes: 10 # less than the job has, so that the log and the pictures are kept
         env: { SHOTS: "${{ github.workspace }}/shots" }
         run: packaging/test/linux.sh kit
       - if: always()
