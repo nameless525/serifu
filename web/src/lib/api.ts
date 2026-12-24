@@ -1,6 +1,6 @@
 import { inApp } from "./app";
 import type {
-  Airing, ApiError, Boot, ChainItem, Card, CueTrack, Doctor, Download, DownloadSpace, Entry, Home, ListStatus, Media, Mode,
+  Airing, ApiError, Boot, ChainItem, Card, CueTrack, Doctor, Download, DownloadSpace, Entry, Found, Home, ListStatus, Media, Mode,
   PlayerId, PlayRequest, ProgressReport, Quote, Resume, SearchResult, Session, Settings, Skip,
 } from "./types";
 
@@ -29,7 +29,7 @@ export const isAbort = (e: unknown) => e instanceof DOMException && e.name === "
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 export type SearchParams = {
-  q?: string; genre?: string[]; year?: string; season?: string; format?: string; status?: string; sort?: string; page?: number;
+  q?: string; kind?: string[]; person?: string; from?: string; to?: string; genre?: string[]; year?: string; season?: string; format?: string; status?: string; sort?: string; page?: number;
 };
 
 const CHECK = inApp ? "It is being started again. Try once more in a moment." : "Check that it is still open.";
@@ -72,6 +72,8 @@ export const api = {
   // browsing
   home: (signal?: AbortSignal) => get<Home>("/api/home", signal),
   search: (p: SearchParams, signal?: AbortSignal) => get<SearchResult>("/api/search" + qs(p), signal),
+  /** Whatever the words can mean. `more` asks AniList as well. */
+  find: (q: string, more?: boolean, signal?: AbortSignal) => get<Found>("/api/find" + qs({ q, more: more ? 1 : undefined }), signal),
   media: (id: number, signal?: AbortSignal) => get<Media>(`/api/media/${id}`, signal),
   chain: (id: number, signal?: AbortSignal) => get<ChainItem[]>(`/api/media/${id}/chain`, signal),
   week: (from: number, signal?: AbortSignal) => get<Airing[]>("/api/week" + qs({ from }), signal),

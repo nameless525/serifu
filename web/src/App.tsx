@@ -85,7 +85,7 @@ export default function App(): JSX.Element {
             </span>
           </Show>
           <button class="find" onClick={() => setAsking("")} aria-haspopup="dialog">
-            <SearchIcon /><span>{narrow() ? "Search titles or lines" : "Search titles, or type \" to find a line"}</span><kbd>{cmdK}</kbd>
+            <SearchIcon /><span>{narrow() ? "Search" : "Search shows, people, lines and settings"}</span><kbd>{cmdK}</kbd>
           </button>
           <Show when={narrow()}><A href="/settings" class="tool last" current={def()?.tab === "settings"} aria-label="Settings" title="Settings"><SettingsIcon /></A></Show>
         </div>

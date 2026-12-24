@@ -150,8 +150,8 @@ func newWorld(t testing.TB) *world {
 		Finder: w.finder, Doctor: doc{}, Players: w.players, Downloads: downloads.Open(filepath.Join(dir, "d.json"), idleRunner{}, func() string { return st.Settings().DownloadDir }),
 		Assets: fstest.MapFS{
 			"index.html":             {Data: []byte("<html><script>go()</script>" + bootMark + "</html>")},
-			"assets/app-1234abcd.js": {Data: []byte("plain")}, "assets/app-1234abcd.js.br": {Data: []byte("br")}, "assets/app-1234abcd.js.gz": {Data: []byte("gz")},
-			"icon.svg": {Data: []byte("<svg/>")},
+			"assets/app-1234abcd.js": {Data: []byte("plain")},
+			"icon.svg":               {Data: []byte("<svg/>")},
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -235,11 +235,9 @@ func TestPage(t *testing.T) {
 		t.Errorf("%v %+v", err, b)
 	}
 
-	for enc, want := range map[string]string{"gzip, deflate, br": "br", "gzip": "gz", "": "plain", "br;q=0, gzip": "gz"} {
-		r := w.do("GET", "/assets/app-1234abcd.js", "", "Accept-Encoding", enc)
-		if r.Body.String() != want || !strings.Contains(r.Header().Get("Cache-Control"), "immutable") || !strings.HasPrefix(r.Header().Get("Content-Type"), "text/javascript") {
-			t.Errorf("%q: %q %v", enc, r.Body, r.Header())
-		}
+	if r := w.do("GET", "/assets/app-1234abcd.js", "", "Accept-Encoding", "gzip, deflate, br"); r.Body.String() != "plain" || r.Header().Get("Content-Encoding") != "" ||
+		!strings.Contains(r.Header().Get("Cache-Control"), "immutable") || !strings.HasPrefix(r.Header().Get("Content-Type"), "text/javascript") {
+		t.Errorf("%q %v", r.Body, r.Header())
 	}
 	icon := w.do("GET", "/icon.svg", "")
 	if again := w.do("GET", "/icon.svg", "", "If-None-Match", icon.Header().Get("ETag")); icon.Code != 200 || again.Code != 304 {

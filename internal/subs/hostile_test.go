@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"serifu/internal/model"
 )
@@ -49,6 +50,31 @@ func TestDamagedTrackOnDisk(t *testing.T) {
 	write(t, l.path(k, model.Sub), `{"track":null,"ribbon":null}`)
 	if got, ok := l.Track(k, model.Sub); ok && (got.Cues == nil || got.Signs == nil) {
 		t.Errorf("an empty file became %+v", got)
+	}
+}
+
+// Whatever is typed, a search ends soon and marks only what is there.
+func TestHostileQueries(t *testing.T) {
+	l, heard := big(t)
+	for _, q := range []string{strings.Repeat("the ", 75), strings.Repeat("you ", 40), "a b c d e f g h i j k l m n o p q r s t u v w x y z", strings.Repeat("ののの", 33), strings.Repeat("x", 300), strings.Repeat("don't ", 50),
+		strings.Repeat("9", 300), "1999 999999 123456 2nd 21st", strings.Repeat("i'll we'll ", 27), "\xff\xfe", "'", "’’’", "ﾞﾟ", "́", "the you i to we of and it that is not what in this my have be do on me for are your know with go", strings.Repeat("the kettle ", 25)} {
+		began := time.Now()
+		h := l.Find(q, heard, 20)
+		if d := time.Since(began); d > time.Second {
+			t.Errorf("%.40q took %v", q, d)
+		}
+		for _, x := range h {
+			end := 0
+			for _, m := range x.Marks {
+				if m[0] < end || m[1] <= m[0] || m[1] > len(utf16.Encode([]rune(x.Cue.T))) {
+					t.Errorf("%.40q marks %v in %q", q, x.Marks, x.Cue.T)
+				}
+				end = m[1]
+			}
+			if x.Score < 0 || x.Score > 1 || x.Score != x.Score {
+				t.Errorf("%.40q scores %v", q, x.Score)
+			}
+		}
 	}
 }
 

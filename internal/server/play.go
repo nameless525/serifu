@@ -122,6 +122,12 @@ func (s *Server) launch(req model.PlayRequest, urgent, fresh, plain bool) *fligh
 	ctx, cancel := context.WithCancel(s.base)
 	f := &flight{done: make(chan struct{}), cancel: cancel, fresh: fresh}
 	f.urgent.Store(urgent)
+	if s.closed {
+		cancel()
+		f.err = context.Canceled
+		close(f.done)
+		return f
+	}
 	s.flights[req] = f
 	s.running.Go(func() {
 		defer cancel()

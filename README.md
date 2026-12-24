@@ -10,13 +10,11 @@ The files are on the [Releases page](../../releases/latest) of this repository, 
 
 Open the one file for your system, or send it to somebody. Everything Serifu needs is inside, and each file is under 10 MB. GitHub writes dots for the spaces in a name.
 
-While this repository is private, only its owner can open the Releases page. Send friends the file itself.
-
 | | File | What to do |
 |---|---|---|
 | Windows 10 and 11 | `Serifu for Windows.zip` | Open it, open *Serifu Setup*, press *Install* |
 | macOS 14 or later | `Serifu for Mac.dmg` | Open it and drag Serifu onto Applications |
-| Linux, 64-bit Intel or AMD | `serifu_0.4.0_amd64.deb` or `Serifu for Linux.AppImage` | Install the .deb, or make the AppImage executable and open it |
+| Linux, 64-bit Intel or AMD | the file ending in `amd64.deb` or `Serifu for Linux.AppImage` | Install the .deb, or make the AppImage executable and open it |
 
 Serifu is not signed, because a certificate costs money every year. So the first time:
 
@@ -93,7 +91,7 @@ Your library, settings, saved lines and captured frames are plain files in `~/Li
 
 ## How it works
 
-1. Titles, covers and air dates come from AniList, episode names from ani.zip, openings from AniSkip, filler marks from Jikan. All of it is cached on disk.
+1. Titles, covers and air dates come from AniList, episode names from ani.zip, openings from AniSkip, filler marks from Jikan. All of it is cached on disk. Search knows about 20,000 shows by itself: their names come from the [anime-offline-database](https://github.com/manami-project/anime-offline-database), used under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 2. When you play an episode, Serifu runs ani-cli and answers its menus, so ani-cli does all the finding. The packages bring it along.
 3. It tries every server ani-cli found at the same time and starts with the quickest. If one fails, the next takes over.
 4. The video passes through Serifu on its way to the page, because browsers cannot send the headers those servers ask for.

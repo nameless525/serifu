@@ -93,6 +93,9 @@ const film = () => js(`(() => { const v = document.querySelector("video"); retur
 const download = (ep) => js(`fetch("/api/downloads").then((r) => r.json()).then((l) => l.find((d) => d.key === "${id}-${ep}-sub") ?? null)`);
 const voice = () => until("a subtitle on the picture", 15, () => js(`document.querySelector(".p-subs .voice")?.textContent.match(/line \\d+ of the test/)?.[0]`));
 
+// Where the chosen row of the search leads. While its answer is on the way, the rows may be for what was typed before.
+const chosen = () => js(`document.querySelector('#found[aria-busy="false"] a[aria-selected="true"]')?.getAttribute("href") ?? null`);
+
 const go = (path) => js(`(history.pushState(null, "", ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent("popstate")))`);
 
 const does = {
@@ -124,7 +127,7 @@ const does = {
     for (let n = 1; n <= tries; n++) {
       await js(`document.activeElement.select()`);
       await ask("Input.insertText", { text: title });
-      const found = await until("the show among the results", 20, () => js(`document.querySelector("#found a.on")?.getAttribute("href")?.startsWith("/title/${id}")`)).catch((e) => { if (n === tries) throw e; });
+      const found = await until("the show among the results", 20, async () => (await chosen())?.split("?")[0] === `/title/${id}`).catch((e) => { if (n === tries) throw e; });
       if (found) break;
       await ask("Input.insertText", { text: "" });
       await key("Backspace");
@@ -134,6 +137,24 @@ const does = {
     await look("search");
     await key("Enter");
     await at(`/title/${id}`);
+  },
+  // With mistakes, and without AniList: whoever runs this has seen to it that it can't be reached. Serifu has
+  // to know these shows itself, and nobody has opened them here.
+  async typos() {
+    const queries = { "cowbiy bebpo": 1, "cowboybebop": 1, "fulmetal alchemist brotherhod": 5114, "frieren beyond jorneys end": 154587, "vinlandsaga": 101348 };
+    await key("k", CTRL);
+    await until("the search", 10, () => js(`document.activeElement?.getAttribute("role") === "combobox"`));
+    for (const [text, id] of Object.entries(queries)) {
+      await js(`document.activeElement.select()`);
+      await ask("Input.insertText", { text });
+      const began = Date.now();
+      await until(`"${text}" to find the show ${id} first`, 15, async () => (await chosen())?.split("?")[0] === `/title/${id}`)
+        .catch(async (e) => { throw new Error(`${e.message}. It chose ${await chosen()}`); });
+      console.log(`   "${text}" after ${Date.now() - began} ms`);
+    }
+    await sleep(500);
+    await look("typos");
+    await key("Escape");
   },
   async show() {
     await until("the episodes", 30, () => js(`document.querySelectorAll("li.ep[data-ep]").length > 1`));

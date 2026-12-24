@@ -7,7 +7,8 @@
 import { createReadStream, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import type { Airing, Card, ChainItem, CueTrack, Doctor, Download, DownloadSpace, Episode, Home, Media, Quote, Resume, RibbonData, SearchResult, ServerEvent, Session, Settings, Skip } from "../src/lib/types.ts";
+import { match } from "../src/lib/fuzzy.ts";
+import type { Airing, Card, ChainItem, CueTrack, Doctor, Download, DownloadSpace, Episode, Found, Home, Media, Quote, Resume, RibbonData, SearchResult, ServerEvent, Session, Settings, Skip } from "../src/lib/types.ts";
 
 const A = "https://s4.anilist.co/file/anilistcdn/media/anime/";
 const now = () => Math.floor(Date.now() / 1000);
@@ -170,6 +171,7 @@ async function answer(method: string, url: URL, body: any): Promise<unknown> {
   if (p === "/api/health") return { app: "serifu", version: "fixture" };
   if (p === "/api/settings") { if (method === "PUT") settings = merge(settings, body); return settings; }
   if (p === "/api/doctor" || p === "/api/ani-cli/install") return doctor();
+  if (p === "/api/find") return find((q.get("q") ?? "").trim(), q.has("more"));
   if (p === "/api/search") {
     const page = Number(q.get("page") ?? 1);
     const s = (q.get("q") ?? "").toLowerCase();
@@ -193,7 +195,7 @@ async function answer(method: string, url: URL, body: any): Promise<unknown> {
   if (p === "/api/library/import") return { added: 41, updated: 3 };
   if ((m = /^\/api\/library\/(\d+)$/.exec(p))) { const id = +m[1]; if (method === "DELETE") { lib.delete(id); return; } const e = { ep: "", updatedAt: now(), status: "planned" as const, ...lib.get(id), ...body }; lib.set(id, e); return e; }
   if (p === "/api/quotes" && empty) return [];
-  if (p === "/api/quotes") { const s = (q.get("q") ?? "").toLowerCase(); return quotes.filter((x) => x.line.toLowerCase().includes(s)); }
+  if (p === "/api/quotes") return said(q.get("q") ?? "");
   if (p === "/api/saved") { if (method === "DELETE") saved = saved.filter((x) => x.key !== q.get("key")); return saved; }
   if (p === "/api/downloads") return method === "POST" ? queue(body.id, body.eps, body.mode ?? settings.mode, body.quality ?? settings.downloadQuality) : downloads;
   if (p === "/api/downloads/space") return { dir: settings.downloadDir, free: 310e9, used: downloads.reduce((n, d) => n + (d.missing ? 0 : d.bytes ?? 0), 0) } satisfies DownloadSpace;
@@ -210,6 +212,26 @@ async function answer(method: string, url: URL, body: any): Promise<unknown> {
     return;
   }
   return undefined;
+}
+
+/* ---------- search: the shape of the real answers, with the page's own small matcher behind it ---------- */
+const best = <T,>(q: string, l: readonly T[], names: (x: T) => string[]) => l.flatMap((x) => { const m = match(q, names(x)); return m ? [{ x, m }] : []; }).sort((a, b) => a.m.cost - b.m.cost);
+const said = (q: string) => best(q, quotes, (x) => [x.line]).map(({ x, m }) => ({ ...x, marks: m.marks }));
+const topics: Found["kinds"] = [{ label: "Fantasy", query: "kind=fantasy", count: 3120 }, { label: "Romance, 2016", query: "kind=romance&from=2016&to=2016", count: 71 }, { label: "By MAPPA", query: "kind=studio:mappa&name=MAPPA", count: 63 }];
+/** The covers these shows had when they were looked for before. */
+const met = new Set<number>();
+async function find(words: string, more: boolean): Promise<Found> {
+  const n = /^(.*\D)\s+(\d+)$/.exec(words), q = n ? n[1]! : words;
+  if (more) await new Promise((r) => setTimeout(r, 350));
+  const shows = best(q, cards, (c) => [c.title.main, c.title.romaji, c.title.native]).slice(0, 12).map(({ x, m }) => {
+    const c = card(x.id), known = more || lib.has(x.id) || met.has(x.id);
+    if (more) met.add(x.id);
+    return { card: known ? c : { ...c, cover: "", coverSmall: "" }, ep: n && Number(n[2]) <= (c.episodes ?? 0) ? n[2] : undefined, ...(m.at ? { also: { name: [c.title.main, c.title.romaji, c.title.native][m.at]!, marks: m.marks } } : { marks: m.marks }) };
+  });
+  const people: Found["people"] = !more ? [] : best(q, [{ id: 1, name: "Edward Elric", role: "character" as const, of: 5114 }, { id: 2, name: "Hayao Miyazaki", role: "person" as const, of: 0 }], (x) => [x.name])
+    .map(({ x: { of, ...x }, m }) => { const c = of ? card(of) : undefined; return { ...x, marks: m.marks, ...(c ? { show: { id: c.id, title: c.title, cover: c.cover, color: c.color } } : { does: "Director", query: `person=${x.id}&name=${encodeURIComponent(x.name)}` }) }; });
+  const f = { shows, kinds: best(q, topics, (x) => [x.label]).map((x) => x.x), people, episodes: [], lines: q.length > 2 ? said(q).slice(0, 6) : [] };
+  return { ...f, order: (["shows", "people", "kinds", "lines"] as const).filter((k) => f[k].length), more: !more };
 }
 
 export function fixture(): Plugin {

@@ -76,7 +76,8 @@ Reads are `GET`, writes are `POST`/`PUT`/`DELETE` with JSON. Errors are `ApiErro
 | | |
 |---|---|
 | `GET /api/home` | `Home` |
-| `GET /api/search?q&genre&year&season&format&status&sort&page` | `SearchResult`. `sort`: `match` `trending` `popular` `score` `newest`. `genre` repeats |
+| `GET /api/find?q&more` | `Found`: whatever the words can mean, at once and from this computer. `more=1` asks AniList for the rest (section 16) |
+| `GET /api/search?q&kind&person&genre&year&from&to&season&format&status&sort&page` | `SearchResult`. `sort`: `match` `trending` `popular` `score` `newest`. `genre` and `kind` repeat |
 | `GET /api/media/{id}` | `Media` |
 | `GET /api/media/{id}/chain` | `ChainItem[]` |
 | `GET /api/week?from=<unix>` | `Airing[]`, seven days |
@@ -188,7 +189,7 @@ Works from 360 px to 2560 px, dark and light, by mouse, touch, or keyboard alone
 | Server | start < 60 ms, idle < 40 MB, cached API p50 < 2 ms |
 | Prefetched play → first frame | < 1 s |
 
-How: data inlined in the page; `.br` and `.gz` made at build time and embedded; hashed files cached for good; routes split and loaded when their link is touched; `content-visibility` on long lists; images with fixed ratio, lazy, `srcset`, cover colour behind; no layout reads in scroll or time handlers.
+How: data inlined in the page; the page embedded once, as it is, since it never crosses a network; hashed files cached for good; routes split and loaded when their link is touched; `content-visibility` on long lists; images with fixed ratio, lazy, `srcset`, cover colour behind; no layout reads in scroll or time handlers.
 
 ## 11. Ownership
 
@@ -352,3 +353,101 @@ func Forget(state string, library, downloads bool) error // for the uninstaller:
 **Not signed.** Nobody here has a paid certificate, so Windows says "Windows protected your PC" (*More info*, *Run anyway*) and macOS wants *Open Anyway* in Privacy & Security, once. `How to install.txt` says so in four lines. Nothing in Serifu tries to get around these.
 
 **Built and tested** by `.github/workflows/packages.yml` on real Windows and Linux, against a made-up source on the same machine: never the real one. Programs for that are built with the tag `rig`, which lets Serifu talk to this computer's own addresses when `SERIFU_RIG` is set, and lets a test drive the window. Packages never hold such a build, and packaging checks it.
+
+## 16. Search
+
+**The promise.** Whatever somebody types, the thing they mean is on the first screen, while they type, also offline and also with mistakes in it. In 0.4 a title was found when AniList's own search knew every whole word of it: 19 of 54 ordinary queries, 0 of 8 with a typo. From now on Serifu knows all titles itself, and the internet only adds to that.
+
+**What can be found**
+
+| | Where it comes from |
+|---|---|
+| Shows, by any of their names, in any script | the catalogue, plus every show this computer has met |
+| An episode: `frieren 10`, `aot s3 e5` | the query itself |
+| Shows by kind: `mappa`, `cooking fantasy`, `romance 2016`, `films by ghibli`, `spring 2024` | the catalogue |
+| Characters and people: `levi`, `miyazaki` | AniList, ranked here |
+| Lines that were heard, no quote mark needed | the subtitles (`"` still means: lines only) |
+| Episodes by title | shows in the library. Only watched ones, unless *Hide spoilers* is off |
+| Pages, commands and single settings: `subtitle size`, `autoplay` | the page |
+
+**What it forgives.** Letters missing, doubled, swapped, wrong or next to the right one on a keyboard. Words joined, split, left out, added or in another order. Half a word at the end. Accents, case, punctuation, width. Romanisation: `ou oo ō o`, `si shi`, `tu tsu`, `zi ji`, `wo o`, `n m` before `b p`, `l r`, `v b`, long and double sounds. Kana for romaji and the other way round. Numbers in every form: `2`, `II`, `two`, `2nd`, `second`, `s2`, `season 2`, `part 2`. Letters for a name: `fmab`, `hxh`, also ones that nobody listed. Words that only ask: `watch`, `anime`, `online`, `english dub`, `episode`. They count when a title has them.
+
+**What it must not do.** Give a wrong thing first when the right one was typed exactly. Correct a query of one or two letters. Bury the first season under its sequels, films and specials: `attack on titan` is the series of 2013, and the rest follows in order. Move rows that are on screen when more arrives. **Spoil**: no kind of show that tells how it ends or turns (deaths, loops, betrayals, memory, "tragedy"), no names that AniList marks as spoilers, no pictures or descriptions of characters, no line that wasn't heard yet.
+
+**`internal/find`** knows nothing of files, network or HTTP. Standard library only.
+
+```go
+type Doc struct {               // a show, as search sees it
+	ID        int
+	Names     []string          // the best first: English, romaji, then the others
+	Format    string            // as AniList has it: TV MOVIE OVA …, "" when unknown
+	Year      int
+	Season    string            // WINTER SPRING SUMMER FALL or ""
+	Eps       int
+	Weight    float32           // 0 to 1: how well known
+	Kinds     []string          // "cooking", "romance", "studio:mappa"
+}
+func Open(data []byte) (*Index, error)        // the catalogue
+func (x *Index) Put(docs ...Doc)              // shows met since. Replaces by ID, keeps names it had
+func (x *Index) Drop(ids ...int)              // AniList doesn't have them, or they are for adults
+func (x *Index) Doc(id int) (Doc, bool)
+type Ask struct {
+	Text  string
+	Limit int
+	Mine  func(id int) float32  // 0 to 1: how close to the person. nil is fine
+}
+type Answer struct {
+	Hits  []Hit                 // shows, the best first
+	Kinds []Kind                // "Fantasy", "MAPPA", "2016": what else the words can mean, the best first
+	Sure  float32               // 0 to 1: how likely the first hit is what was meant
+	Loose []string              // other ways to ask a search that needs whole, right words, the best first
+}
+type Hit struct {
+	ID    int
+	Name  string                // the name that matched
+	Marks [][2]int              // which parts of it, in UTF-16 units, as the page counts
+	Ep    string                // "10", when an episode was asked for as well
+	Score float32               // comparable within one answer, and with Rate
+	Exact bool                  // nothing had to be forgiven
+}
+type Kind struct {
+	Label string                // "Romance, 2016", "By MAPPA"
+	Terms Terms                 // for List
+	Count int
+	Score float32
+}
+type Terms struct { Kinds []string; Format string; YearFrom, YearTo int; Season string }
+func (x *Index) Find(a Ask) Answer
+func (x *Index) List(t Terms) []int           // all of a kind, the best known first
+func Rate(query string, names ...string) (score float32, name string, marks [][2]int) // the same measure for something that isn't in the index
+type Words struct{ … }                        // a vocabulary, for the lines
+func (w *Words) Add(word []byte) uint32
+func (w *Words) Near(word string, last bool) []Near // words it may be, the closest first. last: may be half typed
+type Near struct{ Word uint32; Cost float32 } // 0 is the same
+```
+
+An `Index` is safe for many readers and one writer, and a `Find` never waits for a `Put`.
+
+**The catalogue** is `internal/find/titles.txt`, made by `packaging/titles` from [anime-offline-database](https://github.com/manami-project/anime-offline-database) (ODbL 1.0, week 27 of 2026, the last one). Plain text, one show a line, with its licence and source in the first lines, because whoever gets Serifu also gets this database and may use it. About 20,600 shows. Names that add nothing to search are left out. Kinds come from a list written by hand, of settings, activities and genres that give nothing away. Nothing is taken from AniList in bulk: its terms forbid it, and we keep to them.
+
+**`GET /api/find?q=&more=1`** → `Found` (`types.ts`). Without `more` it answers from this computer alone, in 10 ms. With `more=1` it also asks AniList, once, for: cards of the shows found that aren't known yet, titles newer than the catalogue, characters, people. `meta` keeps every card it has met, so that a second search needs nothing. An answer that AniList didn't give in time is left out and never an error. What a search needs of AniList's 30 requests a minute is at most one for each `more=1`. When it failed, `more` stays true and the page asks again after 5, 20 and 40 seconds, as long as the words are the same.
+
+`GET /api/search?q=…` (*Browse*, and "Show all") goes through the same index, so that filters and typos work together. `GET /api/quotes?q=` keeps its form and gets `marks`.
+
+**Lines** forgive in the same way: words with mistakes, other endings (`run`, `running`), left out little words, contractions, `2` for `two`, and a sentence that is spread over two subtitles. Exact words in order come first, always.
+
+**The page.** The first answer is drawn as it is typed, without waiting. `more=1` is asked for after 180 ms of rest. What it brings fills in covers and is added below in its group; nothing above the pointer or the chosen row moves. The group with the best hit leads. Matched letters are marked. When a show was found by another name than the one shown, that name is on its second line. When nothing fits exactly, the closest is shown as if it were right, without a lecture.
+
+**How good it is** is measured, not felt: `go test ./internal/find -run Quality -v` prints the share of queries whose right answer is first and among the first five, for every kind of mistake, and fails when one falls below its bar. Mistakes are made by a seeded generator from the 1,500 best known shows, and there is a list written by hand.
+
+| Queries | First | First five |
+|---|---|---|
+| Exact names, any language | 97 % | 99.5 % |
+| One mistake | 92 % | 98 % |
+| Two mistakes, 9 letters or more | 85 % | 95 % |
+| Half typed (two thirds of the name) | 85 % | 96 % |
+| Joined, split, other order, words added | 93 % | 98 % |
+| By ear (other romanisations) | 85 % | 95 % |
+| Seasons and parts | 90 % | 97 % |
+
+**Budgets** on an M-series Mac: `Find` 5 ms at the 95th percentile over those queries, `/api/find` 10 ms, lines 20 ms in 1,000 episodes. Ready 200 ms after it is first wanted, and it is first wanted when the search window opens, so that starting takes no longer and no more memory. 45 MB more memory at most, and 80 with 1,000 episodes of subtitles. The catalogue at most 5 MB, and 1.4 MB as LZMA. Every package stays under 10 MB: the page is embedded once, uncompressed (it never crosses a network), and in the Mac app page and catalogue lie once in Resources instead of in both halves of the program.

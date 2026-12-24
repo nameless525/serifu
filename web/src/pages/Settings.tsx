@@ -83,7 +83,8 @@ export default function Settings() {
 
           <Group id="about">
             <Row name={`Serifu${version() ? ` ${version()}` : ""}`} hint={`A place to watch with ani-cli.${demo() ? " It is showing the demo library now." : ""}`}><button class="btn small" onClick={openShortcuts}>Keyboard shortcuts</button></Row>
-            <p class="fine">Everything Serifu knows about you is in plain files on this computer, and none of it is sent anywhere. Facts about shows come from AniList, episode names from ani.zip, and the times of openings and endings from AniSkip.</p>
+            <p class="fine">Everything Serifu knows about you is in plain files on this computer, and none of it is sent anywhere. Facts about shows come from AniList, episode names from ani.zip, and the times of openings and endings from AniSkip. What you search for is looked up here first, and the words go to AniList for covers, people and new shows.</p>
+            <p class="fine">Search knows its titles from the <a class="text" href="https://github.com/manami-project/anime-offline-database" target="_blank" rel="noreferrer">anime-offline-database</a>, under the Open Database License. The shorter list made from it, titles.txt, comes with Serifu and is yours to use as well.</p>
           </Group>
         </div>
       </div>
@@ -106,7 +107,11 @@ function Contents(props: { route: ReturnType<typeof useRoute> }) {
     el.scrollIntoView();
   };
   // Also when something else on the page leads here: /settings#tools from a message.
-  createEffect(follow(props.route, () => { const id = location.hash.slice(1); if (id) requestAnimationFrame(() => goTo(id)); }));
+  // Or to one setting, /settings#subtitles/Size from the search window: that row comes into the middle and is marked.
+  createEffect(follow(props.route, () => {
+    const [id, row] = location.hash.slice(1).split("/");
+    if (id) requestAnimationFrame(() => { goTo(id); if (row) showRow(id, decodeURIComponent(row)); });
+  }));
   onMount(() => {
     const seen = new Set<string>();
     const io = new IntersectionObserver((es) => {
@@ -126,6 +131,26 @@ function Contents(props: { route: ReturnType<typeof useRoute> }) {
       <For each={PARTS}>{([id, name]) => <a href={`#${id}`} data-nav aria-current={at() === id ? "true" : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); history.replaceState(history.state, "", `#${id}`); goTo(id); }}>{name}</a>}</For>
     </nav>
   );
+}
+
+let marked = 0;
+function showRow(part: string, name: string) {
+  const el = [...document.querySelectorAll<HTMLElement>(`#${CSS.escape(part)} .set`)].find((x) => x.querySelector(".name")?.textContent?.startsWith(name));
+  if (!el) return;
+  const box = el.closest("details");
+  if (box && el.tagName !== "SUMMARY") box.open = true;
+  el.scrollIntoView({ block: "center" });
+  // The preview stays at the top and would lie on it.
+  const cover = document.querySelector(".preview-at");
+  const under = cover && el.closest(".group")?.contains(cover) ? cover.getBoundingClientRect() : undefined;
+  const at = el.getBoundingClientRect();
+  if (under && at.left < under.right && at.top < under.bottom + 8) scrollBy(0, at.top - under.bottom - 8);
+  clearTimeout(marked);
+  document.querySelector(".found-it")?.classList.remove("found-it");
+  el.classList.add("found-it");
+  marked = window.setTimeout(() => el.classList.remove("found-it"), 2400);
+  // The keys go on from there: a switch or a list can be changed at once.
+  el.querySelector<HTMLElement>("input:checked, input:not([type=radio]), select, button, a")?.focus({ preventScroll: true });
 }
 
 /* ---------- parts ---------- */

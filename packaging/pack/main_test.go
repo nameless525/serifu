@@ -4,6 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"encoding/binary"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -128,5 +131,39 @@ func TestSizes(t *testing.T) {
 	put(t, large, strings.Repeat("x", most+1), 0o644)
 	if sizes([]string{small}) != nil || sizes([]string{small, large}) == nil {
 		t.Error("the limit is not kept")
+	}
+}
+
+// The icon has to look the same, point for point.
+func TestIcon(t *testing.T) {
+	pic := image.NewNRGBA(image.Rect(0, 0, 64, 64))
+	for i := range pic.Pix {
+		pic.Pix[i] = byte(i / 256 * 3)
+	}
+	var p bytes.Buffer
+	(&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&p, pic)
+	entry := func(kind string, body []byte) []byte {
+		return append(binary.BigEndian.AppendUint32([]byte(kind), uint32(len(body)+8)), body...)
+	}
+	all := append(entry("ic12", p.Bytes()), entry("info", []byte("other"))...)
+	from, out := filepath.Join(t.TempDir(), "a.icns"), filepath.Join(t.TempDir(), "b.icns")
+	os.WriteFile(from, entry("icns", all), 0o600)
+	if err := icon(out, from); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(out)
+	n := int(binary.BigEndian.Uint32(b[12:]))
+	if string(b[:4]) != "icns" || int(binary.BigEndian.Uint32(b[4:])) != len(b) || !bytes.Equal(b[8+n:], entry("info", []byte("other"))) || n > p.Len()/2 {
+		t.Fatalf("%d bytes, the first picture %d of %d", len(b), n, p.Len())
+	}
+	got, err := png.Decode(bytes.NewReader(b[16 : 8+n]))
+	if err != nil || !bytes.Equal(got.(*image.NRGBA).Pix, pic.Pix) {
+		t.Errorf("another picture: %v", err)
+	}
+	for _, bad := range []string{"", "icns", "icns\x00\x00\x00\x10ic12\x00\x00\x00\xff"} {
+		os.WriteFile(from, []byte(bad), 0o600)
+		if icon(out, from) == nil {
+			t.Errorf("%q was taken for an icon", bad)
+		}
 	}
 }

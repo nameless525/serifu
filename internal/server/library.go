@@ -288,20 +288,26 @@ func (s *Server) getQuotes(w http.ResponseWriter, r *http.Request) error {
 	if len(query) > 300 {
 		return model.BadRequest("That line is too long to look for.")
 	}
+	out, _ := s.lines(query, min(limit, 100))
+	return reply(w, out)
+}
+
+// lines looks for a line among all that was heard so far, and says for each how sure it is, from 0 to 1.
+func (s *Server) lines(query string, limit int) ([]model.Quote, []float32) {
 	saved := map[string]int64{}
 	for _, x := range s.Store.Saved() {
 		saved[x.Key] = x.SavedAt
 	}
 	s.Subs.Load()
-	out := []model.Quote{}
-	for _, h := range s.Subs.Find(query, s.heard(), min(limit, 100)) {
+	out, scores := []model.Quote{}, []float32{}
+	for _, h := range s.Subs.Find(query, s.heard(), limit) {
 		if t, ok := s.Store.Title(h.ID); ok {
 			x := Quote(t, h, 0)
-			x.SavedAt = saved[x.Key]
-			out = append(out, x)
+			x.SavedAt, x.Marks = saved[x.Key], h.Marks
+			out, scores = append(out, x), append(scores, h.Score)
 		}
 	}
-	return reply(w, out)
+	return out, scores
 }
 
 func (s *Server) postSaved(w http.ResponseWriter, r *http.Request) error {

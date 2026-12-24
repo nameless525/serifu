@@ -14,6 +14,12 @@
 
 .set { display: flex; align-items: center; justify-content: space-between; gap: 10px var(--s5); min-height: 64px; padding: 11px 0; }
 .set + .set, :is(.set, .others) + .fine { border-top: 1px solid oklch(from var(--edge) l c h/.7); }
+/* Found by the search window. */
+.set.found-it { position: relative; }
+.set.found-it::before { content: ""; position: absolute; inset: 4px -12px; z-index: -1; border-radius: var(--r-ctl); background: oklch(from var(--show) l c h/.13); animation: found-it 2400ms both; }
+.group:has(.found-it) .rows { isolation: isolate; }
+@keyframes found-it { 70% { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .set.found-it::before { animation: none; } }
 .words { min-width: 0; }
 .name { display: block; font-weight: 580; }
 .hint { display: block; color: var(--ink-3); font-size: var(--t-sm); max-width: 60ch; overflow-wrap: anywhere; }

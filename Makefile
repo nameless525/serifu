@@ -1,4 +1,4 @@
-VERSION ?= 0.4.0
+VERSION ?= 0.5.0
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PREFIX ?= $(HOME)/.local
 
@@ -121,7 +121,7 @@ APPDIR := $(PARTS)/Serifu.AppDir
 FFMPEG := $(PARTS)/ffmpeg
 ON := $(shell uname)
 PACKAGE_BUILD := CGO_ENABLED=0 go build -trimpath
-LICENCES := encode-sans solid-js hls.js Go
+LICENCES := anime-offline-database encode-sans solid-js hls.js Go
 
 packages: windows deb $(if $(filter Darwin,$(ON)),dmg,appimage)
 	$(PACK) sizes $(PACKAGES)/*
@@ -161,11 +161,16 @@ windows: parts | $(FFMPEG)/windows-amd64
 	$(PACK) zip "$(PACKAGES)/Serifu for Windows.zip" "$(WIN)/Serifu Setup.exe" "$(WIN)/How to install.txt"
 
 # Both kinds of Mac in one app, and its signature must hold after the app was copied out of the image.
+# The page and the catalogue are not in the two programs, but once in Resources (internal/data).
 dmg: parts $(PARTS)/Serifu.icns | $(FFMPEG)/darwin-universal
 	rm -rf $(MAC) "$(PACKAGES)/Serifu for Mac.dmg"
-	install -d $(MAC)/arm64 $(MAC)/amd64 $(MAC)/image/.background $(PACKAGES)
+	install -d $(MAC)/arm64 $(MAC)/amd64 $(MAC)/image/.background $(MAC)/image/Serifu.app/Contents/Resources $(PACKAGES)
+	$(PACK) page $(MAC)/image/Serifu.app/Contents/Resources/page.zip web/dist
+	install -m 644 internal/find/titles.txt $(MAC)/image/Serifu.app/Contents/Resources/titles.txt
+	page=$$($(PACK) describe $(MAC)/image/Serifu.app/Contents/Resources/page.zip) && \
+	titles=$$($(PACK) describe $(MAC)/image/Serifu.app/Contents/Resources/titles.txt) && \
 	for a in arm64 amd64; do \
-		GOOS=darwin GOARCH=$$a $(PACKAGE_BUILD) -ldflags '$(LDFLAGS)' -o $(MAC)/$$a/server ./cmd/serifu && \
+		GOOS=darwin GOARCH=$$a $(PACKAGE_BUILD) -tags apart -ldflags "$(LDFLAGS) -X serifu/internal/data.page=$$page -X serifu/internal/data.titles=$$titles" -o $(MAC)/$$a/server ./cmd/serifu && \
 		swiftc -O -wmo -swift-version 5 -target $$(echo $$a | sed s/amd64/x86_64/)-apple-macos14.0 -Xlinker -dead_strip -o $(MAC)/$$a/Serifu $(SWIFT) && \
 		strip -x $(MAC)/$$a/Serifu || exit 1; done
 	install -d $(MAC)/image/Serifu.app/Contents/MacOS $(MAC)/image/Serifu.app/Contents/Helpers $(MAC)/image/Serifu.app/Contents/Resources/tools
@@ -173,7 +178,7 @@ dmg: parts $(PARTS)/Serifu.icns | $(FFMPEG)/darwin-universal
 	lipo -create $(MAC)/arm64/server $(MAC)/amd64/server -output $(MAC)/image/Serifu.app/Contents/Helpers/serifu
 	install -m 755 $(FFMPEG)/darwin-universal/ffmpeg $(MAC)/image/Serifu.app/Contents/Helpers/ffmpeg
 	install -m 755 $(PARTS)/ani-cli $(MAC)/image/Serifu.app/Contents/Resources/tools/ani-cli
-	install -m 644 $(PARTS)/Serifu.icns $(MAC)/image/Serifu.app/Contents/Resources/Serifu.icns
+	$(PACK) icon $(MAC)/image/Serifu.app/Contents/Resources/Serifu.icns $(PARTS)/Serifu.icns
 	$(PACK) licences $(MAC)/image/Serifu.app/Contents/Resources/Licences.txt $(PARTS) ffmpeg GPL-3 $(LICENCES)
 	sed 's/>VERSION</>$(VERSION)</' app/Info.plist > $(MAC)/image/Serifu.app/Contents/Info.plist
 	$(PACK) programs $(MAC)/image/Serifu.app

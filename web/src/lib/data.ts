@@ -84,16 +84,20 @@ export interface Pages { items: Card[]; page: number; more: boolean }
 export function toSearch(query: string): SearchParams {
   const p = new URLSearchParams(query);
   const one = (k: string) => p.get(k) || undefined;
-  return { q: one("q"), genre: p.getAll("genre"), year: one("year"), season: one("season"), format: one("format"), status: one("status"), sort: one("sort") };
+  return { q: one("q"), kind: p.getAll("kind"), person: one("person"), from: one("from"), to: one("to"), genre: p.getAll("genre"), year: one("year"), season: one("season"), format: one("format"), status: one("status"), sort: one("sort") };
 }
 /** One name for each set of filters. The page promises an order, so it is always sent: the server's own default is another one. */
 export function browseKey(q: URLSearchParams): string {
   const p = new URLSearchParams([...q].filter(([, v]) => v));
-  if (!p.has("sort")) p.set("sort", BROWSE_SORT);
+  p.set("sort", sortOf(p));
+  p.delete("name"); // only for the page
   p.sort();
   return p.toString();
 }
-export const BROWSE_SORT = "trending";
+/** Whether Serifu's own list of titles answers, which knows how well known a show is but not what is trending. */
+export const byTitles = (p: URLSearchParams) => ["q", "kind", "person", "from", "to"].some((k) => p.get(k));
+/** The order when the address names none: words are asked for the best match. */
+export const sortOf = (p: URLSearchParams) => { const s = p.get("sort"); return s && !(s === "trending" && byTitles(p)) ? s : p.get("q") ? "match" : byTitles(p) ? "popular" : "trending"; };
 const unique = (items: Card[]) => { const seen = new Set<number>(); return items.filter((c) => !seen.has(c.id) && seen.add(c.id)); };
 
 /** Cards that have been on screen, so a title page can open with its cover and name before its answer is in. */

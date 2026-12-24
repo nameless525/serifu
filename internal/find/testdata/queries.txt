@@ -1,0 +1,164 @@
+# What people type, the AniList ids that are right, and what that is. Written by hand.
+friren | 154587 | Frieren: Beyond Journey's End T2023F
+frieran | 154587 | Frieren: Beyond Journey's End T2023F
+fullmetal alchemst brotherhod | 5114 | Fullmetal Alchemist: Brotherhood T2009P
+atack on titan | 16498 | Attack on Titan T2013P
+jujustu kaisen | 113415 | Jujutsu Kaisen T2020F
+demon slyer | 101922 | Demon Slayer: Kimetsu no Yaiba T2019P
+stiens gate | 9253 | Steins;Gate T2011P
+evangelon | 30 | Neon Genesis Evangelion T1995F
+cowboy beebop | 1 | Cowboy Bebop T1998P
+death nite | 1535 | Death Note T2006F
+one peice | 21 | One Piece T1999F
+nartuo | 20 | Naruto T2002F
+bleech | 269 | Bleach T2004F
+code gease | 1575 | Code Geass: Lelouch of the Rebellion T2006F
+my hero acadamia | 21459 | My Hero Academia T2016P
+hiaku | 20464 | Haikyuu!! T2014P
+haikyu | 20464 | Haikyuu!! T2014P
+violet evergardn | 21827 | Violet Evergarden T2018W
+spirted away | 199 | Spirited Away M2001S
+princes mononoke | 164 | Princess Mononoke M1997S
+howls moving castel | 431 | Howl's Moving Castle M2004F
+your lie in aprl | 20665 | Your Lie in April T2014F
+chainsawman | 127230 | Chainsaw Man T2022F
+chain saw man | 127230 | Chainsaw Man T2022F
+dandandan | 171018 | Dandadan T2024F
+the apothecary diarys | 161645 | The Apothecary Diaries T2023F
+sword art onlin | 11757 | Sword Art Online T2012S
+parasite | 20623 | Parasyte -the maxim- T2014F
+oshinoko | 150672 | [Oshi no Ko] T2023P
+solo leveling | 151807 | Solo Leveling T2024W
+sololeveling | 151807 | Solo Leveling T2024W
+shingeki no kyogin | 16498 | Attack on Titan T2013P
+kimetsu no yaeba | 101922 | Demon Slayer: Kimetsu no Yaiba T2019P
+boku no hiro academia | 21459 | My Hero Academia T2016P
+hagane no renkinjutsushi | 5114 121 | Fullmetal Alchemist: Brotherhood T2009P
+suzumiya haruhi no yuutsu | 849 | The Melancholy of Haruhi Suzumiya T2006P
+suzumiya haruhi no yuutu | 849 | The Melancholy of Haruhi Suzumiya T2006P
+kotonoha no niwa | 16782 | The Garden of Words M2013P
+sousou no furiren | 154587 | Frieren: Beyond Journey's End T2023F
+tonari no totoro | 523 | My Neighbor Totoro M1988P
+omoide poroporo | 1029 | Only Yesterday M1991S
+bocchi za rokku | 130003 | Bocchi the Rock! T2022F
+bochi the rock | 130003 | Bocchi the Rock! T2022F
+yuru kyan | 98444 | Laid-Back Camp T2018W
+hyoka | 12189 | Hyouka T2012P
+hyouka | 12189 | Hyouka T2012P
+aot | 16498 | Attack on Titan T2013P
+snk | 16498 | Attack on Titan T2013P
+fmab | 5114 | Fullmetal Alchemist: Brotherhood T2009P
+jjk | 113415 | Jujutsu Kaisen T2020F
+mha | 21459 | My Hero Academia T2016P
+bnha | 21459 | My Hero Academia T2016P
+hxh | 11061 | Hunter x Hunter (2011) T2011F
+sao | 11757 | Sword Art Online T2012S
+opm | 21087 | One Punch Man T2015F
+dbz | 813 | Dragon Ball Z T1989P
+nge | 30 | Neon Genesis Evangelion T1995F
+ttgl | 2001 | Tengen Toppa Gurren Lagann T2007P
+lotgh | 820 | Legend of the Galactic Heroes O1988W
+kny | 101922 | Demon Slayer: Kimetsu no Yaiba T2019P
+tpn | 101759 | The Promised Neverland T2019W
+yyh | 392 | Yu Yu Hakusho T1992F
+gits sac | 467 | Ghost in The Shell: Stand Alone Complex T2002F
+konosuba | 21202 | KONOSUBA -God's blessing on this wonderful world! T2016W
+oregairu | 14813 | My Teen Romantic Comedy SNAFU T2013P
+danmachi | 20920 | Is It Wrong to Try to Pick Up Girls in a Dungeon? T2015P
+tensura | 101280 | That Time I Got Reincarnated as a Slime T2018F
+cote | 98659 | Classroom of the Elite T2017S
+frie | 154587 | Frieren: Beyond Journey's End T2023F
+vinl | 101348 | Vinland Saga T2019S
+dungeon me | 153518 | Delicious in Dungeon T2024W
+steins | 9253 | Steins;Gate T2011P
+cowb | 1 | Cowboy Bebop T1998P
+neon gen | 30 | Neon Genesis Evangelion T1995F
+violet ev | 21827 | Violet Evergarden T2018W
+mob psy | 21507 | Mob Psycho 100 T2016S
+spy x | 140960 | Spy x Family T2022P
+the promised nev | 101759 | The Promised Neverland T2019W
+made in ab | 97986 | Made in Abyss T2017S
+onepiece | 21 | One Piece T1999F
+deathnote | 1535 | Death Note T2006F
+one punchman | 21087 | One Punch Man T2015F
+steinsgate | 9253 | Steins;Gate T2011P
+spyxfamily | 140960 | Spy x Family T2022P
+spy family | 140960 | Spy x Family T2022P
+kon | 5680 | K-On! T2009P
+k-on | 5680 | K-On! T2009P
+rezero | 21355 | Re:ZERO -Starting Life in Another World- T2016P
+re zero | 21355 | Re:ZERO -Starting Life in Another World- T2016P
+drstone | 105333 | Dr. Stone T2019S
+dgrayman | 1482 | D.Gray-man T2006F
+titan attack | 16498 | Attack on Titan T2013P
+alchemist brotherhood | 5114 | Fullmetal Alchemist: Brotherhood T2009P
+galactic heroes | 820 | Legend of the Galactic Heroes O1988W
+hunter x hunter 2011 | 11061 | Hunter x Hunter (2011) T2011F
+hunter x hunter 1999 | 136 | Hunter x Hunter T1999F
+fruits basket 2019 | 105334 | Fruits Basket 1st Season T2019P
+fullmetal alchemist 2003 | 121 | Fullmetal Alchemist T2003F
+frieren anime season 1 | 154587 | Frieren: Beyond Journey's End T2023F
+watch death note english dub | 1535 | Death Note T2006F
+the anime called one punch man | 21087 | One Punch Man T2015F
+cowboy bebop episodes online free | 1 | Cowboy Bebop T1998P
+naruto eng sub | 20 | Naruto T2002F
+attack on titan 2 | 20958 | Attack on Titan Season 2 T2017P
+attack on titan ii | 20958 | Attack on Titan Season 2 T2017P
+attack on titan season 3 | 99147 | Attack on Titan Season 3 T2018S
+attack on titan s4 | 110277 | Attack on Titan The Final Season T2021W
+attack on titan final season | 110277 | Attack on Titan The Final Season T2021W
+aot s2 | 20958 | Attack on Titan Season 2 T2017P
+aot second season | 20958 | Attack on Titan Season 2 T2017P
+mob psycho s2 | 101338 | Mob Psycho 100 II T2019W
+mob psycho 100 3 | 140439 | Mob Psycho 100 III T2022F
+jujutsu kaisen 2nd season | 145064 | Jujutsu Kaisen Season 2 T2023S
+kaguya sama 3 | 125367 | Kaguya-sama: Love Is War -Ultra Romantic- T2022P
+vinland saga season two | 136430 | Vinland Saga Season 2 T2023W
+spice and wolf ii | 5341 | Spice and Wolf II T2009S
+one punch man s2 | 97668 | One Punch Man 2 T2019P
+frieren 10 | 154587 | Frieren: Beyond Journey's End T2023F
+frieren 2 | 182255 | Frieren: Beyond Journey’s End Season 2 T2026W
+aot s3 e5 | 99147 | Attack on Titan Season 3 T2018S
+one piece 1071 | 21 | One Piece T1999F
+naruto episode 133 | 20 | Naruto T2002F
+86 | 116589 | 86 Eighty-Six T2021P
+mob psycho 100 | 21507 | Mob Psycho 100 T2016S
+kaiju no 8 | 153288 | Kaiju No. 8 T2024P
+steins gate 0 | 21127 | Steins;Gate 0 T2018P
+zom 100 | 159831 | Zom 100: Bucket List of the Dead T2023S
+11 eyes | 6682 | 11eyes T2009F
+進撃の巨人 | 16498 | Attack on Titan T2013P
+葬送のフリーレン | 154587 | Frieren: Beyond Journey's End T2023F
+フリーレン | 154587 | Frieren: Beyond Journey's End T2023F
+しんげき | 16498 | Attack on Titan T2013P
+ナルト | 20 | Naruto T2002F
+わんぴーす | 21 | One Piece T1999F
+鬼滅 | 101922 | Demon Slayer: Kimetsu no Yaiba T2019P
+呪術廻戦 | 113415 | Jujutsu Kaisen T2020F
+はがねのれんきんじゅつし | 5114 121 | Fullmetal Alchemist: Brotherhood T2009P
+атака титанов | 16498 | Attack on Titan T2013P
+진격의 거인 | 16498 | Attack on Titan T2013P
+귀멸의 칼날 | 101922 | Demon Slayer: Kimetsu no Yaiba T2019P
+one piece film red | 141902 | One Piece Film: Red M2022S
+mugen train | 112151 129874 | Demon Slayer: Kimetsu no Yaiba Movie - Mugen Train M2020F
+end of evangelion | 32 | Neon Genesis Evangelion: The End of Evangelion M1997S
+your name | 21519 | Your Name M2016S
+kimi no nawa | 21519 | Your Name M2016S
+spirited away | 199 | Spirited Away M2001S
+sen to chihiro | 199 | Spirited Away M2001S
+silent voice | 20954 | A Silent Voice M2016S
+grave of fireflies | 578 | Grave of the Fireflies M1988P
+girl who leapt through time | 2236 | The Girl Who Leapt Through Time M2006S
+the melancholy of haruhi | 849 | The Melancholy of Haruhi Suzumiya T2006P
+natuto | 20 | Naruto T2002F
+blaech | 269 | Bleach T2004F
+ftieren | 154587 | Frieren: Beyond Journey's End T2023F
+clanad | 2167 | Clannad T2007F
+toradorra | 4224 | Toradora! T2008F
+gurren laggan | 2001 | Tengen Toppa Gurren Lagann T2007P
+akira | 47 | Akira M1988S
+monster | 19 | Monster T2004P
+k | 14467 | K T2012F
+air | 101 | Air T2005W
+trigun | 6 | Trigun T1998P
+berserk 1997 | 33 | Berserk T1997F

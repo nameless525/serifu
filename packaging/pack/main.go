@@ -2,6 +2,9 @@
 //
 //	pack parts <folder>                       fetches ani-cli and what parts.txt lists
 //	pack licences <file> <parts> <name>...    joins the texts in packaging/licences
+//	pack page <file> <folder>                 the page as one file, for the Mac
+//	pack describe <file>                      prints what the program has to know about a file beside it
+//	pack icon <file> <icns>                   the Mac's icon in half the space
 //	pack zip <file> <file>...                 a zip with these in it, side by side
 //	pack deb <file> <version> <folder>        a .deb of a folder that looks like /
 //	pack programs <file or folder>...         fails when a program is one for tests
@@ -15,13 +18,16 @@ import (
 	"cmp"
 	"compress/flate"
 	"compress/gzip"
+	"compress/zlib"
 	"context"
 	"crypto/md5"
 	"crypto/sha256"
 	"debug/buildinfo"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"log"
@@ -33,6 +39,7 @@ import (
 	"time"
 
 	"serifu/internal/anicli"
+	"serifu/internal/data"
 	"serifu/internal/doctor"
 )
 
@@ -57,6 +64,17 @@ func main() {
 	case "licences":
 		need(3)
 		err = licences(args[0], args[1], args[2:])
+	case "page":
+		need(2)
+		err = page(args[0], args[1])
+	case "describe":
+		var b []byte
+		if b, err = os.ReadFile(args[0]); err == nil {
+			fmt.Println(data.Describe(b))
+		}
+	case "icon":
+		need(2)
+		err = icon(args[0], args[1])
 	case "zip":
 		need(2)
 		err = makeZip(args[0], args[1:])
@@ -181,6 +199,113 @@ func licences(out, from string, names []string) error {
 		b = fmt.Appendf(b, "\n\n%s\n%s\n\n%s\n", strings.Repeat("=", 78), name, bytes.TrimSpace(text))
 	}
 	return os.WriteFile(out, b, 0o644)
+}
+
+// ---- page
+
+// page puts the built page into one file. Nothing in it is compressed, because the image that it goes into
+// does that better.
+func page(out, dir string) error {
+	if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
+		return errors.New("the page has not been built, run make web first")
+	}
+	return write(out, func(w io.Writer) error {
+		z := zip.NewWriter(w)
+		err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				return err
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			name, _ := filepath.Rel(dir, path)
+			f, err := z.CreateHeader(&zip.FileHeader{Name: filepath.ToSlash(name), Method: zip.Store})
+			if err != nil {
+				return err
+			}
+			_, err = f.Write(body)
+			return err
+		})
+		return cmp.Or(err, z.Close())
+	})
+}
+
+// ---- icon
+
+// icon packs the pictures in an .icns again, without changing one point of them. iconutil is in a hurry.
+func icon(out, from string) error {
+	b, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if len(b) < 8 || string(b[:4]) != "icns" {
+		return fmt.Errorf("%s is no icon", from)
+	}
+	all := []byte("icns\x00\x00\x00\x00")
+	for b = b[8:]; len(b) >= 8; {
+		n := int(binary.BigEndian.Uint32(b[4:]))
+		if n < 8 || n > len(b) {
+			return fmt.Errorf("%s is damaged", from)
+		}
+		body := b[8:n]
+		if small, err := repack(body); err != nil {
+			return err
+		} else if len(small) < len(body) {
+			body = small
+		}
+		all = append(all, b[:4]...)
+		all = binary.BigEndian.AppendUint32(all, uint32(len(body)+8))
+		all = append(all, body...)
+		b = b[n:]
+	}
+	binary.BigEndian.PutUint32(all[4:], uint32(len(all)))
+	return os.WriteFile(out, all, 0o644)
+}
+
+// repack compresses the points of a PNG as well as it goes. Anything else comes back as it is.
+func repack(b []byte) ([]byte, error) {
+	const head = "\x89PNG\r\n\x1a\n"
+	if !bytes.HasPrefix(b, []byte(head)) {
+		return b, nil
+	}
+	out := []byte(head)
+	chunk := func(kind string, body []byte) {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(body)))
+		at := len(out)
+		out = append(append(out, kind...), body...)
+		out = binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[at:]))
+	}
+	var points []byte
+	for b = b[len(head):]; len(b) >= 12; {
+		n, kind := int(binary.BigEndian.Uint32(b)), string(b[4:8])
+		if n > len(b)-12 {
+			return nil, errors.New("a picture in the icon is damaged")
+		}
+		body := b[8 : 8+n]
+		b = b[12+n:]
+		switch kind {
+		case "IDAT":
+			points = append(points, body...)
+		case "IEND":
+			r, err := zlib.NewReader(bytes.NewReader(points))
+			if err != nil {
+				return nil, err
+			}
+			var z bytes.Buffer
+			w, _ := zlib.NewWriterLevel(&z, zlib.BestCompression)
+			if _, err := io.Copy(w, r); err != nil {
+				return nil, err
+			}
+			w.Close()
+			chunk("IDAT", z.Bytes())
+			chunk(kind, body)
+		case "eXIf": // says only how large the picture is
+		default:
+			chunk(kind, body)
+		}
+	}
+	return out, nil
 }
 
 // ---- zip

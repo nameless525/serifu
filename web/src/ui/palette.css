@@ -1,28 +1,43 @@
-.palette { margin: 12vh auto auto; max-width: min(640px, calc(100vw - 32px)); max-height: min(660px, 80vh); display: flex; flex-direction: column; overflow: hidden; }
+/* Always as tall as it can be: a window that grows and shrinks with every letter is hard to read. */
+.palette { margin: 10vh auto auto; max-width: min(680px, calc(100vw - 32px)); height: min(700px, 80vh); display: flex; flex-direction: column; overflow: hidden; }
 .palette:not([open]) { display: none; }
 .ask-in { display: flex; align-items: center; gap: 14px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--edge); flex: none; }
 .ask-in > .i { color: var(--ink-3); }
-.ask-in input { flex: 1; min-width: 0; height: 62px; padding: 0; border: 0; outline: none; background: none; font-size: 1.25rem; }
+.ask-in input { flex: 1; min-width: 0; height: 62px; padding: 0; border: 0; outline: none; background: none; font-size: 1.25rem; text-overflow: ellipsis; }
 .ask-in input::placeholder { color: var(--ink-3); opacity: 1; }
 .found { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
 .kind { padding: 16px 12px 6px; color: var(--ink-3); font-size: var(--t-xs); font-weight: 580; }
-.hit { position: relative; display: flex; align-items: center; gap: 14px; min-height: 42px; padding: 6px 12px; border-radius: var(--r-ctl); scroll-margin: 40px 0 8px; }
+.hit { display: flex; align-items: center; border-radius: var(--r-ctl); }
+.hit > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 42px; padding: 6px 12px; scroll-margin: 40px 0 8px; }
+.hit > .tool { margin-right: 6px; width: 34px; height: 34px; color: var(--ink-3); }
+.hit > .tool:hover { background: var(--edge); }
 .hit .pic { width: 36px; flex: none; border-radius: 4px; }
+.hit .pic:not(:has(img)) { opacity: .5; } /* its cover comes, or there is none */
 .sign-of { width: 36px; flex: none; display: grid; place-items: center; color: var(--ink-3); }
 .sign-of .i { width: 20px; height: 20px; }
-.hit .what { min-width: 0; flex: 1; line-height: 1.35; }
+.what { min-width: 0; flex: 1; line-height: 1.35; }
 .hit b { display: block; font-weight: 580; font-stretch: 94%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hit .what > span:not(.voice) { display: block; color: var(--ink-3); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hit .end { flex: none; color: var(--ink-3); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.under-it { display: flex; color: var(--ink-3); font-size: var(--t-sm); white-space: nowrap; }
+.under-it > span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+/* The other name gives way before the facts do. */
+.under-it > .part { flex-shrink: 9; }
+.under-it > .part + span { flex-shrink: 0; }
+.under-it > .part + span::before { content: ","; margin-right: .3em; }
+.hit .end { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .hit.on { background: var(--bg-over); }
-.hit.on :is(.what > span:not(.voice), .end) { color: var(--ink-2); }
+.hit.on :is(.under-it, .end) { color: var(--ink-2); }
 .hit.on .sign-of { color: var(--ink); }
-.hit.line { padding-block: 10px; }
+.hit.line > a { padding-block: 10px; }
+/* What was asked for stands out by being the brighter part. A heavier weight would push the letters along with every key. */
+mark { background: none; color: inherit; }
+.hit b.part { color: var(--ink-2); }
+.hit .part mark { color: var(--ink); text-shadow: .35px 0 currentColor; }
+.hit .voice mark { background: linear-gradient(currentColor, currentColor) 0 100%/100% 2px no-repeat; }
 .nohit { padding: 24px 12px 28px; display: grid; gap: 6px; color: var(--ink-2); }
 .nohit p { font-size: var(--t-sm); max-width: 52ch; }
-.hints { flex: none; display: flex; gap: 20px; padding: 10px 20px; border-top: 1px solid var(--edge); color: var(--ink-3); font-size: var(--t-xs); }
+.hints { flex: none; display: flex; gap: 20px; padding: 10px 20px; border-top: 1px solid var(--edge); color: var(--ink-3); font-size: var(--t-xs); white-space: nowrap; }
 .hints span { display: flex; align-items: center; gap: 5px; }
-.hints span:last-child { margin-left: auto; }
+.hints .far { margin-left: auto; }
 
 /* A key, as on the keyboard. */
 .cap { display: inline-grid; place-items: center; flex: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--edge); border-bottom-width: 2px; background: var(--bg); color: var(--ink-2); font-size: var(--t-xs); white-space: nowrap; }
@@ -32,7 +47,8 @@
   .palette { margin: 0; max-width: none; width: 100vw; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; padding-top: env(safe-area-inset-top); }
   .ask-in { padding: 0 6px 0 16px; gap: 12px; }
   .ask-in input { height: 58px; font-size: 1.125rem; }
-  .hit { min-height: 50px; }
+  .hit > a { min-height: 50px; }
+  .hit > .tool { width: 44px; height: 44px; margin-right: 0; }
 }
 
 /* ---------- the list of keys ---------- */

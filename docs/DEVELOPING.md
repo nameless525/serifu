@@ -24,7 +24,7 @@
 
 ### What the server expects from `web/dist`
 
-- `web/dist` after `npm run build`: hashed files in `assets/` (cache for good), and `/fonts/*`, `/icon*.png`, `/icon.svg`, `/manifest.webmanifest` at the root. `.br` and `.gz` sit beside text files. `index.html` has neither because you replace the literal `<script id="boot" type="application/json">null</script>` in it. Escape `<` as `\u003c` in the JSON.
+- `web/dist` after `npm run build`: hashed files in `assets/` (cache for good), and `/fonts/*`, `/icon*.png`, `/icon.svg`, `/manifest.webmanifest` at the root. Nothing is packed: it never crosses a network. In `index.html` you replace the literal `<script id="boot" type="application/json">null</script>` in it. Escape `<` as `\u003c` in the JSON.
 - Serve `index.html` for any other path: `/browse`, `/week`, `/title/1`, `/library/lines`, `/settings`, `/watch/1/2`.
 - `index.html` has one small inline script (theme before first paint). If you send a Content-Security-Policy, allow it by hash or with `'unsafe-inline'` for scripts.
 

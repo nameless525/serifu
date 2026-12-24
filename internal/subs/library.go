@@ -1,8 +1,6 @@
 package subs
 
 import (
-	"bytes"
-	"cmp"
 	"encoding/json"
 	"path/filepath"
 	"runtime"
@@ -11,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
+	"serifu/internal/find"
 	"serifu/internal/fsx"
 	"serifu/internal/model"
-	"serifu/internal/text"
 )
 
 type Key struct {
@@ -30,15 +28,40 @@ type Library struct {
 	mu      sync.RWMutex
 	ribbons map[Key]*model.Ribbon
 	blocks  map[Key]*block
+	words   find.Words // every word that is said in them, by number
+	names   []string   // by that number
+	count   []uint32   // how often each is said
+	spoken  int        // all of them together
 }
 
-// block is one episode's normalised lines, "\n" before and after each, so that a plain substring
-// scan can find line starts without decoding anything.
+// block is what is said in one episode, as numbers of words, so that a search compares numbers and
+// decodes nothing.
 type block struct {
-	text   []byte
-	starts []uint32 // offset of each line's first byte
+	toks   []uint32
+	starts []uint32 // where each line begins in toks
 	secs   []float32
 	mode   model.Mode // whose lines they are
+}
+
+// end is where a line ends in toks.
+func (b *block) end(n int) int {
+	if n+1 < len(b.starts) {
+		return int(b.starts[n+1])
+	}
+	return len(b.toks)
+}
+
+// reached is how many lines have been heard. What comes after them is never looked at.
+func (b *block) reached(h Heard) int {
+	if h.All {
+		return len(b.secs)
+	}
+	for n, s := range b.secs {
+		if float64(s) > h.Pos {
+			return n
+		}
+	}
+	return len(b.secs)
 }
 
 type file struct {
@@ -91,23 +114,25 @@ func (l *Library) loadFile(path string) {
 	if err != nil || !model.ValidEp(ep) || fsx.ReadJSON(path, &f) != nil {
 		return
 	}
-	b, k := index(f.Track.Cues, mode), Key{id, ep}
+	b, own := index(f.Track.Cues, mode)
+	k := Key{id, ep}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if old := l.blocks[k]; old == nil || old.mode == model.Dub && mode == model.Sub {
-		l.blocks[k] = b
+		l.put(k, b, own)
 	}
 }
 
 // Save stores a track and returns its ribbon.
 func (l *Library) Save(k Key, mode model.Mode, t model.CueTrack, length float64) model.Ribbon {
 	r := Ribbon(t.Cues, length)
-	b := index(t.Cues, mode)
+	b, own := index(t.Cues, mode)
 	l.mu.Lock()
 	if old := l.ribbons[k]; old != nil {
 		r.Op, r.Ed = old.Op, old.Ed
 	}
-	l.ribbons[k], l.blocks[k] = &r, b
+	l.ribbons[k] = &r
+	l.put(k, b, own)
 	l.mu.Unlock()
 	if data, err := json.Marshal(file{t, r}); err == nil {
 		_ = fsx.WriteAtomic(l.path(k, mode), data, 0o600)
@@ -190,168 +215,60 @@ func (l *Library) LineAt(k Key, pos float64) string {
 	return ""
 }
 
-func index(cues []model.Cue, mode model.Mode) *block {
-	n := 1
+// index numbers the words of an episode. The numbers are its own, and put turns them into the library's:
+// so many episodes can be read at once.
+func index(cues []model.Cue, mode model.Mode) (*block, []string) {
+	b := &block{starts: make([]uint32, 0, len(cues)), secs: make([]float32, 0, len(cues)), mode: mode}
+	ids, own := map[string]uint32{}, []string{}
+	var buf []byte
+	var toks []tok
+	all := make([]uint32, 0, len(cues)*8)
 	for _, c := range cues {
-		n += len(c.T) + 1
-	}
-	b := &block{text: make([]byte, 1, n), starts: make([]uint32, 0, len(cues)), secs: make([]float32, 0, len(cues)), mode: mode}
-	b.text[0] = '\n'
-	for _, c := range cues {
-		b.starts = append(b.starts, uint32(len(b.text)))
+		b.starts = append(b.starts, uint32(len(all)))
 		b.secs = append(b.secs, float32(c.S))
-		b.text = append(text.AppendNorm(b.text, c.T), '\n')
-	}
-	return b
-}
-
-// Heard is an episode the person has watched: how far, and when.
-type Heard struct {
-	Key
-	Pos float64
-	All bool
-	At  int64
-}
-
-// Hit is one found line. Line is its position in the track's cues.
-type Hit struct {
-	Key
-	Line   int
-	At     int64
-	Cue    model.Cue
-	Before string
-	After  string
-	mode   model.Mode
-}
-
-const (
-	scoreWords  = 1 // every word is there
-	scoreOrder  = 2 // in the order typed
-	scorePhrase = 3 // next to each other
-	scoreWhole  = 4 // the phrase is the whole line
-)
-
-// Find searches the lines heard so far, best match first and newest first among equals. It works
-// through the kinds of match from best to worst and stops as soon as it has enough, so common
-// words are as quick as rare ones.
-func (l *Library) Find(query string, heard []Heard, limit int) []Hit {
-	q := text.Norm(query)
-	if q == "" || limit <= 0 {
-		return nil
-	}
-	heard = slices.Clone(heard)
-	slices.SortFunc(heard, func(a, b Heard) int {
-		return cmp.Or(cmp.Compare(b.At, a.At), cmp.Compare(a.ID, b.ID), cmp.Compare(model.EpNum(a.Ep), model.EpNum(b.Ep)))
-	})
-	words := strings.Fields(q)
-	phrase := []byte(q)
-
-	type place struct {
-		Key
-		line int
-	}
-	taken := map[place]bool{}
-	var hits []Hit
-	l.mu.RLock()
-	// scan visits lines holding pattern, newest episode first, until accept has had enough.
-	scan := func(pattern []byte, accept func(h Hit, line []byte) (more bool)) {
-		for _, h := range heard {
-			b := l.blocks[h.Key]
-			if b == nil {
-				continue
+		buf, toks = split(c.T, buf[:0], toks[:0])
+		for _, t := range toks {
+			id, ok := ids[string(buf[t.a:t.b])]
+			if !ok {
+				id = uint32(len(own))
+				own = append(own, string(buf[t.a:t.b]))
+				ids[own[id]] = id
 			}
-			for at := 0; at < len(b.text); {
-				i := bytes.Index(b.text[at:], pattern)
-				if i < 0 {
-					break
-				}
-				i += at
-				if pattern[0] == '\n' {
-					i++
-				}
-				n, found := slices.BinarySearch(b.starts, uint32(i))
-				if !found {
-					n--
-				}
-				if !h.All && float64(b.secs[n]) > h.Pos {
-					break
-				}
-				end := len(b.text)
-				if n+1 < len(b.starts) {
-					end = int(b.starts[n+1])
-				}
-				p := place{h.Key, n}
-				if !taken[p] && !accept(Hit{Key: h.Key, Line: n, At: h.At, mode: b.mode}, b.text[b.starts[n]-1:end]) { // "\n" on both sides
-					return
-				}
-				at = end - 1
-			}
+			all = append(all, id)
 		}
 	}
-	add := func(h Hit) bool {
-		taken[place{h.Key, h.Line}] = true
-		hits = append(hits, h)
-		return len(hits) < limit
-	}
-	// A line that is nothing but the phrase comes first. A rare phrase is found in full by the
-	// first scan. A common one fills up early, and then whole lines are looked for by themselves.
-	var whole, part []Hit
-	common := false
-	scan(phrase, func(h Hit, line []byte) bool {
-		switch {
-		case wordIndex(line, phrase, false) < 0:
-		case len(line) == len(phrase)+2:
-			whole = append(whole, h)
-		default:
-			part = append(part, h)
-		}
-		common = len(whole)+len(part) >= limit
-		return !common
-	})
-	if common {
-		whole = nil
-		scan([]byte("\n"+q+"\n"), func(h Hit, _ []byte) bool {
-			whole = append(whole, h)
-			return len(whole) < limit
-		})
-	}
-	for _, h := range append(whole, part...) {
-		if len(hits) < limit {
-			add(h)
-		}
-	}
-	if len(hits) < limit && len(words) > 1 {
-		var loose []Hit
-		scan([]byte(slices.MaxFunc(words, func(a, b string) int { return cmp.Compare(len(a), len(b)) })), func(h Hit, line []byte) bool {
-			all, ordered := match(line, words)
-			if ordered {
-				return add(h)
-			}
-			if all && len(loose) < limit {
-				loose = append(loose, h)
-			}
-			return true
-		})
-		hits = append(hits, loose[:min(len(loose), limit-len(hits))]...)
-	}
-	l.mu.RUnlock()
+	b.toks = slices.Clip(slices.Clone(all))
+	return b, own
+}
 
-	tracks := map[Key]model.CueTrack{}
-	out := hits[:0]
-	for _, h := range hits {
-		t, ok := tracks[h.Key]
+// put keeps an episode's words in the place of what was there. l.mu is held.
+func (l *Library) put(k Key, b *block, own []string) {
+	if old := l.blocks[k]; old != nil {
+		for _, id := range old.toks {
+			l.count[id]--
+		}
+		l.spoken -= len(old.toks)
+	}
+	ids := make([]uint32, len(own))
+	for i, w := range own {
+		id, ok := l.words.ID(w)
 		if !ok {
-			t, _ = l.Track(h.Key, h.mode)
-			tracks[h.Key] = t
+			id = l.words.Add([]byte(w))
+			l.names, l.count = append(l.names, w), append(l.count, 0)
 		}
-		if h.fill(t.Cues) {
-			out = append(out, h)
-		}
+		ids[i] = id
 	}
-	return out
+	for i, id := range b.toks {
+		b.toks[i] = ids[id]
+		l.count[ids[id]]++
+	}
+	l.spoken += len(b.toks)
+	l.blocks[k] = b
 }
 
-func (h *Hit) fill(cues []model.Cue) bool {
+// fill adds what is said there and around it. heard is how many lines were: the next one is only told
+// when it is among them.
+func (h *Hit) fill(cues []model.Cue, heard int) bool {
 	if h.Line >= len(cues) {
 		return false
 	}
@@ -359,46 +276,10 @@ func (h *Hit) fill(cues []model.Cue) bool {
 	if h.Line > 0 {
 		h.Before = cues[h.Line-1].T
 	}
-	if h.Line+1 < len(cues) {
+	if h.Line+1 < min(len(cues), heard) {
 		h.After = cues[h.Line+1].T
 	}
 	return true
-}
-
-// match says whether every word is in the line, and whether they come in the order typed. The
-// last word may be half typed.
-func match(line []byte, words []string) (all, ordered bool) {
-	at, ordered := 0, true
-	for n, w := range words {
-		whole := n < len(words)-1
-		if ordered {
-			if i := wordIndex(line[at:], []byte(w), whole); i >= 0 {
-				at += i + len(w)
-				continue
-			}
-			ordered = false
-		}
-		if wordIndex(line, []byte(w), whole) < 0 {
-			return false, false
-		}
-	}
-	return true, ordered
-}
-
-// wordIndex finds w where a word begins, and with whole set, where it also ends.
-func wordIndex(line, w []byte, whole bool) int {
-	for at := 0; ; {
-		i := bytes.Index(line[at:], w)
-		if i < 0 {
-			return -1
-		}
-		i += at
-		end := i + len(w)
-		if i > 0 && line[i-1] <= ' ' && (!whole || end >= len(line) || line[end] <= ' ') {
-			return i
-		}
-		at = i + 1
-	}
 }
 
 // QuoteAt finds the line that starts at s, for saving it.
@@ -414,7 +295,7 @@ func (l *Library) QuoteAt(k Key, s float64) (Hit, bool) {
 		}
 	}
 	h := Hit{Key: k, Line: best}
-	return h, h.fill(t.Cues) && abs(h.Cue.S-s) <= 2
+	return h, h.fill(t.Cues, len(t.Cues)) && abs(h.Cue.S-s) <= 2
 }
 
 func abs(x float64) float64 { return max(x, -x) }

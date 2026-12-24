@@ -177,9 +177,41 @@ export interface Quote {
   before?: string;
   after?: string;
   savedAt?: number;
+  /** Which parts of the line were asked for. Only in search results. */
+  marks?: Mark[];
 }
 
 export interface SearchResult { items: Card[]; page: number; more: boolean }
+
+/** From and to, as string indices. */
+export type Mark = [from: number, to: number];
+
+/** GET /api/find?q=&more=: whatever the words can mean. SPEC, section 16. */
+export interface Found {
+  /** The groups that have something, the one with the best hit first. */
+  order: ("shows" | "kinds" | "people" | "episodes" | "lines")[];
+  shows: FoundShow[];
+  kinds: FoundKind[];
+  people: FoundPerson[];
+  episodes: FoundEpisode[];
+  lines: Quote[];
+  /** AniList could add something: ask again with more=1. In an answer to that, it had no time or couldn’t be reached. */
+  more: boolean;
+}
+export interface FoundShow {
+  /** With an empty cover when only the catalogue knows the show. more=1 brings the rest. */
+  card: Card;
+  marks?: Mark[]; // in the title as it is shown
+  /** The name it was found by, when that is not the one shown, and the marks in it. */
+  also?: { name: string; marks: Mark[] };
+  /** The episode that was asked for, if the show has it. */
+  ep?: string;
+}
+/** "Romance, 2016" or "By MAPPA". `query` goes after /browse?. */
+export interface FoundKind { label: string; query: string; count: number }
+/** A character, who leads to a show, or somebody who made some: `query` goes after /browse?. */
+export interface FoundPerson { id: number; name: string; marks: Mark[]; role: "character" | "person"; show?: { id: number; title: Title; cover: string; color: Color }; does?: string; query?: string }
+export interface FoundEpisode { id: number; title: Title; cover: string; color: Color; ep: string; name: string; marks: Mark[] }
 
 export interface Download {
   key: string;

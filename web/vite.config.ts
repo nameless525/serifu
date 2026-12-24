@@ -1,37 +1,8 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import solid from "vite-plugin-solid";
 
 /** Where the Go server is. `SERIFU_API=http://127.0.0.1:4654 npx vite --port 4655` for the player. */
 const api = process.env.SERIFU_API ?? "http://127.0.0.1:4652";
-
-/** Writes .br and .gz beside every text asset. index.html is left alone: the server fills in its boot data. */
-function precompress(): Plugin {
-  let out = "dist";
-  return {
-    name: "precompress",
-    apply: "build",
-    configResolved: (c) => { out = c.build.outDir; },
-    closeBundle() {
-      const walk = (dir: string) => {
-        for (const f of readdirSync(dir)) {
-          const p = join(dir, f);
-          if (statSync(p).isDirectory()) { walk(p); continue; }
-          if (!/\.(js|css|svg|json|webmanifest|txt)$/.test(f)) continue;
-          const raw = readFileSync(p);
-          if (raw.length < 512) continue;
-          writeFileSync(p + ".gz", gzipSync(raw, { level: 9 }));
-          writeFileSync(p + ".br", brotliCompressSync(raw, {
-            params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: raw.length },
-          }));
-        }
-      };
-      walk(out);
-    },
-  };
-}
 
 /**
  * hls.js without the parts Serifu never uses: DRM, its own subtitles, ad breaks, telemetry. Its light build
@@ -72,7 +43,7 @@ export default defineConfig(async () => ({
   // Two dev servers at once must not share a cache.
   cacheDir: process.env.SERIFU_CACHE ?? "node_modules/.vite",
   // SERIFU_FIXTURE=1 answers /api from dev/fixture.ts instead of the Go server. "empty" is a first run.
-  plugins: [solid(), leanHls(), precompress(), process.env.SERIFU_FIXTURE ? (await import("./dev/fixture.ts")).fixture() : undefined],
+  plugins: [solid(), leanHls(), process.env.SERIFU_FIXTURE ? (await import("./dev/fixture.ts")).fixture() : undefined],
   server: {
     host: "127.0.0.1",
     port: 4653,

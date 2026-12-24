@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"serifu/internal/anicli"
+	"serifu/internal/data"
 	"serifu/internal/demo"
 	"serifu/internal/doctor"
 	"serifu/internal/downloads"
@@ -27,7 +28,6 @@ import (
 	"serifu/internal/server"
 	"serifu/internal/store"
 	"serifu/internal/subs"
-	"serifu/web"
 )
 
 // UsualPort is where Serifu answers unless it is told otherwise. What the page keeps in the browser
@@ -108,7 +108,7 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	}
 	port = ln.Addr().(*net.TCPAddr).Port
 
-	o := server.Options{Version: c.Version, Demo: c.Demo, Port: port, Assets: web.Files(), Window: c.Window, ChooseFolder: host.Chooser()}
+	o := server.Options{Version: c.Version, Demo: c.Demo, Port: port, Assets: data.Page(), Titles: data.Titles, Window: c.Window, ChooseFolder: host.Chooser()}
 	if c.DevPort > 0 {
 		o.ExtraPorts = []int{c.DevPort}
 	}
@@ -161,6 +161,7 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 		hs.Shutdown(quit)
 		<-idle
 		face.Wait()
+		o.Meta.Flush()
 		s.err = cmp.Or(s.err, o.Store.Flush())
 	}()
 	return s, nil

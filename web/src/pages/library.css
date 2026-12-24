@@ -1,9 +1,6 @@
 .libtop { margin: 0 var(--gutter) var(--s5); }
 .library .apart { margin-left: var(--s4); }
 .narrowing { display: flex; gap: 10px; align-items: center; padding-top: var(--s4); }
-.filter { position: relative; flex: 0 1 260px; min-width: 0; }
-.filter .i { position: absolute; left: 11px; top: 0; bottom: 0; margin: auto; width: 17px; height: 17px; color: var(--ink-3); pointer-events: none; }
-.filter .field { height: 36px; padding-left: 36px; font-size: var(--t-sm); }
 @media (min-width: 1180px) {
   .libtop { display: flex; align-items: center; gap: var(--s5); border-bottom: 1px solid var(--edge); }
   .libtop .tabs { flex: 1; border: 0; margin-bottom: -1px; }
@@ -75,7 +72,6 @@
 @media (max-width: 760px) {
   .libtop { margin-bottom: var(--s4); }
   .filter { flex: 1; }
-  .filter .field { height: 40px; font-size: 16px; }
   .narrowing .pick { flex: none; }
   .seen { grid-template-columns: 116px minmax(0, 1fr); gap: 4px 14px; }
   .seen .q { grid-row: 1/3; }

@@ -8,12 +8,15 @@ import (
 	"serifu/internal/model"
 )
 
+// Neutral is the colour of a cover nobody has seen yet.
+var Neutral = model.Color{Hue: 75, Tint: 0.15}
+
 // colorOf turns a cover's hex colour into an OKLCH hue and how colourful it is.
 func colorOf(hex string) model.Color {
 	hex = strings.TrimPrefix(hex, "#")
 	n, err := strconv.ParseUint(hex, 16, 32)
 	if err != nil || len(hex) != 6 {
-		return model.Color{Hue: 75, Tint: 0.15}
+		return Neutral
 	}
 	lin := func(v uint64) float64 {
 		c := float64(v&255) / 255

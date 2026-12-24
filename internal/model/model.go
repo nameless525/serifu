@@ -277,12 +277,73 @@ type Quote struct {
 	Before  string  `json:"before,omitempty"`
 	After   string  `json:"after,omitempty"`
 	SavedAt int64   `json:"savedAt,omitempty"`
+	Marks   []Mark  `json:"marks,omitempty"`
 }
+
+// Mark is a part of a text, from and to in UTF-16 units, as the page counts.
+type Mark = [2]int
 
 type SearchResult struct {
 	Items []Card `json:"items"`
 	Page  int    `json:"page"`
 	More  bool   `json:"more"`
+}
+
+// Found is what the words somebody typed can mean.
+type Found struct {
+	Order    []string       `json:"order"` // the groups that have something, the one with the best hit first
+	Shows    []FoundShow    `json:"shows"`
+	Kinds    []FoundKind    `json:"kinds"`
+	People   []FoundPerson  `json:"people"`
+	Episodes []FoundEpisode `json:"episodes"`
+	Lines    []Quote        `json:"lines"`
+	More     bool           `json:"more"` // AniList could add something
+}
+
+type FoundShow struct {
+	Card  Card       `json:"card"`
+	Marks []Mark     `json:"marks,omitempty"`
+	Also  *FoundAlso `json:"also,omitempty"`
+	Ep    string     `json:"ep,omitempty"`
+}
+
+// FoundAlso is the name a show was found by, when it is not the one shown.
+type FoundAlso struct {
+	Name  string `json:"name"`
+	Marks []Mark `json:"marks"`
+}
+
+// FoundKind is a kind of show. Query goes after /browse?.
+type FoundKind struct {
+	Label string `json:"label"`
+	Query string `json:"query"`
+	Count int    `json:"count"`
+}
+
+// FoundPerson is a character, who leads to a show, or somebody who made some.
+type FoundPerson struct {
+	ID    int       `json:"id"`
+	Name  string    `json:"name"`
+	Marks []Mark    `json:"marks"`
+	Role  string    `json:"role"` // "character" or "person"
+	Show  *ShowLink `json:"show,omitempty"`
+	Does  string    `json:"does,omitempty"`
+	Query string    `json:"query,omitempty"`
+}
+
+// ShowLink is as much of a show as a small row needs.
+type ShowLink struct {
+	ID    int    `json:"id"`
+	Title Title  `json:"title"`
+	Cover string `json:"cover"`
+	Color Color  `json:"color"`
+}
+
+type FoundEpisode struct {
+	ShowLink
+	Ep    string `json:"ep"`
+	Name  string `json:"name"`
+	Marks []Mark `json:"marks"`
 }
 
 type Download struct {

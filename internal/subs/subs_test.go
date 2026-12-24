@@ -3,6 +3,8 @@ package subs
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -221,20 +223,45 @@ func TestLibraryReload(t *testing.T) {
 	}
 }
 
-// big is a library of 1,000 episodes with 350 lines each, which is about 60 series.
+// slow is set with -race.
+var slow bool
+
+// big is a library of 1,000 episodes with 400 lines each, which is about 60 series. People in it say some
+// 25,000 different words.
+//
+// With -race everything takes ten times as long, so there it is a small one.
 func big(b testing.TB) (*Library, []Heard) {
 	r := rand.New(rand.NewPCG(1, 2))
 	words := strings.Fields("the a you I to we of and it that is not what in this my have be do on me for are your know with go was he she they come here just one let all right there want time see good now how back take did they'll never wait think look people make always something nothing tomorrow morning harbour lantern river kettle umbrella window promise mountain letter forget remember quiet summer winter clock station bridge garden thunder")
+	rare := make([]string, 25_000)
+	parts := strings.Fields("ka ri to mo na ber sel dor win tal gre fin ho lu mar shi en ost vel ick ram pon thu")
+	for i := range rare {
+		for n := i + 1; n > 0; n /= len(parts) {
+			rare[i] += parts[n%len(parts)]
+		}
+	}
 	l := OpenLibrary(b.TempDir())
 	var heard []Heard
-	for e := range 1000 {
-		t := model.CueTrack{}
-		for i := range 350 {
+	n := 1000
+	if slow {
+		n = 100
+	}
+	for e := range n {
+		t := model.CueTrack{Signs: []model.Cue{}}
+		for i := range 400 {
 			var w []string
 			for range 4 + r.IntN(8) {
-				w = append(w, words[min(r.IntN(len(words)), r.IntN(len(words)))])
+				if r.IntN(10) == 0 {
+					w = append(w, rare[int(float64(len(rare))*r.Float64()*r.Float64()*r.Float64())])
+				} else {
+					w = append(w, words[min(r.IntN(len(words)), r.IntN(len(words)))])
+				}
 			}
-			t.Cues = append(t.Cues, model.Cue{S: float64(i * 4), E: float64(i*4 + 3), T: strings.Join(w, " ") + "."})
+			line := strings.Join(w, " ") + "."
+			if i%4 == 0 {
+				line = say(r)
+			}
+			t.Cues = append(t.Cues, model.Cue{S: float64(i * 3), E: float64(i*3 + 2), T: line})
 		}
 		k := Key{e / 20, fmt.Sprint(e%20 + 1)}
 		l.Save(k, model.Sub, t, 1440)
@@ -245,7 +272,8 @@ func big(b testing.TB) (*Library, []Heard) {
 
 func BenchmarkFind(b *testing.B) {
 	l, heard := big(b)
-	for _, q := range []string{"thunder", "the", "you know what", "never forget the river", "zebra", "t"} {
+	for _, q := range []string{"thunder", "the", "you know what", "never forget the river", "zebra", "t", "what are you going to do with the ketle tomorow",
+		"i know that you will never forget what we did on the bridge that morning with my old umbrela"} {
 		b.Run(strings.ReplaceAll(q, " ", "_"), func(b *testing.B) {
 			for b.Loop() {
 				l.Find(q, heard, 20)
@@ -254,14 +282,48 @@ func BenchmarkFind(b *testing.B) {
 	}
 }
 
+// The budget is 20 ms for 95 of 100 queries, in 20 MB more than the 17 MB that the text alone would take.
+// What fails is ten times that, for slow machines; the numbers are printed.
 func TestFindIsQuick(t *testing.T) {
 	if testing.Short() {
 		t.Skip()
 	}
 	l, heard := big(t)
+	dir := l.dir
+	l = nil
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	l = OpenLibrary(dir)
 	began := time.Now()
-	l.Find("never forget the river", heard, 20)
-	if d := time.Since(began); d > 200*time.Millisecond { // ten times the budget, for slow machines and -race
-		t.Errorf("took %v", d)
+	l.Load()
+	loaded := time.Since(began)
+
+	r := rand.New(rand.NewPCG(3, 3))
+	var took []time.Duration
+	for len(took) < 400 {
+		k := kinds[r.IntN(len(kinds))]
+		w := wordsOf(say(r))
+		if len(w) < k.least {
+			continue
+		}
+		if q := strings.Join(k.make(r, w), " "); q != "" {
+			began := time.Now()
+			l.Find(q, heard, 20)
+			took = append(took, time.Since(began))
+		}
 	}
+	slices.Sort(took)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	held := float64(after.HeapAlloc-before.HeapAlloc) / 1e6
+	t.Logf("%d episodes read in %v, %.1f MB, %d words. A search takes %v, 95 of 100 less than %v, the longest %v", len(heard), loaded.Round(time.Millisecond), held, len(l.names),
+		took[200].Round(10*time.Microsecond), took[380].Round(10*time.Microsecond), took[399].Round(10*time.Microsecond))
+	if took[380] > 200*time.Millisecond {
+		t.Errorf("95 of 100 searches take up to %v", took[380])
+	}
+	if held > 37 {
+		t.Errorf("the lines take %.1f MB", held)
+	}
+	runtime.KeepAlive(l)
 }

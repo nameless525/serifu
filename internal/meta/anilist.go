@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -35,13 +36,27 @@ type Client struct {
 
 	AniListURL, ZipURL, SkipURL, JikanURL string
 
+	// Met is called with shows as they come in. It must not take long.
+	Met func([]model.Show)
+	// Lost is called with shows that AniList does not have, or only for adults.
+	Lost func(ids []int)
+	// MetEpisodes is called with the episodes of a show as they come in.
+	MetEpisodes func(id int, eps []EpInfo)
+
 	mu    sync.Mutex
-	until time.Time // AniList asked us to wait
+	until time.Time   // AniList asked us to wait
+	looks []time.Time // when the last Looks were sent
+	dead  time.Time   // when AniList last couldn't be reached
+
+	cards cards
+	turn  chan struct{} // one Look at a time, so that the next can use what the one before it brought
 }
 
 func NewClient(dir, version string) *Client {
 	return &Client{
 		Cache:      NewCache(dir),
+		cards:      cards{path: filepath.Join(dir, cardsFile)},
+		turn:       make(chan struct{}, 1),
 		http:       &http.Client{Timeout: apiTimeout},
 		agent:      "Serifu/" + version,
 		AniListURL: anilistURL,
@@ -51,7 +66,8 @@ func NewClient(dir, version string) *Client {
 	}
 }
 
-var errOffline = model.Err("offline", "The show catalogue can't be reached.", "Check your connection and try again.")
+// ErrOffline is what everybody gets who needs AniList and can't have it.
+var ErrOffline = model.Err("offline", "The show catalogue can't be reached.", "Check your connection and try again.")
 
 const cardFields = `id idMal title{english romaji native} coverImage{extraLarge large color} bannerImage format status episodes season seasonYear averageScore duration genres synonyms popularity isAdult startDate{year month day} nextAiringEpisode{episode airingAt}`
 
@@ -135,7 +151,8 @@ func (m *alMedia) show() model.Show {
 	return model.Show{Card: c, Banner: m.BannerImage, Names: m.Synonyms, Popularity: m.Popularity}
 }
 
-func (c *Client) busy() bool {
+// Busy says that AniList asked for a break.
+func (c *Client) Busy() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return time.Now().Before(c.until)
@@ -143,7 +160,7 @@ func (c *Client) busy() bool {
 
 // query runs one GraphQL request, honouring AniList's rate limit for everyone.
 func (c *Client) query(ctx context.Context, q string, vars map[string]any, out any) error {
-	if c.busy() {
+	if c.Busy() {
 		return model.Err("offline", "The show catalogue needs a short break.", "It allows a limited number of requests a minute. Try again in a moment.")
 	}
 	body, err := json.Marshal(map[string]any{"query": q, "variables": vars})
@@ -160,13 +177,18 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", c.agent)
 	resp, err := c.http.Do(req)
+	c.mu.Lock()
+	if c.dead = (time.Time{}); err != nil {
+		c.dead = time.Now()
+	}
+	c.mu.Unlock()
 	if err != nil {
-		return errOffline
+		return ErrOffline
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return errOffline
+		return ErrOffline
 	}
 	if wait, _ := strconv.Atoi(resp.Header.Get("Retry-After")); wait > 0 || resp.StatusCode == http.StatusTooManyRequests {
 		c.mu.Lock()
@@ -181,9 +203,10 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 		}
 	}
 	if json.Unmarshal(data, &env) != nil {
-		return errOffline
+		return ErrOffline
 	}
 	if len(env.Errors) > 0 {
+		_ = json.Unmarshal(env.Data, out) // one part may fail and the others be there
 		if env.Errors[0].Status == 404 || resp.StatusCode == 404 {
 			return model.Err("not_found", "That isn't on AniList.", "")
 		}
@@ -193,7 +216,7 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out a
 		return model.Err("offline", "The show catalogue gave an error.", env.Errors[0].Message)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return errOffline
+		return ErrOffline
 	}
 	return json.Unmarshal(env.Data, out)
 }
@@ -256,7 +279,9 @@ func (c *Client) loadShelves(ctx context.Context) (Shelves, error) {
 	if err := c.query(ctx, q, map[string]any{"s": s, "y": y, "ns": ns, "ny": ny}, &d); err != nil {
 		return Shelves{}, err
 	}
-	return Shelves{shows(d.Season.Media), shows(d.Trending.Media), shows(d.Top.Media), shows(d.Upcoming.Media)}, nil
+	out := Shelves{shows(d.Season.Media), shows(d.Trending.Media), shows(d.Top.Media), shows(d.Upcoming.Media)}
+	c.meet(slices.Concat(out.Season, out.Trending, out.Top, out.Upcoming))
+	return out, nil
 }
 
 // Airing is one broadcast.
@@ -307,6 +332,11 @@ fragment s on Page{pageInfo{hasNextPage} airingSchedules(airingAt_greater:$a,air
 			}
 		}
 		slices.SortStableFunc(out, func(a, b Airing) int { return cmp.Compare(a.At, b.At) })
+		met := make([]model.Show, len(out))
+		for i, a := range out {
+			met[i] = a.Show
+		}
+		c.meet(met)
 		return out, nil
 	})
 }
@@ -372,7 +402,9 @@ func (c *Client) Search(ctx context.Context, s SearchQuery) (Found, error) {
 		if err := c.query(ctx, q, vars, &d); err != nil {
 			return Found{}, err
 		}
-		return Found{shows(d.Page.Media), d.Page.PageInfo.HasNextPage}, nil
+		out := Found{shows(d.Page.Media), d.Page.PageInfo.HasNextPage}
+		c.meet(out.Items)
+		return out, nil
 	})
 }
 
@@ -424,6 +456,7 @@ recommendations(sort:RATING_DESC,perPage:14){nodes{mediaRecommendation{type ` + 
 			}
 		}
 		out.Similar = shows(rec)
+		c.meet(append(shows([]alMedia{*m}), out.Similar...))
 		return out, nil
 	})
 }
@@ -462,6 +495,7 @@ func (c *Client) ByID(ctx context.Context, ids []int) ([]model.Show, error) {
 		for i := range d.Page.Media {
 			out = append(out, d.Page.Media[i].show())
 		}
+		c.meet(shows(d.Page.Media))
 	}
 	return out, nil
 }
@@ -491,6 +525,7 @@ func (c *Client) Chain(ctx context.Context, id int) ([]Link, error) {
 				return nil, err
 			}
 			todo = nil
+			c.meet(shows(d.Page.Media))
 			for i := range d.Page.Media {
 				m := &d.Page.Media[i]
 				kind := kinds[m.ID]

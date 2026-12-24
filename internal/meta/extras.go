@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"serifu/internal/fsx"
 	"serifu/internal/model"
 )
 
@@ -26,7 +27,7 @@ func (c *Client) getJSON(ctx context.Context, url string, out any) (status int, 
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return 0, errOffline
+		return 0, ErrOffline
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -50,6 +51,13 @@ func epsKey(id int) string { return "eps/" + strconv.Itoa(id) }
 func (c *Client) PeekEpisodes(id int) []EpInfo {
 	v, _, _ := Peek[[]EpInfo](c.Cache, epsKey(id))
 	return v
+}
+
+// ReadEpisodes is PeekEpisodes for a look at very many shows, which would push everything else out of memory.
+func (c *Client) ReadEpisodes(id int) []EpInfo {
+	var d onDisk[[]EpInfo]
+	_ = fsx.ReadJSON(c.path(epsKey(id)), &d)
+	return d.V
 }
 
 func (c *Client) Episodes(ctx context.Context, id int, ttl time.Duration) ([]EpInfo, error) {
@@ -82,6 +90,9 @@ func (c *Client) Episodes(ctx context.Context, id int, ttl time.Duration) ([]EpI
 			out = append(out, i)
 		}
 		slices.SortFunc(out, func(a, b EpInfo) int { return cmp.Compare(model.EpNum(a.N), model.EpNum(b.N)) })
+		if c.MetEpisodes != nil {
+			c.MetEpisodes(id, out)
+		}
 		return out, nil
 	})
 }

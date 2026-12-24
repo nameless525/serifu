@@ -1,3 +1,5 @@
+//go:build !apart
+
 // Package web holds the built front end.
 package web
 

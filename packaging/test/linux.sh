@@ -94,6 +94,7 @@ until_ 25 painted
 sleep 2
 photo deb
 xprop -id "$(xdotool search --onlyvisible --class serifu | tail -1)" WM_CLASS _NET_WM_NAME
+curl -fs http://127.0.0.1:4649/titles.txt | grep -q 'Open Database License' || fail "it does not give out its catalogue, as Licences.txt says"
 step "it ends with its window"
 close_window
 until_ 20 gone $serifu
@@ -118,6 +119,12 @@ source_on
 start rig env SERIFU_RIG=1 SERIFU_RIG_PORT=9333 serifu
 until_ 20 page
 drive welcome home search show play full download
+step "mistakes in a search, without AniList"
+sudo cp /etc/hosts "$shots/logs/hosts"
+echo "127.0.0.1 graphql.anilist.co" | sudo tee -a /etc/hosts >/dev/null
+sleep 6 # so long a name is remembered
+drive typos
+sudo cp "$shots/logs/hosts" /etc/hosts
 step "the source is gone"
 kill $source
 drive offline

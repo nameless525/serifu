@@ -72,6 +72,8 @@ type Options struct {
 	Downloads *downloads.Queue
 	Players   Players
 	Assets    fs.FS
+	// Titles is the catalogue that search knows. nil leaves it with the shows met so far.
+	Titles func() ([]byte, error)
 	// FFmpeg finds the program that reads subtitles out of downloads. "" when it is missing.
 	FFmpeg func() string
 	// Skips answers before AniSkip is asked. Only the demo sets it.
@@ -91,7 +93,9 @@ type Server struct {
 
 	base    context.Context // ends when Serifu closes, and every search with it
 	running sync.WaitGroup
+	closed  bool // under mu: nothing is looked for any more
 
+	seek     seeker
 	homeSoon *time.Timer
 	loading  sync.Mutex // one background home load at a time
 }
@@ -113,6 +117,8 @@ func New(o Options) (*Server, error) {
 			s.homeChanged()
 		}
 	}
+	s.seek.ready = make(chan struct{})
+	o.Meta.Met, o.Meta.Lost, o.Meta.MetEpisodes = s.meet, s.lost, s.meetEpisodes
 	s.routes()
 	return s, nil
 }
@@ -135,6 +141,7 @@ func (s *Server) routes() {
 	h("GET /api/boot", func(w http.ResponseWriter, r *http.Request) error { return reply(w, s.boot()) })
 	h("GET /api/home", s.getHome)
 	h("GET /api/search", s.getSearch)
+	h("GET /api/find", s.getFind)
 	h("GET /api/media/{id}", s.getMedia)
 	h("GET /api/media/{id}/chain", s.getChain)
 	h("GET /api/week", s.getWeek)
@@ -289,7 +296,7 @@ func cards(st *store.Store, shows []model.Show) []model.Card {
 // before serving.
 func (s *Server) Start(ctx context.Context) {
 	s.base = ctx
-	s.freshen()
+	s.loadHome()
 	go func() {
 		s.Meta.Prune(45 * 24 * time.Hour)
 		s.refreshLibrary(ctx)
@@ -314,6 +321,11 @@ func (s *Server) Start(ctx context.Context) {
 }
 
 // Wait returns once every search has stopped, so that no ani-cli outlives Serifu.
-func (s *Server) Wait() { s.running.Wait() }
+func (s *Server) Wait() {
+	s.mu.Lock()
+	s.closed = true // launch starts no more, now that somebody waits for the last
+	s.mu.Unlock()
+	s.running.Wait()
+}
 
 func contains[T comparable](l []T, v T) bool { return slices.Contains(l, v) }

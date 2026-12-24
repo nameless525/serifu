@@ -1,4 +1,5 @@
 .quick { margin: 0 var(--gutter); }
+.browse .side .num { white-space: nowrap; }
 .topmark { display: block; height: 1px; }
 .browse > .filters { display: flex; align-items: start; gap: 10px var(--s5); margin: 0; padding-block: var(--s4); background: var(--bg); }
 .genres { flex: 1; min-width: 0; }

@@ -192,6 +192,10 @@ a.quiet:hover, button.quiet:hover { color: var(--ink); }
 .field { height: 44px; width: 100%; padding: 0 14px; border: 1px solid transparent; border-radius: var(--r-ctl); background: var(--bg-over); color: var(--ink); }
 .field::placeholder { color: var(--ink-3); opacity: 1; }
 .field:focus { outline: none; border-color: var(--now); }
+/* A small one with a glass in it, for the list under it. */
+.filter { position: relative; flex: 0 1 260px; min-width: 0; }
+.filter .i { position: absolute; left: 11px; top: 0; bottom: 0; margin: auto; width: 17px; height: 17px; color: var(--ink-3); pointer-events: none; }
+.filter .field { height: 36px; padding-left: 36px; font-size: var(--t-sm); }
 
 /* ---------- sections ---------- */
 main > section, .wait > section { padding: 0 var(--gutter); margin-bottom: var(--s7); }
@@ -298,7 +302,8 @@ dialog[open] { animation: rise var(--fast) var(--ease); }
   .find { flex: 1; height: 42px; font-size: var(--t-md); }
   .find kbd { display: none; }
   .tool { width: 44px; height: 44px; }
-  .btn.small, .go.small, .seg.small { height: 40px; }
+  .btn.small, .go.small, .seg.small, .filter .field { height: 40px; }
+  .filter .field { font-size: 16px; }
   .menu button { min-height: 44px; }
   .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
   .chips > * { height: 38px; flex: none; }

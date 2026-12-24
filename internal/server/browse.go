@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"os"
@@ -10,11 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"serifu/internal/find"
 	"serifu/internal/meta"
 	"serifu/internal/model"
 	"serifu/internal/store"
 	"serifu/internal/subs"
-	"serifu/internal/text"
 )
 
 const maxResumes = 20
@@ -66,8 +67,8 @@ func (s *Server) cachedHome() *model.Home {
 	return h
 }
 
-// freshen asks for newer home data without waiting. Fresh data arrives as a `home` event.
-func (s *Server) freshen() {
+// loadHome asks for newer home data without waiting. Fresh data arrives as a `home` event.
+func (s *Server) loadHome() {
 	if !s.loading.TryLock() {
 		return
 	}
@@ -228,10 +229,13 @@ func (s *Server) getMedia(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.Meta.FetchFlags(d.Show.MalID, s.libraryChanged)
 	s.Store.SetShow(d.Show)
+	eps := <-infos
+	s.meetEpisodes(id, eps)
+	s.meetStudios(d.Show, d.Studios)
 
 	m := model.Media{Card: s.Store.Decorate(d.Show.Card), Banner: d.Show.Banner, Synopsis: d.Synopsis, Studios: append([]string{}, d.Studios...),
 		Source: d.Source, URL: d.URL, Trailer: d.Trailer, Progress: []model.Progress{}, Has: s.Store.Has(id), Similar: cards(s.Store, d.Similar)}
-	m.Eps = s.episodes(d.Show, <-infos)
+	m.Eps = s.episodes(d.Show, eps)
 	if n := len(m.Eps); m.Aired == 0 && n > 0 {
 		for _, e := range m.Eps {
 			if e.Aired {
@@ -342,88 +346,6 @@ func (s *Server) getChain(w http.ResponseWriter, r *http.Request) error {
 	return reply(w, out)
 }
 
-func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) error {
-	q := r.URL.Query()
-	year, _ := strconv.Atoi(q.Get("year"))
-	page, _ := strconv.Atoi(q.Get("page"))
-	sq := meta.SearchQuery{Q: q.Get("q"), Genres: q["genre"], Year: year, Page: max(page, 1), Sort: q.Get("sort"),
-		Season: strings.ToUpper(q.Get("season")), Format: strings.ToUpper(q.Get("format")), Status: strings.ToUpper(q.Get("status"))}
-	for _, f := range []struct {
-		v  string
-		ok []string
-	}{
-		{sq.Season, []string{"WINTER", "SPRING", "SUMMER", "FALL"}},
-		{sq.Format, []string{"TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"}},
-		{sq.Status, []string{"FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS"}},
-		{sq.Sort, []string{"match", "trending", "popular", "score", "newest"}},
-	} {
-		if f.v != "" && !contains(f.ok, f.v) {
-			return model.BadRequest("That filter isn't one Serifu knows.")
-		}
-	}
-	if len(sq.Q) > 200 || len(sq.Genres) > 20 {
-		return model.BadRequest("That search is too long.")
-	}
-	found, err := s.Meta.Search(r.Context(), sq)
-	if sq.Page == 1 && sq.Q != "" && len(sq.Genres) == 0 && sq.Year == 0 && sq.Season+sq.Format+sq.Status == "" {
-		// AniList only matches whole words, so half-typed ones are looked up among the shows
-		// already here. This also covers for it when it is out of reach.
-		near := s.searchHere(sq.Q)
-		have := map[int]bool{}
-		for _, x := range found.Items {
-			have[x.ID] = true
-		}
-		near = slices.DeleteFunc(near, func(x model.Show) bool { return have[x.ID] })
-		found.Items = append(slices.Clone(found.Items), near...)
-		if len(found.Items) > 0 {
-			err = nil
-		}
-	}
-	if err != nil {
-		return err
-	}
-	return reply(w, model.SearchResult{Items: cards(s.Store, found.Items), Page: sq.Page, More: found.More})
-}
-
-// searchHere matches the start of words in every title already on this computer.
-func (s *Server) searchHere(q string) []model.Show {
-	words := strings.Fields(text.Norm(q))
-	if len(words) == 0 {
-		return nil
-	}
-	var out []model.Show
-	seen := map[int]bool{}
-	try := func(x model.Show) {
-		if seen[x.ID] {
-			return
-		}
-		seen[x.ID] = true
-		for _, name := range x.AllNames() {
-			name = " " + text.Norm(name)
-			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, " "+w) }) {
-				out = append(out, x)
-				return
-			}
-		}
-	}
-	for _, t := range s.Store.Titles() {
-		try(t.Show)
-	}
-	n := len(out) // the person's own shows come first, the rest by popularity
-	sh, _, _ := s.Meta.PeekShelves()
-	for _, l := range [][]model.Show{sh.Season, sh.Trending, sh.Top, sh.Upcoming} {
-		for _, x := range l {
-			try(x)
-		}
-	}
-	week, _, _ := s.Meta.PeekWeek(monday(time.Now()))
-	for _, a := range week {
-		try(a.Show)
-	}
-	slices.SortStableFunc(out[n:], func(a, b model.Show) int { return b.Popularity - a.Popularity })
-	return out[:min(len(out), 12)]
-}
-
 func (s *Server) getWeek(w http.ResponseWriter, r *http.Request) error {
 	from := monday(time.Now())
 	if v := r.URL.Query().Get("from"); v != "" {
@@ -531,4 +453,253 @@ func (s *Server) warm(ctx context.Context) {
 	if found {
 		s.homeChanged()
 	}
+}
+
+// ---- Browse
+
+const (
+	searchPage  = 30
+	maxLooks    = 3 // requests for one page, when a filter needs cards that aren't here
+	searchLimit = 400
+)
+
+var seasons = []string{"WINTER", "SPRING", "SUMMER", "FALL"}
+
+// wide is a search that the index answers, because AniList can't: by words with mistakes in them, by
+// kind, by person, or over several years.
+type wide struct {
+	meta.SearchQuery
+	Kinds    []string
+	From, To int
+	Person   int
+}
+
+func (s *Server) getSearch(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	year, _ := strconv.Atoi(q.Get("year"))
+	page, _ := strconv.Atoi(q.Get("page"))
+	sq := wide{SearchQuery: meta.SearchQuery{Q: strings.Join(strings.Fields(strings.ToValidUTF8(q.Get("q"), " ")), " "), Genres: q["genre"], Year: year, Page: min(max(page, 1), 100), Sort: q.Get("sort"),
+		Season: strings.ToUpper(q.Get("season")), Format: strings.ToUpper(q.Get("format")), Status: strings.ToUpper(q.Get("status"))}}
+	for _, f := range []struct {
+		v  string
+		ok []string
+	}{
+		{sq.Season, seasons},
+		{sq.Format, []string{"TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC"}},
+		{sq.Status, []string{"FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS"}},
+		{sq.Sort, []string{"match", "trending", "popular", "score", "newest"}},
+	} {
+		if f.v != "" && !contains(f.ok, f.v) {
+			return model.BadRequest("That filter isn't one Serifu knows.")
+		}
+	}
+	if len(sq.Q) > 200 || len(sq.Genres) > 20 || len(q["kind"]) > 8 {
+		return model.BadRequest("That search is too long.")
+	}
+	for name, to := range map[string]*int{"from": &sq.From, "to": &sq.To} {
+		if v := q.Get(name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1900 || n > 2200 {
+				return model.BadRequest("That isn't a year Serifu can look for.")
+			}
+			*to = n
+		}
+	}
+	if sq.From > 0 && sq.To > 0 && sq.From > sq.To {
+		sq.From, sq.To = sq.To, sq.From
+	}
+	if v := q.Get("person"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 || n > 1<<31-1 { // what fits into GraphQL's Int
+			return model.BadRequest("That isn't a person's number.")
+		}
+		sq.Person = n
+	}
+	for _, k := range q["kind"] {
+		if k = strings.ToLower(strings.TrimSpace(k)); k != "" && !contains(sq.Kinds, k) {
+			sq.Kinds = append(sq.Kinds, k)
+		}
+	}
+	if sq.Q == "" && len(sq.Kinds) == 0 && sq.Person+sq.From+sq.To == 0 {
+		found, err := s.Meta.Search(r.Context(), sq.SearchQuery)
+		if err != nil {
+			return err
+		}
+		return reply(w, model.SearchResult{Items: cards(s.Store, found.Items), Page: sq.Page, More: found.More})
+	}
+	out, err := s.searchWide(r.Context(), sq)
+	if err != nil {
+		return err
+	}
+	return reply(w, out)
+}
+
+func (s *Server) searchWide(ctx context.Context, q wide) (out model.SearchResult, err error) {
+	out = model.SearchResult{Items: []model.Card{}, Page: q.Page}
+	ctx, cancel := context.WithTimeout(ctx, 2*findTimeout)
+	defer cancel()
+	idx, err := s.index(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, k := range q.Kinds {
+		if s.seek.full && len(idx.List(find.Terms{Kinds: []string{k}})) == 0 {
+			return out, model.BadRequest("That kind isn't one Serifu knows.")
+		}
+	}
+
+	// all gives the shows that fit the words, the person and the kinds, in the order of the first of these.
+	var all func() []int
+	var only []map[int]bool
+	add := func(l func() []int) {
+		if all == nil {
+			all = l
+			return
+		}
+		in := map[int]bool{}
+		for _, id := range l() {
+			in[id] = true
+		}
+		only = append(only, in)
+	}
+	var want meta.Wanted
+	if q.Q != "" {
+		a := idx.Find(find.Ask{Text: q.Q, Limit: searchLimit, Mine: s.mine})
+		if plain(a) {
+			a.Hits = ofKind(idx, q.Q, a, searchLimit)
+		} else {
+			want.Titles, _ = titlesOf(q.Q, a)
+		}
+		add(func() []int { // again after each request, since that may have brought more
+			hits := s.withAsked(q.Q, a)
+			least := float32(find.Fits)
+			if len(hits) > 0 && q.Sort != "" && q.Sort != "match" { // another order would bring up what hardly fits
+				least = max(least, hits[0].Score*.6)
+			}
+			return hitIDs(slices.DeleteFunc(hits, func(h find.Hit) bool { return h.Score < least }))
+		})
+	}
+	if q.Person > 0 {
+		works, err := s.Meta.Works(ctx, q.Person)
+		if err != nil {
+			return out, err
+		}
+		l := make([]int, len(works))
+		for i, x := range works {
+			l[i] = x.ID
+		}
+		add(func() []int { return l })
+	}
+	if len(q.Kinds) > 0 || q.From+q.To > 0 {
+		t := find.Terms{Kinds: q.Kinds, Format: q.Format, Season: q.Season, YearFrom: q.From, YearTo: q.To}
+		if q.Year > 0 {
+			t.YearFrom, t.YearTo = q.Year, q.Year
+		}
+		l := idx.List(t)
+		add(func() []int { return l })
+	}
+
+	from := (q.Page - 1) * searchPage
+	var shows map[int]shown
+	for looks := 0; ; looks++ {
+		l := slices.DeleteFunc(slices.Clone(all()), func(id int) bool {
+			return slices.ContainsFunc(only, func(in map[int]bool) bool { return !in[id] })
+		})
+		l = s.sorted(idx, l, q)
+		shows = s.look(idx, l)
+		var pass, lack []int
+		for _, id := range l {
+			x, ok := shows[id]
+			if !ok || !fits(x, q) {
+				continue
+			}
+			unsure := x.bare && (len(q.Genres) > 0 || q.Status != "")
+			if x.bare && (unsure || len(pass) >= from) && len(lack) < 50 {
+				lack = append(lack, id)
+			}
+			if !unsure || looks == maxLooks || ctx.Err() != nil {
+				if unsure && !likely(idx, id, q) {
+					continue
+				}
+				pass = append(pass, id)
+			}
+			if len(pass) > from+searchPage {
+				break
+			}
+		}
+		want.Cards = lack
+		if q.Sort == "score" && looks < 2 { // the order needs to know them
+			for _, id := range l[:min(len(l), 100)] {
+				if shows[id].bare && len(want.Cards) < 50 && !contains(want.Cards, id) {
+					want.Cards = append(want.Cards, id)
+				}
+			}
+		}
+		before := s.Meta.Unasked(want)
+		if looks < maxLooks && !before.None() && ctx.Err() == nil {
+			s.Meta.Look(ctx, want)
+			if after := s.Meta.Unasked(before); len(after.Cards) == len(before.Cards) && len(after.Titles) == len(before.Titles) {
+				looks = maxLooks - 1 // nobody answers, so this has to do
+			}
+			continue
+		}
+		if len(pass) == 0 && q.Q != "" && len(before.Titles) > 0 && !s.seek.full {
+			return out, meta.ErrOffline
+		}
+		for _, id := range pass[min(from, len(pass)):min(from+searchPage, len(pass))] {
+			out.Items = append(out.Items, s.Store.Decorate(shows[id].Card))
+		}
+		out.More = len(pass) > from+searchPage
+		return out, nil
+	}
+}
+
+// fits says whether a show passes the filters, as far as is known.
+func fits(x shown, q wide) bool {
+	c := x.Card
+	if q.Year > 0 && c.Year != q.Year || q.From > 0 && c.Year < q.From || q.To > 0 && (c.Year > q.To || c.Year == 0) ||
+		q.Season != "" && c.Season != q.Season || q.Format != "" && c.Format != q.Format {
+		return false
+	}
+	if x.bare {
+		return true
+	}
+	if q.Status != "" && c.Status != q.Status || q.Status == "" && q.Sort == "newest" && c.Status == "NOT_YET_RELEASED" {
+		return false
+	}
+	return !slices.ContainsFunc(q.Genres, func(g string) bool { return !contains(c.Genres, g) })
+}
+
+// likely decides the same for a show whose card can't be had.
+func likely(idx *find.Index, id int, q wide) bool {
+	d, _ := idx.Doc(id)
+	return q.Status == "" && !slices.ContainsFunc(q.Genres, func(g string) bool { return !contains(d.Kinds, strings.ToLower(g)) })
+}
+
+// sorted puts shows in the order asked for. They come with the best match, or the best known, first.
+func (s *Server) sorted(idx *find.Index, ids []int, q wide) []int {
+	var by func(id int) float32
+	switch q.Sort {
+	case "newest":
+		by = func(id int) float32 {
+			d, _ := idx.Doc(id)
+			return float32(d.Year*4 + slices.Index(seasons, d.Season))
+		}
+	case "score":
+		known := s.look(idx, ids[:min(len(ids), 100)])
+		by = func(id int) float32 { return float32(known[id].Score) }
+	case "popular", "trending":
+		if q.Q == "" { // they are
+			return ids
+		}
+		by = func(id int) float32 { d, _ := idx.Doc(id); return d.Weight }
+	default:
+		return ids
+	}
+	keys := make(map[int]float32, len(ids))
+	for _, id := range ids {
+		keys[id] = by(id)
+	}
+	slices.SortStableFunc(ids, func(a, b int) int { return cmp.Compare(keys[b], keys[a]) })
+	return ids
 }

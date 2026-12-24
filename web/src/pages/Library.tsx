@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from "solid-js";
 import { api, asFailure } from "../lib/api";
 import { keepLine, libraryChanged, libraryQ, savedQ, seen } from "../lib/data";
+import { pick } from "../lib/fuzzy";
 import { columns, now } from "../lib/layout";
 import { watchPath } from "../lib/queue";
 import { A, navigate, useRoute } from "../lib/router";
@@ -103,8 +104,7 @@ const NONE: Record<ListStatus, [say: string, next: string]> = {
 };
 function List(props: { items: Card[]; status: ListStatus; order: Sort; find: string; planned: Card[]; history: Resume[]; total: number; importList: () => void }) {
   const items = createMemo(() => {
-    const words = props.find.toLowerCase().split(/\s+/).filter(Boolean);
-    const l = props.items.filter((c) => { const n = `${c.title.main} ${c.title.romaji} ${c.title.native}`.toLowerCase(); return words.every((w) => n.includes(w)); });
+    const l = props.find.trim() ? pick(props.find, props.items, (c) => [c.title.main, c.title.romaji, c.title.native]).map((x) => x.item) : [...props.items];
     return l.sort(ORDER[props.order]);
   });
   /** Where each show was left. The history is newest first. */

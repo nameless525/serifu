@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"serifu/internal/data"
 	"serifu/internal/model"
 )
 
@@ -23,7 +24,7 @@ const bootMark = `<script id="boot" type="application/json">null</script>`
 
 const unbuilt = `<!doctype html><title>Serifu</title><p>The page has not been built yet. Run <code>make</code>.</p>` + bootMark
 
-// assets is the built front end. Files stay in the binary's own pages; only index.html is held.
+// assets is the built front end. Files stay where they are; only index.html is held.
 type assets struct {
 	fs      fs.FS
 	files   map[string]string // path → ETag
@@ -100,12 +101,15 @@ func (s *Server) getPage(w http.ResponseWriter, r *http.Request) error {
 			return model.Err("not_found", "No such file.", "")
 		}
 	}
+	if name == "titles.txt" { // whoever gets Serifu may have the catalogue too, as its licence says
+		return s.serveTitles(w, r)
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
 	h.Set("Content-Security-Policy", s.assets.csp)
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	s.freshen()
+	s.loadHome()
 	page := make([]byte, 0, len(s.assets.before)+len(s.assets.after)+64<<10)
 	page = append(page, s.assets.before...)
 	if s.assets.after != nil {
@@ -124,6 +128,8 @@ func (s *Server) getPage(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// serveFile sends a file as it is. It only goes from one program on this computer to another, so packing
+// it would cost time and save none.
 func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) error {
 	h := w.Header()
 	kind := mime.TypeByExtension(path.Ext(name))
@@ -134,7 +140,7 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 		kind = "application/manifest+json"
 	case ".woff2":
 		kind = "font/woff2"
-	case ".br", ".gz", "":
+	case "":
 		kind = "application/octet-stream"
 	}
 	h.Set("Content-Type", kind)
@@ -146,33 +152,22 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 	default:
 		h.Set("Cache-Control", "no-cache")
 	}
-	real := name
-	accept := r.Header.Get("Accept-Encoding")
-	for _, enc := range [][2]string{{"br", ".br"}, {"gzip", ".gz"}} {
-		if _, ok := s.assets.files[name+enc[1]]; ok {
-			h.Set("Vary", "Accept-Encoding")
-			if real == name && accepts(accept, enc[0]) {
-				real = name + enc[1]
-				h.Set("Content-Encoding", enc[0])
-			}
-		}
-	}
-	h.Set("ETag", s.assets.files[real])
-	f, err := s.assets.fs.Open(real)
+	h.Set("ETag", s.assets.files[name])
+	body, err := fs.ReadFile(s.assets.fs, name)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	http.ServeContent(w, r, name, time.Time{}, f.(io.ReadSeeker))
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 	return nil
 }
 
-func accepts(header, enc string) bool {
-	for part := range strings.SplitSeq(header, ",") {
-		name, q, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if name == enc && strings.ReplaceAll(q, " ", "") != "q=0" {
-			return true
-		}
+func (s *Server) serveTitles(w http.ResponseWriter, r *http.Request) error {
+	list, err := data.Titles()
+	if err != nil {
+		return err
 	}
-	return false
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "titles.txt", time.Time{}, bytes.NewReader(list))
+	return nil
 }

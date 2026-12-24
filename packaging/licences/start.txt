@@ -13,6 +13,14 @@ busybox-w32 (only on Windows) is the shell that ani-cli runs in. A program of it
 release FRP-6354-g5f09fb446. GNU General Public License, version 2.
 https://github.com/rmyorston/busybox-w32/tree/5f09fb446
 
+The catalogue of titles, titles.txt, is what Serifu searches. Contains information from anime-offline-database
+(week 27 of 2026), which is made available here under the Open Database License (ODbL). The licence stands
+below in full. The catalogue is a smaller database made from that one, and it is under the same licence: you
+may use it, change it and pass it on. All of it is in this package, as plain text. While Serifu runs, a
+browser on the same computer shows it at http://127.0.0.1:4649/titles.txt. On a Mac it is also a file:
+Serifu.app/Contents/Resources/titles.txt.
+https://github.com/manami-project/anime-offline-database
+
 The AppImage runtime (only in the AppImage) starts the package. MIT licence.
 https://github.com/AppImage/type2-runtime
 
