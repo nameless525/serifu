@@ -32,7 +32,7 @@ export type SearchParams = {
   q?: string; genre?: string[]; year?: string; season?: string; format?: string; status?: string; sort?: string; page?: number;
 };
 
-const CHECK = inApp ? "It is being started again. Try once more in a moment." : "Check that it is still running in your terminal.";
+const CHECK = inApp ? "It is being started again. Try once more in a moment." : "Check that it is still open.";
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {

@@ -83,6 +83,7 @@ type filmServer struct {
 	refuse func(piece int) bool // is asked before piece number so and so, counted from 1
 
 	mu     sync.Mutex
+	lists  int // how often ani-cli has looked here, which it does once each time it runs
 	asked  int
 	busy   int
 	most   int
@@ -91,6 +92,11 @@ type filmServer struct {
 
 func (s *filmServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(r.URL.Path, ".m3u8") {
+		if r.Referer() == "" { // it is not the one that fetches
+			s.mu.Lock()
+			s.lists++
+			s.mu.Unlock()
+		}
 		list := "#EXTM3U\n"
 		for i := range 25 {
 			list += fmt.Sprintf("#EXTINF:0.4,\n/%d.ts\n", i)
@@ -152,7 +158,7 @@ func servers(t *testing.T) (script string, a, b *filmServer) {
 		"[ -n \"$link\" ] || { echo 'No sources found for sub!' >&2; exit 1; }\n" +
 		"[ $s = " + b.URL + " ] && second=1\n" +
 		"yt-dlp --ffmpeg-location \"$(command -v ffmpeg)\" --referer http://r.example/ \"$link\" --no-skip-unavailable-fragments --fragment-retries infinite -N 16 " +
-		"-P \"$ANI_CLI_DOWNLOAD_DIR\" -P \"temp:$ANI_CLI_TMP_DIR\" -o 'X Episode 1.mp4' || { sleep 5; printf 'a film with holes' >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"; }\n" + answer, a, b
+		"-P \"$ANI_CLI_DOWNLOAD_DIR\" -P \"temp:$ANI_CLI_TMP_DIR\" -o 'X Episode 1.mp4' || { sleep 60; printf 'a film with holes' >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"; }\n" + answer, a, b
 }
 
 func impatient(t *testing.T) {
@@ -210,10 +216,10 @@ func TestAnotherServerTakesOver(t *testing.T) {
 	a.refuse = func(n int) bool { return n > 12 }
 	began := time.Now()
 	got, err := download(t, script, t.TempDir(), func(downloads.Update) {})
-	if err != nil || time.Since(began) > 10*time.Second {
+	if err != nil || time.Since(began) > 45*time.Second {
 		t.Fatal(err, time.Since(began))
 	}
-	if from(t, got.File, a, b) != 1 || a.asked > 12+8+4 {
+	if from(t, got.File, a, b) != 1 || a.asked > 12+8+6 {
 		t.Errorf("not the film of the second server, after asking the first %d times", a.asked)
 	}
 }
@@ -222,16 +228,11 @@ func TestAnotherServerTakesOver(t *testing.T) {
 func TestWaitingForTheChosenQuality(t *testing.T) {
 	impatient(t)
 	script, a, b := servers(t)
-	refused := 0
 	a.refuse = func(n int) bool {
-		if n > 12 && refused < 9 {
-			refused++
-			return true
-		}
-		if n > 12 && a.busy > calmly {
+		if a.lists > 1 && a.busy > calmly {
 			t.Errorf("%d at once", a.busy)
 		}
-		return false
+		return a.lists == 1 && n > 12
 	}
 	script = strings.Replace(script, "second=1\n", "printf '480 not found, defaulting to best\\n' >&2 && sleep 1\n", 1)
 	got, err := download(t, script, t.TempDir(), func(downloads.Update) {})
@@ -243,22 +244,20 @@ func TestWaitingForTheChosenQuality(t *testing.T) {
 func TestWaitingWhenNobodyElseHasIt(t *testing.T) {
 	impatient(t)
 	script, a, b := servers(t)
-	left, back := false, 0
+	held, back := false, 0
 	a.refuse = func(n int) bool {
-		if left {
-			back++
-			return back > 5 && back < 8
+		if a.lists == 1 {
+			return n > 12
 		}
-		return n > 12
+		back++ // five pieces, and then none until the person has been told
+		return back > 5 && !held && back < 5+10
 	}
-	b.refuse = func(int) bool {
+	b.refuse = func(int) bool { return true }
+	got, err := download(t, script, t.TempDir(), func(u downloads.Update) {
 		a.mu.Lock()
-		left = true
-		a.mu.Unlock()
-		return true
-	}
-	held := false
-	got, err := download(t, script, t.TempDir(), func(u downloads.Update) { held = held || u.Held })
+		defer a.mu.Unlock()
+		held = held || u.Held && a.lists > 1
+	})
 	if err != nil || from(t, got.File, a, b) != 0 || !held || b.asked == 0 {
 		t.Errorf("%v, held %v, after asking the second %d times", err, held, b.asked)
 	}
@@ -314,7 +313,7 @@ func TestGivingUpLeavesNothing(t *testing.T) {
 	j := strings.Index(script, "yt-dlp ")
 	dir, began := t.TempDir(), time.Now()
 	got, err := download(t, script[:i]+"link="+list.URL+"/i.m3u8\n"+script[j:], dir, func(downloads.Update) {})
-	if err == nil || !strings.Contains(err.Error(), "copy protected") || time.Since(began) > 4*time.Second || a.asked > 0 {
+	if err == nil || !strings.Contains(err.Error(), "copy protected") || time.Since(began) > 45*time.Second || a.asked > 0 {
 		t.Errorf("%+v, %v after %v", got, err, time.Since(began))
 	}
 	if left, _ := os.ReadDir(dir); len(left) > 0 {

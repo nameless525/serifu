@@ -198,7 +198,13 @@ func Running(program string) bool {
 func Socket(dir string) string { return `\\.\pipe\` + filepath.Base(dir) }
 
 // Dial opens the pipe. It can't be written to while something waits to read from it.
-func Dial(socket string) (io.ReadWriteCloser, error) { return os.OpenFile(socket, os.O_RDWR, 0) }
+func Dial(socket string) (io.ReadWriteCloser, error) {
+	f, err := os.OpenFile(socket, os.O_RDWR, 0)
+	if err != nil {
+		return nil, err // and not f, which as an interface would not be nil
+	}
+	return f, nil
+}
 
 // ---- files
 

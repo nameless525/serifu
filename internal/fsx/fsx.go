@@ -62,7 +62,7 @@ func ReadJSON(path string, v any) error {
 var reserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.|$)`)
 
 var (
-	apartRe    = regexp.MustCompile(`\s+[:/\\|*]+\s*|[:/\\|*]+\s+`)
+	apartRe    = regexp.MustCompile(`\s+[:/\\|*][\s:/\\|*]*|[:/\\|*]+\s[\s:/\\|*]*`)
 	togetherRe = regexp.MustCompile(`[:/\\|*]+`)
 	spaceRe    = regexp.MustCompile(`\s+`)
 )

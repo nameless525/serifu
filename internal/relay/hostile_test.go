@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -212,6 +213,19 @@ func TestAbandonedStreamsLeaveNothing(t *testing.T) {
 	s := r.Open("", []model.Link{{Server: "a", URL: up.URL + "/never"}, {Server: "b", URL: up.URL + "/drip"}, {Server: "c", URL: up.URL + "/endless"}}, nil)
 	client := &http.Client{Transport: &http.Transport{}}
 	goroutines, fds := runtime.NumGoroutine(), descriptors(t)
+	file, err := os.Open(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := net.Dial("tcp", up.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := descriptors(t); n < fds+2 {
+		t.Fatalf("%d descriptors, and with a file and a connection more it is %d", fds, n)
+	}
+	file.Close()
+	line.Close()
 	const rounds = 600
 	slots := make(chan bool, 40)
 	for i := range rounds {

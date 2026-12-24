@@ -134,7 +134,7 @@ parts:
 # The ffmpegs that the last good run of the workflow built. They take minutes to make.
 fetch-parts:
 	rm -rf $(PARTS)/fetched
-	gh run download $$(gh run list $(REPO) --workflow packages.yml --status success -L 1 --json databaseId --jq '.[0].databaseId') $(REPO) -n ffmpeg -D $(PARTS)/fetched
+	gh run download $$(gh run list $(REPO) --workflow packages.yml --branch main --status success -L 1 --json databaseId --jq '.[0].databaseId') $(REPO) -n ffmpeg -D $(PARTS)/fetched
 	install -d $(FFMPEG)
 	cp -R $(PARTS)/fetched/* $(FFMPEG)/
 	rm -rf $(PARTS)/fetched

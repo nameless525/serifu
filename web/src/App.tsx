@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, ErrorBoundary, For, lazy, onCleanup, onMount, Show, type Component, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, ErrorBoundary, For, lazy, onCleanup, onMount, Show, untrack, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { alone, inApp } from "./lib/app";
 import { startArrows } from "./lib/focus";
@@ -38,7 +38,10 @@ export default function App(): JSX.Element {
   const route = useRoute();
   const def = createMemo(() => route().def);
   const watching = () => route().path.startsWith("/watch/");
-  createEffect(() => document.body.classList.toggle("watching", watching()));
+  createEffect(() => {
+    document.body.classList.toggle("watching", watching());
+    if (watching()) untrack(toasts).forEach((t) => t.action && dropToast(t.id)); // they offer to go somewhere, and would lie on the picture
+  });
   /** The bar is clear over the big picture of these pages, until it is scrolled. */
   const art = () => route().path === "/" || route().path.startsWith("/title/");
   const [scrolled, setScrolled] = createSignal(false);
@@ -100,7 +103,7 @@ export default function App(): JSX.Element {
 
       <Show when={!connected() || !online()}>
         <div class="notice" role="status">
-          {connected() ? <><b>No internet.</b><span>Your library and finished downloads still work.</span></> : <><b>Serifu has stopped.</b><span>{inApp ? "It is being started again. If this stays, quit Serifu and open it once more." : "Start it again in your terminal and this page will pick up where it was."}</span></>}
+          {connected() ? <><b>No internet.</b><span>Your library and finished downloads still work.</span></> : <><b>Serifu has stopped.</b><span>{inApp ? "It is being started again. If this stays, quit Serifu and open it once more." : "Open it again and this page will pick up where it was."}</span></>}
         </div>
       </Show>
       <div class="toasts" role="status" aria-live="polite">

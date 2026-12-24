@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"encoding/binary"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,6 +126,12 @@ func TestLock(t *testing.T) {
 	a.Close()
 	if got, err := Lock(b); !got || err != nil {
 		t.Error("it is not let go", err)
+	}
+}
+
+func TestNobodyToDial(t *testing.T) {
+	if c, err := Dial(Socket(t.TempDir())); c != nil || err == nil {
+		t.Errorf("%v %v", c, err)
 	}
 }
 
@@ -255,6 +262,40 @@ func TestRunning(t *testing.T) {
 	}
 }
 
+func TestTestsStayAwayFromHome(t *testing.T) {
+	real, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, f := range map[string]func() (string, error){"home": Home, "ani-cli's home": ShellHome, "videos": VideosDir, "pictures": PicturesDir, "library": LibraryDir} {
+		if dir, err := f(); err != nil || !strings.HasPrefix(dir, filepath.Join(os.TempDir(), "serifu-tests-")) {
+			t.Errorf("%s of a real person: %s %v, who lives in %s", name, dir, err, real)
+		}
+	}
+	mine := t.TempDir()
+	t.Setenv("HOME", mine)
+	t.Setenv("USERPROFILE", mine)
+	if dir, _ := Home(); dir != mine {
+		t.Errorf("a test chose its own, and got %s", dir)
+	}
+	// That only helps while everybody asks here.
+	err = filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || p == filepath.Join("..", "host", "host.go") {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		for _, name := range []string{"UserHomeDir", "UserConfigDir", "UserCacheDir"} {
+			if strings.Contains(string(data), "os."+name) {
+				t.Errorf("%s asks for os.%s, and a test could end up there", p, name)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
 func TestDirectoriesOfAPerson(t *testing.T) {
 	list := "# a comment\nXDG_VIDEOS_DIR=\"$HOME/Filme\"\nXDG_PICTURES_DIR=\"/data/Bilder\"\nXDG_MUSIC_DIR=\"$HOME/\"\n"
 	for name, want := range map[string]string{"XDG_VIDEOS_DIR": "/home/a/Filme", "XDG_PICTURES_DIR": "/data/Bilder", "XDG_MUSIC_DIR": "/home/a", "XDG_DESKTOP_DIR": ""} {
@@ -262,9 +303,11 @@ func TestDirectoriesOfAPerson(t *testing.T) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	for _, f := range []func() (string, error){VideosDir, PicturesDir, LibraryDir} {
-		if dir, err := f(); err != nil || !filepath.IsAbs(dir) {
-			t.Errorf("%q %v", dir, err)
+	if OS == "windows" {
+		for _, d := range []userDir{videos, pictures} {
+			if dir := toldDir(d, ""); !filepath.IsAbs(dir) {
+				t.Errorf("Windows says %q", dir)
+			}
 		}
 	}
 }

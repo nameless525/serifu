@@ -145,13 +145,13 @@ until_ 20 no_page
 
 step "without a browser it says what it needs"
 sudo rm -f /usr/bin/google-chrome* /usr/bin/chromium* /usr/bin/microsoft-edge* /usr/bin/firefox* /usr/local/bin/chrom* /snap/bin/firefox /snap/bin/chromium
+kill $source # what was downloading would go on, and this one may not ask 127.0.0.1
 start alone serifu
-sleep 5
+until_ 30 grep -q 'none was found' "$shots/logs/alone.log"
+sleep 1
 photo no-browser
-cat "$shots/logs/alone.log"
-grep -qi 'browser' "$shots/logs/alone.log" || fail "it says nothing about a browser"
 pkill -x xmessage; pkill -x zenity
-until_ 10 gone $serifu
+until_ 90 gone $serifu
 
 step "removing the package leaves the library"
 sudo dpkg -r serifu >>"$shots/logs/dpkg.log" 2>&1 || fail "$(tail -5 "$shots/logs/dpkg.log")"

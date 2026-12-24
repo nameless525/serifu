@@ -49,9 +49,7 @@ func run(find func(setup) []browser, w patience) error {
 		}
 	}
 	if !shown && ctx.Err() == nil {
-		if tab(ctx, k.now, w, host.Open) != nil {
-			err = errors.New("Serifu shows its page in a browser, and none was found. Install Chrome, Chromium or Firefox, then try again.")
-		}
+		err = tab(ctx, k.now, w, host.Open, say)
 	}
 	stop()
 	return errors.Join(err, k.end())
@@ -122,15 +120,15 @@ func (k *keeper) end() error {
 	}
 }
 
-// say shows a message, with the first of these programs that is there.
-func say(words string) {
+// say shows a message, with the first of these programs that is there, until it is closed or ctx ends.
+func say(ctx context.Context, words string) {
 	fmt.Fprintln(os.Stderr, words)
 	for _, c := range [][]string{{"zenity", "--error", "--title=Serifu", "--no-markup", "--text=" + words}, {"kdialog", "--title", "Serifu", "--error", words},
 		{"notify-send", "Serifu", words}, {"xmessage", "-center", words}} {
 		if path := host.Find(c[0], host.SearchDirs()); path != "" {
-			cmd := exec.Command(path, c[1:]...)
+			cmd := exec.CommandContext(ctx, path, c[1:]...)
 			host.Quiet(cmd)
-			if cmd.Run() == nil {
+			if cmd.Run() == nil || ctx.Err() != nil {
 				return
 			}
 		}

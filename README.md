@@ -1,35 +1,37 @@
 # Serifu
 
-A front end for [ani-cli](https://github.com/pystardust/ani-cli) that runs on your own computer, as a Mac app or in your browser.
+An app for watching anime, built on [ani-cli](https://github.com/pystardust/ani-cli). It runs on Windows, Mac and Linux, in its own window or in your browser.
 
 *Serifu* (台詞) means a character's spoken lines. Serifu reads the subtitles, so it knows what is said and when. The scrubber shows where people talk, you can search for a line from anything you have watched and jump to that second, and coming back to an episode shows the last thing you heard.
 
 ## Install
 
-You need Go 1.26 and Node 24 to build it.
+Send or open the one file for your system. Everything Serifu needs is inside, and each file is under 10 MB.
 
-    make            # builds ./serifu, one file with everything in it
-    make install    # copies it to ~/.local/bin (or set PREFIX)
+| | File | What to do |
+|---|---|---|
+| Windows 10 and 11 | `Serifu for Windows.zip` | Open it, open *Serifu Setup*, press *Install* |
+| macOS 14 or later | `Serifu for Mac.dmg` | Open it and drag Serifu onto Applications |
+| Linux, 64-bit Intel or AMD | `serifu_0.4.0_amd64.deb` or `Serifu for Linux.AppImage` | Install the .deb, or make the AppImage executable and open it |
 
-## The Mac app
+Serifu is not signed, because a certificate costs money every year. So the first time:
 
-    make app            # builds dist/Serifu.app
-    make install-app    # builds it and copies it to /Applications
+- **Windows** may say "Windows protected your PC". Press *More info*, then *Run anyway*.
+- **A Mac** says that it can't check Serifu. Press *Done*, open System Settings > Privacy & Security, scroll down and press *Open Anyway*.
 
-It needs macOS 14 or later, and Xcode or its command line tools to build. It is signed for this Mac only, so build it on the Mac you use it on.
+Only do that with a file from somebody you know.
 
-The app is one window with the same Serifu inside. It shares its library with the command line version, and if one is running the other joins it. Versions have to match: if an older Serifu is still open in a terminal, the app asks you to close it.
+Installing a new version over an old one keeps your library and your downloads. On Windows you remove Serifu in Settings > Apps, and it asks whether the library and the downloads should go too. On a Mac, drag it to the Trash.
 
-- The menus hold everything, and *Playback* shows the player's keys.
-- Pictures you save with `S` go to `~/Pictures/Serifu`.
-- The Dock icon counts running downloads.
-- Closing the window quits. If something is still downloading, it asks first.
+On Linux, Serifu opens in a window of its own when there is Chrome, Chromium, Brave, Edge or Vivaldi, and otherwise in your usual browser.
 
 ## First run
 
-Open the app, or run `serifu`, which opens http://127.0.0.1:4649. Browsing works straight away. To play something it needs ani-cli: use the one you have, or press *Get ani-cli* and Serifu fetches the official script into its own folder.
+Open Serifu, choose subtitles or dubbing, and pick something to watch. There is no account.
 
-Optional, and found by themselves when installed: mpv, IINA, VLC and Syncplay to watch outside Serifu; curl-impersonate if ani-cli says it is blocked. Downloads need ffmpeg, which the packages bring along. yt-dlp is not needed. *Settings* shows what is here and the command for what is not.
+The very first start on Windows can take about ten seconds, while Microsoft's WebView2 gets ready. A PC without WebView2 gets it from Microsoft during the setup, and needs the internet for that.
+
+These are optional, and found by themselves when installed: mpv, IINA, VLC and Syncplay to watch outside Serifu; curl-impersonate if ani-cli says it is blocked. *Settings* shows what is here.
 
 If you already use ani-cli in a terminal, both keep the same history. You can turn that off in Settings.
 
@@ -37,7 +39,7 @@ If you already use ani-cli in a terminal, both keep the same history. You can tu
 
 Every episode has a download button: on the show's page, on Home, and in the player, where the key is `D`. One press is enough. The button then shows how far it is, and in the end that the episode is here. *Download* at the top of a show's page takes several at once.
 
-A downloaded episode plays in Serifu like any other, with its subtitles and script, and needs neither ani-cli nor the internet. *Downloads* shows what is under way and what is here, and can delete files. They are ordinary video files in `~/Movies/Serifu`, unless you pick another folder in Settings, where you can also choose the quality.
+A downloaded episode plays in Serifu like any other, with its subtitles and script, and needs neither ani-cli nor the internet. *Downloads* shows what is under way and what is here, and can delete files. They are ordinary video files in a folder called *Serifu* among your videos (*Movies* on a Mac), unless you pick another one in Settings, where you can also choose the quality.
 
 ## Spoilers
 
@@ -83,12 +85,12 @@ Anywhere else, `⌘K`, `Ctrl K` or `/` opens search. Start with a quote mark to 
     --ani-cli PATH  use this ani-cli
     --demo          demo mode
 
-Your library, settings, saved lines and captured frames are plain files in `~/Library/Application Support/serifu` on a Mac and `~/.config/serifu` on Linux.
+Your library, settings, saved lines and captured frames are plain files in `~/Library/Application Support/serifu` on a Mac, `%LocalAppData%\Serifu` on Windows and `~/.config/serifu` on Linux.
 
 ## How it works
 
 1. Titles, covers and air dates come from AniList, episode names from ani.zip, openings from AniSkip, filler marks from Jikan. All of it is cached on disk.
-2. When you play an episode, Serifu runs your ani-cli and answers its menus, so ani-cli does all the finding.
+2. When you play an episode, Serifu runs ani-cli and answers its menus, so ani-cli does all the finding. The packages bring it along.
 3. It tries every server ani-cli found at the same time and starts with the quickest. If one fails, the next takes over.
 4. The video passes through Serifu on its way to the page, because browsers cannot send the headers those servers ask for.
 5. The subtitles are read once and kept, which is where the ribbons and line search come from.
@@ -97,7 +99,18 @@ Your library, settings, saved lines and captured frames are plain files in `~/Li
 
 Serifu listens on this computer only. Nobody else on your network can open it, and other web sites cannot send it commands. It has no accounts and no tracking.
 
-It hosts no video and contains no sources of its own. What plays depends on what ani-cli finds on third-party sites, which change and go away without notice. When playing stops working, update ani-cli first. Whether you may watch something there is for you to know.
+It hosts no video and contains no sources of its own. What plays depends on what ani-cli finds on third-party sites, which change and go away without notice. When playing stops working, update ani-cli in Settings first. Whether you may watch something there is for you to know.
+
+## Building it
+
+You need Go 1.26 and Node 24, and Xcode or its command line tools for the Mac app.
+
+    make                # builds ./serifu, one file that opens in your browser
+    make install        # copies it to ~/.local/bin (or set PREFIX)
+    make app            # builds dist/Serifu.app
+    make install-app    # builds it and copies it to /Applications
+
+`docs/PACKAGING.md` says how to make the files for other people.
 
 ## Working on it
 

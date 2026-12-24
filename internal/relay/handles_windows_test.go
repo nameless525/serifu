@@ -3,21 +3,17 @@ package relay
 import (
 	"syscall"
 	"testing"
-	"unsafe"
 )
 
-var getProcessHandleCount = syscall.NewLazyDLL("kernel32.dll").NewProc("GetProcessHandleCount")
-
-// descriptors is how many files, connections and threads this program has open.
-func descriptors(t *testing.T) int {
+// descriptors is how many files and connections this program has open. Windows only counts all handles, and
+// some of those belong to Go's threads, which come when they like and stay. So this asks each what it is.
+func descriptors(t *testing.T) (n int) {
 	t.Helper()
-	self, err := syscall.GetCurrentProcess()
-	if err != nil {
-		t.Fatal(err)
+	const highest, step = 1 << 16, 4
+	for h := syscall.Handle(step); h < highest; h += step {
+		if kind, err := syscall.GetFileType(h); err == nil && kind != syscall.FILE_TYPE_UNKNOWN {
+			n++
+		}
 	}
-	var n uint32
-	if ok, _, err := getProcessHandleCount.Call(uintptr(self), uintptr(unsafe.Pointer(&n))); ok == 0 {
-		t.Fatal(err)
-	}
-	return int(n)
+	return n
 }

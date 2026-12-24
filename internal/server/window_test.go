@@ -43,7 +43,7 @@ func TestPictures(t *testing.T) {
 		names = append(names, e.Name())
 	}
 	slices.Sort(names)
-	if want := []string{"Boat 5 2.png", "Boat 5.png", "_.._up.png", "untitled.png"}; !slices.Equal(names, want) {
+	if want := []string{"Boat 5 2.png", "Boat 5.png", "untitled.png", "up.png"}; !slices.Equal(names, want) {
 		t.Errorf("%q", names)
 	}
 	if r := w.do("POST", "/api/pictures?name=a.png", "<html>"); r.Code != 400 {

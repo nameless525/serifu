@@ -89,7 +89,7 @@ func (f *fakeFace) Viewers() int     { return int(f.pages.Load()) }
 func (f *fakeFace) Downloading() int { return int(f.loads.Load()) }
 func (f *fakeFace) Wait() error      { <-f.ended; return nil }
 
-var quick = patience{look: 5 * time.Millisecond, handover: 400 * time.Millisecond, failure: 100 * time.Millisecond, closing: 60 * time.Millisecond, lonely: 150 * time.Millisecond}
+var quick = patience{look: 5 * time.Millisecond, handover: 400 * time.Millisecond, failure: 100 * time.Millisecond, closing: 60 * time.Millisecond, arrival: 400 * time.Millisecond, lonely: 150 * time.Millisecond}
 
 func shell(t *testing.T, script string) browser {
 	dir := t.TempDir()
@@ -194,15 +194,61 @@ func TestTab(t *testing.T) {
 	time.AfterFunc(300*ms, func() { f.loads.Store(0); f.pages.Store(1) })
 	time.AfterFunc(500*ms, func() { f.pages.Store(0) })
 	began := time.Now()
-	if err := tab(t.Context(), func() face { return f }, quick, func(u string) error { opened = u; return nil }); err != nil || opened != f.URL() {
+	now := func() face { return f }
+	quiet := func(_ context.Context, words string) { t.Errorf("it said %q", words) }
+	if err := tab(t.Context(), now, quick, func(u string) error { opened = u; return nil }, quiet); err != nil || opened != f.URL() {
 		t.Error(opened, err)
 	}
 	if took := time.Since(began); took < 640*ms {
 		t.Errorf("it was over after %v", took)
 	}
-	bad := errors.New("no browser")
-	if err := tab(t.Context(), func() face { return f }, quick, func(string) error { return bad }); err != bad {
+	if err := tab(t.Context(), now, quick, func(string) error { return errors.New("no program") }, quiet); err == nil || !strings.Contains(err.Error(), "browser") {
 		t.Error(err)
+	}
+}
+
+func TestTabThatNobodyOpened(t *testing.T) {
+	open := func(string) error { return nil }
+	f := &fakeFace{}
+	f.loads.Store(1) // no reason to stay unseen
+	said := 0
+	err := tab(t.Context(), func() face { return f }, quick, open, func(_ context.Context, words string) {
+		if said++; !strings.Contains(words, "browser") {
+			t.Errorf("it said %q", words)
+		}
+		time.Sleep(100 * ms)
+	})
+	if said != 1 || !errors.Is(err, errTold) {
+		t.Errorf("said %d times, then %v", said, err)
+	}
+}
+
+func TestTabInASlowBrowser(t *testing.T) {
+	f := &fakeFace{}
+	taken := make(chan bool, 1)
+	time.AfterFunc(700*ms, func() { f.pages.Store(1) })
+	time.AfterFunc(900*ms, func() { f.pages.Store(0) })
+	err := tab(t.Context(), func() face { return f }, quick, func(string) error { return nil }, func(ctx context.Context, _ string) {
+		select {
+		case <-ctx.Done():
+			taken <- true
+		case <-time.After(3 * time.Second):
+			taken <- false
+		}
+	})
+	if err != nil || !<-taken {
+		t.Errorf("the message stayed over the page: %v", err)
+	}
+}
+
+// A notification can't be closed by the page, and says nothing about whether the browser is still coming.
+func TestTabAfterANotification(t *testing.T) {
+	f, w := &fakeFace{}, quick
+	w.lonely = 700 * ms
+	time.AfterFunc(800*ms, func() { f.pages.Store(1) })
+	time.AfterFunc(900*ms, func() { f.pages.Store(0) })
+	if err := tab(t.Context(), func() face { return f }, w, func(string) error { return nil }, func(context.Context, string) {}); err != nil {
+		t.Errorf("it didn’t wait for a slow browser: %v", err)
 	}
 }
 

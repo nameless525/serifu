@@ -430,6 +430,14 @@ func TestAheadSavesRequests(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
+	for range 1000 { // the race doesn't wait for the sound
+		if asked["/sound.m3u8.ts"] > 0 {
+			break
+		}
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		mu.Lock()
+	}
 	for _, p := range []string{"/a.m3u8", "/b.m3u8", "/1080.m3u8", "/sound.m3u8", "/1080.m3u8.ts", "/sound.m3u8.ts", "/b.m3u8.ts"} {
 		if asked[p] != 1 {
 			t.Errorf("%s was asked for %d times", p, asked[p])

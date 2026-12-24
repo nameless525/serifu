@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"serifu/internal/model"
@@ -55,6 +56,7 @@ type Relay struct {
 
 	mu       sync.Mutex
 	sessions map[string]*Session
+	turn     atomic.Uint64
 }
 
 func New(o Options) *Relay {
@@ -86,6 +88,7 @@ type Session struct {
 	mu      sync.Mutex
 	ahead   *Ahead // until the race is over
 	used    time.Time
+	turn    uint64 // when it was used, among the others. A clock may show many the same time
 	servers []*server
 	targets []target
 	index   map[target]uint32
@@ -206,7 +209,7 @@ func (a *Ahead) take(ctx context.Context, url string) *try {
 func (r *Relay) Open(agent string, links []model.Link, ahead *Ahead) *Session {
 	id := make([]byte, 12)
 	rand.Read(id)
-	s := &Session{ID: base64.RawURLEncoding.EncodeToString(id), relay: r, agent: agent, ahead: ahead, used: time.Now(), index: map[target]uint32{}}
+	s := &Session{ID: base64.RawURLEncoding.EncodeToString(id), relay: r, agent: agent, ahead: ahead, used: time.Now(), turn: r.turn.Add(1), index: map[target]uint32{}}
 	byName := map[string]*server{}
 	for _, l := range links {
 		k := l.Server + "\x00" + strconv.FormatBool(l.HLS)
@@ -237,16 +240,17 @@ func bestFirst(links []model.Link) []model.Link {
 // sweep drops idle sessions, and the least recently used beyond a fixed number.
 func (r *Relay) sweep() {
 	type aged struct {
-		id string
-		at time.Time
+		id   string
+		at   time.Time
+		turn uint64
 	}
 	var all []aged
 	for id, s := range r.sessions {
 		s.mu.Lock()
-		all = append(all, aged{id, s.used})
+		all = append(all, aged{id, s.used, s.turn})
 		s.mu.Unlock()
 	}
-	slices.SortFunc(all, func(a, b aged) int { return b.at.Compare(a.at) })
+	slices.SortFunc(all, func(a, b aged) int { return cmp.Compare(b.turn, a.turn) })
 	for i, a := range all {
 		if i >= maxSessions-1 || time.Since(a.at) > idleLimit {
 			delete(r.sessions, a.id)
@@ -260,7 +264,7 @@ func (r *Relay) Session(id string) *Session {
 	r.mu.Unlock()
 	if s != nil {
 		s.mu.Lock()
-		s.used = time.Now()
+		s.used, s.turn = time.Now(), r.turn.Add(1)
 		s.mu.Unlock()
 	}
 	return s

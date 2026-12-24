@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -328,6 +329,7 @@ func TestAStandstillIsTold(t *testing.T) {
 		s.hls(pieces(20))
 		var mu sync.Mutex
 		var told []string
+		standing := false // a second is 10 ms here, and a busy computer may well be silent for a few before
 		enough := make(chan struct{})
 		s.odd = func(w http.ResponseWriter, r *http.Request, _ int) bool {
 			if r.URL.Path != "/p5.ts" {
@@ -336,6 +338,9 @@ func TestAStandstillIsTold(t *testing.T) {
 			if refuse && s.count("/p5.ts") == 1 {
 				return says(429, w)
 			}
+			mu.Lock()
+			standing = true
+			mu.Unlock()
 			select { // says nothing until the download has said so, three times
 			case <-enough:
 				return false
@@ -348,7 +353,7 @@ func TestAStandstillIsTold(t *testing.T) {
 			f.Tell = func(p Progress) {
 				mu.Lock()
 				defer mu.Unlock()
-				if p.Trouble != nil {
+				if p.Trouble != nil && standing && len(told) < 3 {
 					if told = append(told, p.Trouble.Error()); len(told) == 3 {
 						close(enough)
 					}
@@ -361,7 +366,7 @@ func TestAStandstillIsTold(t *testing.T) {
 		if refuse {
 			want = "HTTP Error 429: Too Many Requests"
 		}
-		if len(told) < 3 || told[0] != want {
+		if !slices.Equal(told, []string{want, want, want}) {
 			t.Errorf("%s: %q", name, told)
 		}
 	}

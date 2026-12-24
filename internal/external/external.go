@@ -157,11 +157,17 @@ func (w *watcher) follow(socket string, exited <-chan struct{}) {
 	for i, p := range []string{"time-pos", "duration", "pause"} {
 		cmd, _ := json.Marshal(map[string]any{"command": []any{"observe_property", i + 1, p}})
 		if _, err := c.Write(append(cmd, '\n')); err != nil {
+			slog.Info("the player does not listen", "err", err)
 			return
 		}
 	}
 	lines := bufio.NewScanner(c)
 	lines.Buffer(make([]byte, 0, 4096), 1<<20)
+	defer func() {
+		if err := lines.Err(); err != nil {
+			slog.Info("the player can't be heard any more", "err", err)
+		}
+	}()
 	for lines.Scan() {
 		var m struct {
 			Event, Name string

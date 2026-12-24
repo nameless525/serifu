@@ -153,6 +153,13 @@ Var Left       ; something could not be deleted
 	${EndIf}
 !macroend
 
+; Tells the desktop and the Start menu what became of a shortcut: 2 it is new, 4 it is gone. They find out
+; by themselves, but late.
+!macro Tell WHAT PATH
+	System::Call 'shell32::SHChangeNotify(i ${WHAT}, i 0x1005, w "${PATH}", p 0)'
+!macroend
+!define Tell "!insertmacro Tell"
+
 ; What both the installer and the uninstaller do.
 !macro Shared UN
 
@@ -513,12 +520,14 @@ Section
 	CreateShortcut "$SMPROGRAMS\Serifu.lnk" "$INSTDIR\Serifu.exe" "" "" "" SW_SHOWNORMAL "" "Watch anime"
 	StrCpy $0 "$SMPROGRAMS\Serifu.lnk"
 	Call NameShortcut
+	${Tell} 2 "$SMPROGRAMS\Serifu.lnk"
 	; Whoever threw away the one on the desktop doesn't want it back with every version.
 	${If} $Old == ""
 	${OrIf} ${FileExists} "$DESKTOP\Serifu.lnk"
 		CreateShortcut "$DESKTOP\Serifu.lnk" "$INSTDIR\Serifu.exe" "" "" "" SW_SHOWNORMAL "" "Watch anime"
 		StrCpy $0 "$DESKTOP\Serifu.lnk"
 		Call NameShortcut
+		${Tell} 2 "$DESKTOP\Serifu.lnk"
 	${EndIf}
 
 	SectionGetSize 0 $0
@@ -665,7 +674,9 @@ Section Uninstall
 	SetDetailsPrint none
 	SetOutPath $TEMP
 	Delete "$SMPROGRAMS\Serifu.lnk"
+	${Tell} 4 "$SMPROGRAMS\Serifu.lnk"
 	Delete "$DESKTOP\Serifu.lnk"
+	${Tell} 4 "$DESKTOP\Serifu.lnk"
 	Delete "$INSTDIR\tools\ani-cli"
 	Delete "$INSTDIR\tools\busybox.exe"
 	Delete "$INSTDIR\tools\ffmpeg.exe"

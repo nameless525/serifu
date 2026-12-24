@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -120,13 +121,14 @@ type face interface {
 }
 
 // patience is how long things are waited for. Tests have less of it.
-type patience struct{ look, handover, failure, closing, lonely time.Duration }
+type patience struct{ look, handover, failure, closing, arrival, lonely time.Duration }
 
 var usualPatience = patience{
 	look:     250 * time.Millisecond,
 	handover: 15 * time.Second, // until a page has to be there when the browser went at once
 	failure:  2 * time.Second,  // the same when it ended with an error
 	closing:  2 * time.Second,  // a page that comes back within this was only reloaded
+	arrival:  20 * time.Second, // until the person's own browser has to have opened the page: a first start can be slow
 	lonely:   time.Minute,      // without any page, when it is a tab in the person's own browser
 }
 
@@ -192,9 +194,13 @@ func (b browser) window(ctx context.Context, now func() face, w patience) bool {
 
 // tab is for when there is no such browser. The page is a tab in the one the person uses, and nobody
 // tells us when that is closed, so it is over when no page has been open for a while.
-func tab(ctx context.Context, now func() face, w patience, open func(string) error) error {
+//
+// What opens it says nothing when there is no browser at all. So when no page comes, tell says that,
+// until it is closed or its context ends, because a browser may only have been slow.
+func tab(ctx context.Context, now func() face, w patience, open func(string) error, tell func(context.Context, string)) error {
 	if err := open(now().URL()); err != nil {
-		return err
+		slog.Warn("the usual browser", "err", err)
+		return errors.New(noBrowser)
 	}
 	if now().Joined() {
 		return nil
@@ -202,15 +208,47 @@ func tab(ctx context.Context, now func() face, w patience, open func(string) err
 	trace("opened in the usual browser")
 	tick := time.NewTicker(w.look)
 	defer tick.Stop()
-	for last := time.Now(); time.Since(last) < w.lonely; {
+	telling, enough := context.WithCancel(ctx)
+	defer enough()
+	came := false
+	var told chan struct{} // there once the person is being told, and closed when they have read it
+	var toldAt time.Time
+	var giveUp <-chan time.Time // a little after that
+	began := time.Now()
+	for last := began; !came || time.Since(last) < w.lonely; {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-told:
+			// A notification is over at once, and nobody has closed anything: the browser may still be coming.
+			wait := w.arrival / 3
+			if time.Since(toldAt) < time.Second {
+				wait = w.lonely
+			}
+			told, giveUp = nil, time.After(wait)
+		case <-giveUp:
+			trace("no page came")
+			return errTold
 		case <-tick.C:
 		}
-		if f := now(); f.Viewers() > 0 || f.Downloading() > 0 {
+		f := now()
+		if f.Viewers() > 0 {
+			came, told, giveUp = true, nil, nil
+			enough()
+		}
+		if f.Viewers() > 0 || f.Downloading() > 0 {
 			last = time.Now()
+		}
+		if !came && told == nil && giveUp == nil && time.Since(began) >= w.arrival {
+			done := make(chan struct{})
+			told, toldAt = done, time.Now()
+			go func() { defer close(done); tell(telling, noBrowser) }()
 		}
 	}
 	return nil
 }
+
+const noBrowser = "Serifu shows its page in a browser, and none was found. Install Chrome, Chromium or Firefox, then try again."
+
+// errTold is an end with an error that the person knows about.
+var errTold = errors.New("no browser opened the page")

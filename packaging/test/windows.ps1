@@ -330,7 +330,7 @@ try {
 			# First of all, because nothing on this machine has used WebView2 before.
 			Step 'the very first start' { See-Mark "$rig\Serifu.exe" 'cold' 0 (200, 1000, 4000); Start-Afresh cold }
 			Step 'a slow start' { See-Mark "$rig\Serifu.exe" 'slow' 8000 (1000, 3500, 6000, 8000); Start-Afresh slow }
-			Step 'a slow start, made smaller meanwhile' { See-Mark "$rig\Serifu.exe" 'slow-sized' 8000 (4000, 6000, 8000) '700 500'; Start-Afresh slow-sized }
+			Step 'a slow start, made smaller meanwhile' { See-Mark "$rig\Serifu.exe" 'slow-sized' 8000 (4000, 6000, 8000) '700 500'; [void](Order 'size 1008 681'); Start-Afresh slow-sized }
 			Use-Serifu "$rig\Serifu.exe"
 			Step 'the installer closes it without a question' { Close-Serifu 0x5E1F }
 			Step 'deleting the library and the downloads' {
