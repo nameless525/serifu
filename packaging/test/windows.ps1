@@ -169,7 +169,13 @@ function Check-Installed {
 	Must ($id -eq 'Serifu.Serifu') "the shortcut calls itself '$id'"
 }
 function Check-Removed {
-	[void](Until 'the program to be removed' 30 { -not (Test-Path $dir) })
+	try { [void](Until 'the program to be removed' 30 { -not (Test-Path $dir) }) } catch {
+		foreach ($f in @(Get-ChildItem -Recurse -Force $dir) + (Get-Item $dir)) {
+			$why = try { Remove-Item $f.FullName -Force -ErrorAction Stop; 'can be deleted now' } catch { $_.Exception.Message }
+			Write-Host "   left: $($f.FullName), $why"
+		}
+		throw
+	}
 	Must (-not (Test-Path $listing)) 'still in Settings > Apps'
 	Must (-not (Test-Path $start)) 'still in the Start menu'
 	Must (-not (Test-Path $desktop)) 'still on the desktop'
@@ -194,6 +200,15 @@ function Try-Setup {
 	}
 	Step 'installing without a window' { Install-Silently; Check-Installed; Must (Test-Path $desktop) 'nothing on the desktop' }
 	Step 'removing without a window' { Remove-Silently }
+	Step 'removing while another program reads one of the files' {
+		Install-Silently
+		$held = [IO.File]::Open("$dir\tools\ffmpeg.exe", 'Open', 'Read', 'Read')
+		Start-Process "$dir\Uninstall.exe" '/S'
+		Start-Sleep 3
+		Must (Test-Path "$dir\tools\ffmpeg.exe") 'it was not held, so this shows nothing'
+		$held.Close()
+		Check-Removed
+	}
 
 	foreach ($dpi in 144, 192) {
 		Step "the pages at $($dpi / 0.96) percent" {

@@ -644,6 +644,25 @@ Function un.Chosen
 	${NSD_GetState} $BoxFilms $WantFilms
 FunctionEnd
 
+; Another program can have a file open for a moment, a virus scanner for one. So this tries again, for 15
+; seconds in all, which $1 counts.
+!macro Remove HOW PATH
+	${Do}
+		ClearErrors
+		${HOW} "${PATH}"
+		${IfNot} ${Errors}
+			${ExitDo}
+		${EndIf}
+		${If} $1 >= 75
+			StrCpy $Left 1
+			${ExitDo}
+		${EndIf}
+		IntOp $1 $1 + 1
+		Sleep 200
+	${Loop}
+!macroend
+!define Remove "!insertmacro Remove"
+
 Section Uninstall
 	SetAutoClose true ; AutoCloseWindow is only for the installer
 	SetDetailsPrint textonly
@@ -677,14 +696,20 @@ Section Uninstall
 	${Tell} 4 "$SMPROGRAMS\Serifu.lnk"
 	Delete "$DESKTOP\Serifu.lnk"
 	${Tell} 4 "$DESKTOP\Serifu.lnk"
-	Delete "$INSTDIR\tools\ani-cli"
-	Delete "$INSTDIR\tools\busybox.exe"
-	Delete "$INSTDIR\tools\ffmpeg.exe"
-	RMDir "$INSTDIR\tools"
-	Delete "$INSTDIR\Serifu.exe"
-	Delete "$INSTDIR\Licences.txt"
-	Delete "$INSTDIR\Uninstall.exe"
-	RMDir "$INSTDIR" ; only when nothing else is in it
+	StrCpy $1 0
+	${Remove} Delete "$INSTDIR\tools\ani-cli"
+	${Remove} Delete "$INSTDIR\tools\busybox.exe"
+	${Remove} Delete "$INSTDIR\tools\ffmpeg.exe"
+	${Remove} Delete "$INSTDIR\Serifu.exe"
+	${Remove} Delete "$INSTDIR\Licences.txt"
+	${Remove} Delete "$INSTDIR\Uninstall.exe"
+	; Only when nothing else is in them, so that a file of somebody else stays. That is no fault to speak of.
+	StrCpy $2 $Left
+	StrCpy $1 65
+	${Remove} RMDir "$INSTDIR\tools"
+	StrCpy $1 65
+	${Remove} RMDir "$INSTDIR"
+	StrCpy $Left $2
 	DeleteRegKey HKCU "${UNINSTALL}"
 	SetDetailsPrint textonly
 	DetailPrint "Done"
@@ -694,7 +719,7 @@ Function un.Done
 	Call un.LetClose
 	Call un.Blank
 	${If} $Left = 1
-		${Say} 0 66 $Text ${INK2} "Serifu is gone, but some of the files you wanted deleted are still there. Another program may have them open."
+		${Say} 0 66 $Text ${INK2} "Serifu is gone, but some of the files are still there. Another program may have them open."
 		StrCpy $R9 76
 	${Else}
 		${Say} 0 24 $Text ${INK2} "Serifu is gone."
