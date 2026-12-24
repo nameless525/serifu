@@ -4,30 +4,27 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
 func Defaults() model.Settings {
 	return model.Settings{
 		Theme: "system", TitleLang: "english", Mode: model.Sub, Quality: "auto", Player: "app",
-		AutoNext: true, HideSpoilers: true, Prefetch: true, Speed: 1, SyncHistory: true,
+		AutoNext: true, HideSpoilers: true, KeepAniCli: true, Prefetch: true, Speed: 1, SyncHistory: true,
 		Subs:        model.SubSettings{Shown: true, Size: 1, Color: "yellow", Font: "fansub", Lift: 6, Signs: true},
 		DownloadDir: defaultDownloads(), DownloadQuality: "best",
 	}
 }
 
 func defaultDownloads() string {
-	home, err := os.UserHomeDir()
+	films, err := host.VideosDir()
 	if err != nil {
 		return "Serifu"
 	}
-	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Movies", "Serifu")
-	}
-	return filepath.Join(home, "Videos", "Serifu")
+	return filepath.Join(films, "Serifu")
 }
 
 // Clean puts every setting back in range, so hand-edited files and odd requests are harmless.
@@ -72,7 +69,7 @@ func Clean(v model.Settings) model.Settings {
 
 func expand(p string) string {
 	p = strings.TrimSpace(p)
-	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+	if rest, ok := strings.CutPrefix(filepath.ToSlash(p), "~/"); ok {
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, rest)
 		}

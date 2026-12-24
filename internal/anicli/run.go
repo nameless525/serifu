@@ -1,23 +1,22 @@
 package anicli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/store"
 )
@@ -38,19 +37,21 @@ type outcome struct {
 }
 
 type runArgs struct {
-	query string
-	want  want
-	mode  model.Mode
-	flags []string
-	env   []string
-	lines func(string) // called with each line of output as it comes
-	quick bool         // stand in for curl
-	fetch bool         // and for yt-dlp, see manners
-	calm  bool         // the server has refused before
-	skip  []string     // hosts of servers that are not to be listed. Needs quick
-	asked *string      // is told the host yt-dlp fetched from, or nil
-	stand bool         // and answer for the servers
-	pages []page       // and for the source, once each
+	query  string
+	want   want
+	mode   model.Mode
+	flags  []string
+	env    []string
+	lines  func(string) // called with each line of output as it comes
+	quick  bool         // stand in for curl, even when there is one
+	fetch  bool         // and for yt-dlp, see manners
+	ffmpeg string       // the real one, "" when there is none
+	shed   string       // where stand-ins are kept from run to run, see stands
+	calm   bool         // the server has refused before
+	skip   []string     // hosts of servers that are not to be listed. Needs quick
+	asked  *string      // is told the host yt-dlp fetched from, or nil
+	stand  bool         // and answer for the servers
+	pages  []page       // and for the source, once each
 
 	spotted func(agent string, l model.Link) // hears of each server that was answered for, or nil
 }
@@ -67,29 +68,31 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	bin := filepath.Join(dir, binDir)
-	if err := os.Mkdir(bin, 0o700); err != nil {
+	names := slices.Clone(bridgeNames)
+	if host.Find(tput, filepath.SplitList(searchPath())) == "" {
+		names = append(names, tput)
+	}
+	if a.fetch {
+		more, err := a.fetching(dir, script)
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, more...)
+	}
+	tell := &telephone{spotted: a.spotted}
+	if a.stand && a.spotted != nil {
+		if err := tell.open(); err != nil {
+			return nil, err
+		}
+		defer tell.close()
+	}
+	more, err := a.standIn(dir, script, tell)
+	if err != nil {
 		return nil, err
 	}
-	for _, n := range bridgeNames {
-		if err := os.Symlink(self, filepath.Join(bin, n)); err != nil {
-			return nil, err
-		}
-	}
-	if a.fetch && lookIn(searchPath(), fetchName) != "" {
-		if err := os.Symlink(self, filepath.Join(bin, fetchName)); err != nil {
-			return nil, err
-		}
-		if a.calm {
-			if err := mark(dir, calmFile); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if a.quick {
-		if err := a.standIn(dir, self, script); err != nil {
-			return nil, err
-		}
+	bin, err := stands(self, dir, a.shed, append(names, more...))
+	if err != nil {
+		return nil, err
 	}
 	w, err := json.Marshal(a.want)
 	if err != nil {
@@ -103,39 +106,33 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	if a.mode == model.Dub {
 		args = append(args, "--dub")
 	}
-	cmd := exec.CommandContext(ctx, script, args...)
-	if i, err := os.Stat(script); err == nil && i.Mode()&0o111 == 0 {
-		cmd = exec.CommandContext(ctx, "/bin/sh", append([]string{script}, args...)...)
+	name, args, err := command(script, args)
+	if err != nil {
+		return nil, model.Err("no_ani_cli", "ani-cli can't be started.", err.Error())
 	}
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(environ(bin),
-		"ANI_CLI_MENU="+filepath.Join(bin, bridgeName),
+		"ANI_CLI_MENU="+filepath.Join(bin, bridgeName+host.Exe),
 		"ANI_CLI_HIST_DIR="+dir,
 		"ANI_CLI_LOG=0",
 		"TERM=xterm",
 		runEnv+"="+dir,
+		binEnv+"="+bin,
 	)
 	cmd.Env = append(cmd.Env, a.env...)
-	// Its own process group, so that stopping it also stops the curl or ffmpeg it is waiting for.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	host.Group(cmd) // so that stopping it also stops the curl or ffmpeg it is waiting for
 	cmd.WaitDelay = 2 * time.Second
 	stdout, stderr := &capture{lines: a.lines}, &capture{lines: a.lines}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	stop := func() {}
-	if a.stand && a.spotted != nil {
-		if stop, err = a.listen(cmd); err != nil {
-			return nil, err
-		}
+	if err = host.Start(cmd); err == nil {
+		err = cmd.Wait()
+		host.EndGroup(cmd) // whatever it left running in the background
 	}
-	err = cmd.Run()
-	stop()
+	tell.close()
 	if a.asked != nil {
 		host, _ := os.ReadFile(filepath.Join(dir, askedFile))
 		*a.asked = string(host)
-	}
-	if cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // whatever it left running in the background
 	}
 	if errors.Is(err, exec.ErrWaitDelay) { // it ended well, and only a leftover held the pipes open
 		err = nil
@@ -169,54 +166,28 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	return o, nil
 }
 
-// listen gives the stand-ins a pipe to tell of servers through. The returned function closes it.
-func (a runArgs) listen(cmd *exec.Cmd) (stop func(), err error) {
-	r, w, err := os.Pipe()
+// standIn returns the names under which we answer for curl, and leaves the stand-ins what they need.
+func (a runArgs) standIn(dir, script string, tell *telephone) ([]string, error) {
+	text, _ := os.ReadFile(script)
+	e := errand{Real: curls(text, searchPath()), Plain: !a.quick, Stand: a.stand, Tell: tell.address(), Secret: tell.secret, Skip: a.skip}
+	if len(e.Real) == 0 {
+		e.Real["curl"] = "" // then it is us, all the way
+	} else if !a.quick {
+		return nil, nil
+	}
+	data, err := json.Marshal(e)
 	if err != nil {
 		return nil, err
 	}
-	cmd.ExtraFiles = []*os.File{w} // number tellTo
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		in := bufio.NewScanner(r)
-		for n := 0; in.Scan() && n < maxLinks; n++ {
-			var t tip
-			if json.Unmarshal(in.Bytes(), &t) == nil && web(t.URL) != "" {
-				a.spotted(t.Agent, model.Link{URL: t.URL, Referer: web(t.Referer), Origin: web(t.Origin), HLS: true})
-			}
-		}
-		_, _ = io.Copy(io.Discard, r) // or a script that says too much would wait for ever
-	}()
-	return func() {
-		w.Close()
-		r.Close()
-		<-done
-	}, nil
-}
-
-// standIn puts us where ani-cli looks for curl.
-func (a runArgs) standIn(dir, self, script string) error {
-	text, _ := os.ReadFile(script)
-	e := errand{Real: curls(text, searchPath()), Stand: a.stand, Tell: a.stand && a.spotted != nil, Skip: a.skip}
-	data, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
 	if err := os.WriteFile(filepath.Join(dir, curlFile), data, 0o600); err != nil {
-		return err
+		return nil, err
 	}
 	for _, p := range a.pages {
 		if err := os.WriteFile(filepath.Join(dir, keptFile+p.key), p.body, 0o600); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	for name := range e.Real {
-		if err := os.Symlink(self, filepath.Join(dir, binDir, name)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return slices.Collect(maps.Keys(e.Real)), nil
 }
 
 // look finds out what the stand-ins did. The last page a run asked for is never kept, because that
@@ -252,33 +223,17 @@ func cleanQuery(s string) string {
 func environ(bin string) []string {
 	var env []string
 	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "ANI_CLI_") && !strings.HasPrefix(e, "PATH=") && !strings.HasPrefix(e, "TERM=") {
+		name, _, _ := strings.Cut(e, "=")
+		if name = strings.ToUpper(name); !strings.HasPrefix(name, "ANI_CLI_") && name != "PATH" && name != "TERM" {
 			env = append(env, e)
 		}
 	}
-	return append(env, "PATH="+bin+":"+searchPath())
+	return append(env, "PATH="+bin+string(filepath.ListSeparator)+searchPath(), "BB_GLOBBING=0") // or busybox would take a "?" in a title for a pattern
 }
 
-// searchPath is PATH with the directories a program started from the desktop often lacks.
+// searchPath is PATH, with the tools that came with Serifu in front.
 func searchPath() string {
-	path := os.Getenv("PATH")
-	for _, d := range ExtraDirs {
-		if !slices.Contains(filepath.SplitList(path), d) {
-			path += ":" + d
-		}
-	}
-	return path
-}
-
-// ExtraDirs are searched after PATH: a program started from the desktop often lacks them.
-var ExtraDirs = extraDirs()
-
-func extraDirs() []string {
-	dirs := []string{"/opt/homebrew/bin", "/usr/local/bin"}
-	if runtime.GOOS != "darwin" { // on a Mac each look into /home wakes the automounter, for 10 ms
-		dirs = append(dirs, "/home/linuxbrew/.linuxbrew/bin")
-	}
-	return dirs
+	return strings.Join(append(host.ToolDirs(), host.SearchDirs()...), string(filepath.ListSeparator))
 }
 
 func readLines(dir, name string) []string {
@@ -347,11 +302,17 @@ func Script(path string) (version, agent string) {
 	if err != nil {
 		return "", ""
 	}
-	if m := versionRe.FindSubmatch(data); m != nil {
-		version = string(m[1])
-	}
+	version = Version(data)
 	if m := agentRe.FindSubmatch(data); m != nil {
 		agent = string(m[1])
 	}
 	return version, agent
+}
+
+// Version reads the version out of the text of an ani-cli script.
+func Version(script []byte) string {
+	if m := versionRe.FindSubmatch(script); m != nil {
+		return string(m[1])
+	}
+	return ""
 }

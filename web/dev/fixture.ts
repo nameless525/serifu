@@ -1,7 +1,7 @@
 /**
  * Made-up data behind the real API, for building pages without the Go server and for looking at
  * awkward cases (1,100 episodes, missing covers, endless titles). Only reachable through
- * `SERIFU_FIXTURE=1 npx vite`: nothing in src/ imports it, so it cannot end up in the build.
+ * `SERIFU_FIXTURE=1 npx vite` ("empty" for the first run, "bare" for a first run without ani-cli): nothing in src/ imports it, so it cannot end up in the build.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
@@ -10,6 +10,9 @@ import type { Airing, Card, ChainItem, Doctor, Download, DownloadSpace, Episode,
 const A = "https://s4.anilist.co/file/anilistcdn/media/anime/";
 const now = () => Math.floor(Date.now() / 1000);
 const H = 3600, D = 86400;
+
+const empty = process.env.SERIFU_FIXTURE === "empty" || process.env.SERIFU_FIXTURE === "bare";
+const bare = process.env.SERIFU_FIXTURE === "bare";
 
 type Row = [id: number, main: string, native: string, cover: string, score: number | undefined, eps: number | undefined, hue: number, tint: number, banner?: string, extra?: Partial<Card>];
 const rows: Row[] = [
@@ -24,13 +27,18 @@ const rows: Row[] = [
   [21, "ONE PIECE", "ワンピース", "cover/large/bx21-ELSYx3yMPcKM.jpg", 87, undefined, 230, 0.9, undefined, { status: "RELEASING", aired: 1124, year: 1999 }],
   [20605, "Tokyo Ghoul", "東京喰種トーキョーグール", "cover/medium/b20605-k665mVkSug8D.jpg", 76, 12, 40, 1],
   [900001, "The Reincarnated Bookkeeper Who Was Exiled From the Guild for Being Too Thorough Now Audits the Demon King’s Accounts in Another World Second Season Part Two", "追放された簿記係は異世界で魔王の帳簿を監査する 第二期", "", undefined, undefined, 300, 0.7, undefined, { status: "RELEASING", aired: 3, minutes: undefined, year: 2026, season: "WINTER" }],
+  [153518, "Delicious in Dungeon", "ダンジョン飯", "cover/large/bx153518-IVXPDY5ph3kO.jpg", 85, 24, 49, 1, "banner/153518-7uRvV7SLqmHV.jpg", { year: 2024, season: "WINTER" }],
+  [140960, "SPY x FAMILY", "SPY×FAMILY", "cover/large/bx140960-Kb6R5nYQfjmP.jpg", 83, 12, 196, 0.34, "banner/140960-Z7xSvkRxHKfj.jpg", { year: 2022 }],
+  [154587, "Frieren: Beyond Journey’s End", "葬送のフリーレン", "cover/large/bx154587-qQTzQnEJJ3oB.jpg", 91, 28, 136, 0.99, "banner/154587-ivXNJ23SM1xB.jpg", { year: 2023, season: "FALL" }],
+  [161645, "The Apothecary Diaries", "薬屋のひとりごと", "cover/large/bx161645-QLbzHXiYRgV2.jpg", 88, 24, 41, 1, "banner/161645-oqzTZYIvviWI.jpg", { year: 2023, season: "FALL" }],
+  [21519, "Your Name.", "君の名は。", "cover/large/bx21519-SUo3ZQuCbYhJ.png", 85, 1, 238, 1, "banner/21519-1ayMXgNlmByb.jpg", { year: 2016, format: "MOVIE", minutes: 106 }],
   [900002, "Untitled Film", "", "", undefined, 1, 0, 0, undefined, { format: "MOVIE", minutes: 104, status: "NOT_YET_RELEASED", aired: 0, genres: [] }],
 ];
 const cards: Card[] = rows.map(([id, main, native, cover, score, episodes, hue, tint, , extra]) => ({
   id, title: { main, romaji: main, native }, cover: cover && A + cover, coverSmall: cover && A + cover.replace("/large/", "/medium/").replace(/medium\/bx/, "medium/bx"),
   color: { hue, tint }, format: "TV", status: "FINISHED", episodes, aired: episodes, year: 2013, season: "SPRING", score, minutes: 24, genres: ["Action"], ...extra,
 }));
-const lib = new Map<number, Card["entry"]>([
+const lib = new Map<number, Card["entry"]>(empty ? [] : [
   [5114, { status: "watching", ep: "13", nextEp: "14", updatedAt: now() - 20 * H }], [113415, { status: "watching", ep: "4", nextEp: "5", updatedAt: now() - 2 * D }],
   [11061, { status: "watching", ep: "87", nextEp: "88", updatedAt: now() - 3 * D, score: 90 }], [21087, { status: "watching", ep: "2", nextEp: "3", updatedAt: now() - 4 * D }],
   [16498, { status: "watching", ep: "21", nextEp: "22", updatedAt: now() - 9 * D }], [21, { status: "paused", ep: "1100", nextEp: "1101", updatedAt: now() - 40 * D }],
@@ -62,7 +70,7 @@ const resume = (): Resume[] => [
 const today = (): Airing[] => [[21, 1125, -4 * H], [113415, 9, -1.5 * H], [21087, 11, 0.7 * H], [21459, 6, 4.2 * H], [900001, 4, 5 * H], [20605, 3, 6.2 * H], [16498, 8, 7 * H]].map(([id, ep, o]) => ({ card: card(id), ep, at: Math.round((now() + o) / 300) * 300 }));
 const many = (n: number, from = 0): Card[] => Array.from({ length: n }, (_, i) => { const c = card(cards[(i + from) % cards.length].id); return { ...c, id: i + from < cards.length ? c.id : c.id * 1000 + i + from }; });
 const home = (): Home => ({
-  resume: process.env.SERIFU_FIXTURE === "empty" ? [] : resume(), today: today(), at: now(),
+  resume: empty ? [] : resume(), today: today(), at: now(),
   shelves: [{ id: "season", title: "Popular this season", items: many(24), query: "season=WINTER&year=2026&sort=popular" }, { id: "trending", title: "Trending", items: many(24, 5), query: "sort=trending" }],
 });
 const names = ["The Long Way Down", "A Door Left Open", "What the River Kept", "Salt and Smoke", "The Quiet Half of the City, or How Nobody Noticed the Bells Had Stopped Until the Morning After", "Second Breakfast"];
@@ -77,7 +85,7 @@ function eps(c: Card): Episode[] {
 function media(id: number): Media {
   const c = card(id);
   const done = Number(c.entry?.ep || 0);
-  const r = resume().find((x) => x.card.id === id);
+  const r = empty ? undefined : resume().find((x) => x.card.id === id);
   return {
     ...c, banner: banner(id), studios: ["Bones"], source: "Manga", url: `https://anilist.co/anime/${id}`, trailer: id === 5114 ? "--IcmZkvL0Q" : undefined,
     synopsis: id === 900002 ? "" : "Two brothers search for a way to restore what they lost after an attempt to bring their mother back goes wrong. The search takes them further into their country’s history than anyone wanted them to look.\n\nWhat they find there belongs to everyone, and nobody has asked for it.",
@@ -88,9 +96,8 @@ function media(id: number): Media {
 const quotes: Quote[] = [["If we leave the lamp on, she’ll know we meant to come back.", 5114, 14, 751], ["I keep everything. You know that.", 5114, 14, 706], ["That you were late, not gone.", 113415, 5, 733], ["Then we’d better be quick.", 11061, 88, 402]].map(([line, id, ep, s]) => ({
   key: `${id}/${ep}/${s}`, id: +id, title: card(+id).title, cover: card(+id).coverSmall, color: card(+id).color, ep: String(ep), s: +s, line: String(line), before: "What did you say?", after: "It’s accurate.",
 }));
-let saved = quotes.slice(0, 2).map((q) => ({ ...q, savedAt: now() - D }));
+let saved = quotes.slice(0, empty ? 0 : 2).map((q) => ({ ...q, savedAt: now() - D }));
 /* ---------- downloads: one at a time, as the real queue does it ---------- */
-const empty = process.env.SERIFU_FIXTURE === "empty";
 const heard = new Set<ServerResponse>();
 const say = (e: ServerEvent) => { for (const out of heard) out.write(`data: ${JSON.stringify(e)}\n\n`); };
 const dl = (id: number, ep: string, state: Download["state"], o: Partial<Download> = {}): Download => ({
@@ -134,10 +141,10 @@ let settings: Settings = {
   theme: "system", titleLang: "english", mode: "sub", quality: "auto", player: "app", autoNext: true, autoSkip: { op: false, ed: false, recap: false, filler: false }, hideSpoilers: true, episodeLabels: false, prefetch: true, speed: 1, nightAudio: false,
   subs: { shown: true, size: 1, color: "yellow", font: "fansub", lift: 6, delay: 0, signs: true }, downloadDir: "/Users/me/Movies/Serifu", downloadQuality: "best", aniCliPath: "", syncHistory: true,
 };
-const doctor = (): Doctor => ({ ready: process.env.SERIFU_FIXTURE !== "empty", checkedAt: now(), tools: [
-  { id: "ani-cli", name: "ani-cli", found: process.env.SERIFU_FIXTURE !== "empty", version: "5.2.4", path: "/opt/homebrew/bin/ani-cli", need: "required", why: "Finds the video. Nothing plays without it.", install: "brew install ani-cli", managed: true },
+const doctor = (): Doctor => ({ ready: !bare, checkedAt: now(), tools: [
+  { id: "ani-cli", name: "ani-cli", found: !bare, version: "5.2.4", path: "/opt/homebrew/bin/ani-cli", need: "required", why: "Finds the video. Nothing plays without it.", install: "brew install ani-cli", managed: true },
   { id: "mpv", name: "mpv", found: true, version: "0.40.0", path: "/opt/homebrew/bin/mpv", need: "optional", why: "Plays episodes outside the browser." }, { id: "iina", name: "IINA", found: true, need: "optional", why: "Plays episodes outside the browser." },
-  { id: "ffmpeg", name: "ffmpeg", found: !empty, need: "downloads", why: "Joins downloaded video and sound.", install: "brew install ffmpeg" },
+  { id: "ffmpeg", name: "ffmpeg", found: !bare, need: "downloads", why: "Joins downloaded video and sound.", install: "brew install ffmpeg" },
 ] });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const merge = (a: any, b: any): any => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === "object" ? merge(a[k], b[k]) : b[k]; return o; };
@@ -161,9 +168,10 @@ async function answer(method: string, url: URL, body: any): Promise<unknown> {
   if ((m = /^\/api\/media\/(\d+)\/chain$/.exec(p))) return cards.slice(0, 5).map((c, i) => ({ card: card(c.id), kind: (["main", "side", "main", "summary", "alternative"] as const)[i], current: c.id === Number(m![1]) })) satisfies ChainItem[];
   if ((m = /^\/api\/media\/(\d+)$/.exec(p))) { if (m[1] === "404") throw { status: 404, code: "not_found", message: "There is no show with that number." }; return media(Number(m[1])); }
   if (p === "/api/week") { const from = Number(q.get("from")); return Array.from({ length: 60 }, (_, i) => ({ card: card(cards[(i * 5) % cards.length].id), ep: i + 1, at: from + Math.floor(i / 60 * 7) * D + 9 * H + ((i * 37) % 170) * 300 })).sort((a, b) => a.at - b.at) satisfies Airing[]; }
-  if (p === "/api/library") return { items: [...lib.keys()].map(card), history: [...resume(), ...Array.from({ length: 20 }, (_, i) => res(5114, String(13 - (i % 13)), 1450, now() - (i + 2) * D, { kind: "next" }))] };
+  if (p === "/api/library") return { items: [...lib.keys()].map(card), history: empty ? [] : [...resume(), ...Array.from({ length: 20 }, (_, i) => res(5114, String(13 - (i % 13)), 1450, now() - (i + 2) * D, { kind: "next" }))] };
   if (p === "/api/library/import") return { added: 41, updated: 3 };
   if ((m = /^\/api\/library\/(\d+)$/.exec(p))) { const id = +m[1]; if (method === "DELETE") { lib.delete(id); return; } const e = { ep: "", updatedAt: now(), status: "planned" as const, ...lib.get(id), ...body }; lib.set(id, e); return e; }
+  if (p === "/api/quotes" && empty) return [];
   if (p === "/api/quotes") { const s = (q.get("q") ?? "").toLowerCase(); return quotes.filter((x) => x.line.toLowerCase().includes(s)); }
   if (p === "/api/saved") { if (method === "DELETE") saved = saved.filter((x) => x.key !== q.get("key")); return saved; }
   if (p === "/api/downloads") return method === "POST" ? queue(body.id, body.eps, body.mode ?? settings.mode, body.quality ?? settings.downloadQuality) : downloads;

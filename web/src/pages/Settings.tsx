@@ -120,7 +120,7 @@ function Contents(props: { route: ReturnType<typeof useRoute> }) {
     for (const n of ["wheel", "touchmove", "keydown"]) addEventListener(n, free, opt);
     onCleanup(() => { io.disconnect(); for (const n of ["wheel", "touchmove", "keydown"]) removeEventListener(n, free); });
   });
-  createEffect(() => { const t = nav.querySelector<HTMLElement>(`[href="#${at()}"]`); if (t && !wide()) nav.scrollTo({ left: t.offsetLeft - (nav.clientWidth - t.offsetWidth) / 2, behavior: "smooth" }); });
+  createEffect(() => { const t = nav.querySelector<HTMLElement>(`[href="#${at()}"]`); if (t && !wide()) nav.scrollTo({ left: t.offsetLeft - (nav.clientWidth - t.offsetWidth) / 2 }); });
   return (
     <nav ref={nav} class="contents" classList={{ tabs: !wide() }} aria-label="Sections">
       <For each={PARTS}>{([id, name]) => <a href={`#${id}`} data-nav aria-current={at() === id ? "true" : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); history.replaceState(history.state, "", `#${id}`); goTo(id); }}>{name}</a>}</For>

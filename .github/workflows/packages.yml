@@ -1,0 +1,66 @@
+name: packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [packaging/**, .github/workflows/packages.yml, Makefile]
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod, cache: false }
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends nsis gcc-mingw-w64-x86-64 squashfs-tools
+      - id: ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: dist/parts/ffmpeg
+          key: ffmpeg-${{ hashFiles('packaging/ffmpeg/**') }}
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          for t in linux-amd64 windows-amd64; do packaging/ffmpeg/build.sh $t dist/parts/ffmpeg/$t; done
+          ls -lR dist/parts/ffmpeg
+      - run: |
+          set -x
+          go run ./packaging/pack parts dist/parts
+          go run ./packaging/draw dist/parts/art
+          mkdir -p dist/stage/tools dist/try
+          printf 'package main\nfunc main() {}\n' > /tmp/main.go
+          GOOS=windows go build -o dist/stage/Serifu.exe /tmp/main.go
+          cp packaging/licences/start.txt dist/stage/Licences.txt
+          cp dist/parts/ani-cli dist/parts/busybox.exe dist/parts/ffmpeg/windows-amd64/ffmpeg.exe dist/stage/tools/
+          for d in 96 144 192; do
+            makensis -V2 -WX -DDPI=$d -DVERSION=0.4.0 -DSTAGE=$PWD/dist/stage -DART=$PWD/dist/parts/art -DWEBVIEW=$PWD/dist/parts/webview2.exe -DOUT=$PWD/dist/try/setup-$d.exe packaging/windows/installer.nsi
+          done
+          ls -l dist/try
+      - uses: actions/upload-artifact@v5
+        with: { name: try, path: "dist/try/*", retention-days: 3 }
+      - uses: actions/upload-artifact@v5
+        with: { name: ffmpeg, path: dist/parts/ffmpeg, retention-days: 7 }
+  look:
+    needs: first
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: try, path: try }
+      - shell: pwsh
+        env: { SHOTS: shots }
+        run: |
+          foreach ($d in 96, 144, 192) { & packaging/test/look.ps1 (Resolve-Path "try/setup-$d.exe") "at-$d"; if ($LASTEXITCODE) { exit 1 } }
+          (Get-AuthenticodeSignature try/setup-96.exe).Status
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: shots, path: shots, retention-days: 3 }

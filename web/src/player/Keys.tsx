@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { inApp, MENU_KEYS } from "../lib/app";
+import { MENU_KEYS } from "../lib/app";
 import { Dialog, SheetHead } from "../ui/bits";
 
 const GROUPS: [string, [string, string][]][] = [
@@ -7,7 +7,7 @@ const GROUPS: [string, [string, string][]][] = [
   ["Moving", [["Space  K", "Play and pause"], ["←  →", "5 seconds"], ["J  L", "10 seconds"], [",  .", "One frame"], ["0 to 9", "Tenths of the episode"], ["Shift B  Shift N", "Previous episode, next episode"], ["Enter", "Skip the opening, or play the next one"]]],
   ["Sound and speed", [["↑  ↓", "Volume"], ["M", "Mute"], ["A", "Night audio"], ["<  >", "Speed"]]],
   ["Window", [["F", "Full screen"], ["P", "Picture in picture"], ["S", "Save this picture"], ["D", "Download this episode"], ["?", "This list"], ["Esc", "Close, or go back"]]],
-  ...(inApp ? [["In the menus", MENU_KEYS] as [string, [string, string][]]] : []),
+  ...(MENU_KEYS.length ? [["In the app", MENU_KEYS] as [string, [string, string][]]] : []),
 ];
 
 export function Keys(props: { onClose: () => void }) {

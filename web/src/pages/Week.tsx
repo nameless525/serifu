@@ -89,5 +89,5 @@ function Day(props: { items: Batch[]; today: boolean; follows: (a: Batch) => boo
   );
 }
 function Bones() {
-  return <div class="days wait" aria-busy="true"><For each={[5, 3, 4, 6, 4, 7, 5]}>{(n) => <div class="day"><h2><span class="bone" style="height:20px;width:60%;margin:2px 0 8px" /><span class="bone" style="height:13px;width:44%" /></h2><ol><For each={Array.from({ length: n })}>{() => <li><span class="bone" style="height:82px" /></li>}</For></ol></div>}</For></div>;
+  return <div class="days wait" aria-busy="true"><For each={[5, 3, 4, 6, 4, 7, 5]}>{(n) => <div class="day"><h2><span class="bone" style="height:20px;width:60%;margin:2px 0 8px" /><span class="bone" style="height:13px;width:44%" /></h2><ol><For each={Array.from({ length: n })}>{() => <li><span class="bone" style="height:96px" /></li>}</For></ol></div>}</For></div>;
 }

@@ -86,7 +86,7 @@ func inspect(body []byte, base *url.URL) (first string, dur float64) {
 	return
 }
 
-// resolve makes an address absolute. It returns "" for anything but the web.
+// Resolve makes an address absolute. It returns "" for anything but the web.
 func resolve(base *url.URL, ref string) string {
 	u, err := base.Parse(strings.TrimSpace(ref))
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {

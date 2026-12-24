@@ -8,15 +8,14 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"serifu/internal/downloads"
+	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/subs"
 )
@@ -100,12 +99,7 @@ func (s *Server) getSpace(w http.ResponseWriter, r *http.Request) error {
 }
 
 // openFolder shows a folder in the system's file manager. Tests replace it.
-var openFolder = func(dir string) error {
-	if runtime.GOOS == "darwin" {
-		return exec.Command("open", dir).Run()
-	}
-	return exec.Command("xdg-open", dir).Start()
-}
+var openFolder = host.Open
 
 func (s *Server) postOpenFolder(w http.ResponseWriter, r *http.Request) error {
 	dir := s.Store.Settings().DownloadDir
@@ -193,11 +187,7 @@ func (p *played) servers() []model.Server {
 	if p.file == nil {
 		return p.sess.Servers()
 	}
-	label := "This computer"
-	if runtime.GOOS == "darwin" {
-		label = "This Mac"
-	}
-	v := model.Server{Name: "file", Label: label, Kind: "mp4", Local: true, OK: true, Ms: new(int64), Qualities: []int{}, Src: "/api/file/" + p.file.Key}
+	v := model.Server{Name: "file", Label: host.Computer(), Kind: "mp4", Local: true, OK: true, Ms: new(int64), Qualities: []int{}, Src: "/api/file/" + p.file.Key}
 	if f := p.file.Film; f != nil && f.Height > 0 {
 		v.Qualities = append(v.Qualities, f.Height)
 	}

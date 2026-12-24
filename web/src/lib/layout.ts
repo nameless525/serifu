@@ -2,9 +2,9 @@ import { createSignal } from "solid-js";
 
 /* The width of the page is worked out from the window, so no shelf has to measure itself. */
 const measure = () => {
-  const w = document.documentElement.clientWidth;
-  const gutter = Math.min(40, Math.max(16, w * 0.026));
-  return { narrow: w <= 760, content: w - (w <= 760 ? 0 : 84) - 2 * gutter };
+  const narrow = innerWidth <= 760; // with the scrollbar, as the styles count it
+  const gutter = Math.min(40, Math.max(16, innerWidth * 0.026));
+  return { narrow, content: document.documentElement.clientWidth - (narrow ? 0 : 84) - 2 * gutter };
 };
 const [page, setPage] = createSignal(measure(), { equals: (a, b) => a.narrow === b.narrow && a.content === b.content });
 let queued = 0;

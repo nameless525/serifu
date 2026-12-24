@@ -58,7 +58,7 @@ type Relay struct {
 }
 
 func New(o Options) *Relay {
-	var rt http.RoundTripper = newTransport(o.AllowPrivate)
+	var rt http.RoundTripper = Transport(o.AllowPrivate)
 	if o.Wrap != nil {
 		rt = o.Wrap(rt)
 	}
@@ -68,12 +68,7 @@ func New(o Options) *Relay {
 		key:      key,
 		sessions: map[string]*Session{},
 		bufs:     sync.Pool{New: func() any { b := make([]byte, 64<<10); return &b }},
-		client: &http.Client{Transport: rt, CheckRedirect: func(r *http.Request, via []*http.Request) error {
-			if len(via) > 5 || r.URL.Scheme != "https" && r.URL.Scheme != "http" {
-				return errors.New("refused redirect")
-			}
-			return nil
-		}},
+		client:   Client(rt),
 	}
 }
 
@@ -620,7 +615,7 @@ func (r *Relay) taste(ctx context.Context, agent string, l model.Link, url strin
 
 var errPage = errors.New("a web page instead of video")
 
-// isPage spots a block page or an error page sent with status 200 where video should be. Segments
+// IsPage spots a block page or an error page sent with status 200 where video should be. Segments
 // can be encrypted, so anything that is not plainly a page has to pass.
 func isPage(head []byte) bool {
 	head = bytes.ToLower(bytes.TrimSpace(bytes.TrimPrefix(head, []byte("\ufeff"))))

@@ -322,6 +322,7 @@ type Tool struct {
 	Why     string `json:"why"`
 	Install string `json:"install,omitempty"`
 	Managed bool   `json:"managed,omitempty"`
+	Bundled bool   `json:"bundled,omitempty"` // it came with Serifu
 }
 
 type Doctor struct {
@@ -364,12 +365,14 @@ type Settings struct {
 	DownloadDir     string      `json:"downloadDir"`
 	DownloadQuality string      `json:"downloadQuality"`
 	AniCliPath      string      `json:"aniCliPath"`
+	KeepAniCli      bool        `json:"keepAniCli"` // fetch newer versions of our own copy
 	SyncHistory     bool        `json:"syncHistory"`
 }
 
 type Boot struct {
 	Version  string   `json:"version"`
 	Demo     bool     `json:"demo"`
+	Window   bool     `json:"window,omitempty"`
 	Settings Settings `json:"settings"`
 	Doctor   Doctor   `json:"doctor"`
 	Home     *Home    `json:"home,omitempty"`

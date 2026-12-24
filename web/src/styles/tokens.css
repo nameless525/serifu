@@ -10,21 +10,24 @@
   font-display: swap;
 }
 
-@property --hue { syntax: "<number>"; inherits: true; initial-value: 215; }
-@property --tint { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --hue { syntax: "<number>"; inherits: true; initial-value: 75; }
+@property --tint { syntax: "<number>"; inherits: true; initial-value: 0.15; }
 
 :root {
   color-scheme: dark;
-  --hue: 215;   /* oklch hue of the show in focus */
-  --tint: 1;    /* 0 for greyscale covers, 1 for saturated ones */
+  /* The room at rest, without a show: warm paper, far from the yellow of now. lib/state.ts knows it too. */
+  --hue: 75;    /* oklch hue of the show in focus */
+  --tint: 0.15; /* 0 for greyscale covers, 1 for saturated ones */
 
   /* Fansub yellow. Means "spoken" or "now", nothing else. */
   --voice: #ffe14d;
   --voice-edge: #0c0c0c;
 
-  --ui: "Encode Sans", system-ui, sans-serif;
-  --say: "Trebuchet MS", "Fira Sans", "Encode Sans", sans-serif;
-  --ja: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif;
+  /* Encode Sans comes with the page. The Japanese ones are named, or Windows and Linux may take a Chinese font.
+     Yu Mincho is an extra on Windows, Yu Gothic is always there. */
+  --ui: "Encode Sans", system-ui, "Yu Gothic UI", "Noto Sans CJK JP", sans-serif;
+  --say: "Trebuchet MS", "Fira Sans", "Encode Sans", "Yu Gothic UI", "Noto Sans CJK JP", sans-serif;
+  --ja: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", "Yu Gothic", "Noto Sans CJK JP", serif;
 
   --t-xs: 0.75rem;    /* 12 captions, never smaller */
   --t-sm: 0.8125rem;  /* 13 metadata */
@@ -46,7 +49,8 @@
   --slow: 420ms;
 }
 
-:root { --show-lit: oklch(0.80 calc(0.130 * var(--tint)) var(--hue)); } /* --show on a picture, in either theme */
+/* The less colour a show has, the nearer its colour is to ink. */
+:root { --show-lit: oklch(calc(0.93 - 0.13 * min(1, 3 * var(--tint))) calc(0.130 * var(--tint)) var(--hue)); } /* --show on a picture, in either theme */
 
 /* .night: words on a picture stay light in the light theme too. */
 :root, .night {
@@ -58,7 +62,7 @@
   --ink:     oklch(0.97  calc(0.005 * var(--tint)) var(--hue));
   --ink-2:   oklch(0.82  calc(0.010 * var(--tint)) var(--hue));
   --ink-3:   oklch(0.69  calc(0.013 * var(--tint)) var(--hue));
-  --show:    oklch(0.80  calc(0.130 * var(--tint)) var(--hue));
+  --show:    var(--show-lit);
   --show-dim:oklch(0.47  calc(0.085 * var(--tint)) var(--hue));
   --now: var(--voice);
   --now-ink: var(--now);  /* small words in the colour of now */
@@ -78,7 +82,7 @@
   --ink:     oklch(0.21  calc(0.014 * var(--tint)) var(--hue));
   --ink-2:   oklch(0.39  calc(0.016 * var(--tint)) var(--hue));
   --ink-3:   oklch(0.51  calc(0.016 * var(--tint)) var(--hue));
-  --show:    oklch(0.55  calc(0.140 * var(--tint)) var(--hue));
+  --show:    oklch(calc(0.30 + 0.24 * min(1, 3 * var(--tint))) calc(0.140 * var(--tint)) var(--hue));
   --show-dim:oklch(0.80  calc(0.070 * var(--tint)) var(--hue));
   --lift: 0 0 0 1px var(--edge), 0 18px 50px -8px rgb(0 0 0/.24), 0 4px 14px rgb(0 0 0/.08);
   --now: oklch(0.62 0.16 65);

@@ -10,6 +10,9 @@ import Say from "./Say";
 
 export { PlayIcon as Play } from "./icons";
 
+/** Pictures that were on screen before. They don't fade in again. */
+const met = new Set<string>();
+
 /**
  * An <img> that gets its srcset only once it is on the page. Solid builds pages out of <template>
  * contents, which belong to a document of their own until they are put in this one. Chromium registers an
@@ -23,9 +26,9 @@ function Img(props: { src: string; srcset?: string; sizes: string; alt?: string;
     // loading comes before src, which would otherwise start fetching at once and at full size.
     el.loading = props.lazy ? "lazy" : "eager";
     if (props.srcset) { el.sizes = props.sizes; el.srcset = props.srcset; } else { el.removeAttribute("srcset"); el.removeAttribute("sizes"); }
-    if (el.getAttribute("src") !== props.src) el.src = props.src;
+    if (el.getAttribute("src") !== props.src) { el.classList.toggle("new", !met.has(props.src)); el.src = props.src; }
   });
-  return <img ref={el} alt={props.alt ?? ""} decoding="async" onError={() => props.onError()} />;
+  return <img ref={el} alt={props.alt ?? ""} decoding="async" onLoad={() => { met.add(props.src); el.classList.remove("new"); }} onError={() => props.onError()} />;
 }
 
 /** A picture with the cover's colour behind it, and the native title when there is no picture. */
@@ -142,7 +145,7 @@ export function PosterBones(props: { rows?: number }) {
 /** An episode as its 16:9 picture: a press plays it. `at` is how far it was watched, 0 to 1. */
 export function FrameCard(props: { href: string; src?: string; color?: Color; title: Title; name?: string; sub: string; at?: number; morph?: string; page?: string; children?: JSX.Element }) {
   return (
-    <div class="fc">
+    <div class="fc its" style={{ "--h": props.color?.hue, "--t": props.color?.tint }}>
       <a class="quoted" href={props.href} data-nav aria-label={`Play ${props.name ?? nameOf(props.title)}, ${props.sub}`}>
         <span class="q">
           <Pic wide src={props.src} color={props.color} title={props.title} morph={props.morph} />

@@ -1,0 +1,26 @@
+What is inside Serifu, and where it comes from
+
+ani-cli ANI-CLI-VERSION finds the episodes. It is the official script, unchanged, and a program of its
+own that Serifu starts. GNU General Public License, version 3. The script is its own source.
+https://github.com/pystardust/ani-cli
+
+ffmpeg turns what was downloaded into a video file. It is a small build with only what Serifu needs,
+under the GNU Lesser General Public License, version 2.1, and a program of its own as well. How it was
+built, and where the source is, stands below.
+https://ffmpeg.org
+
+busybox-w32 (only on Windows) is the shell that ani-cli runs in. A program of its own, unchanged:
+release FRP-6354-g5f09fb446. GNU General Public License, version 2.
+https://github.com/rmyorston/busybox-w32/tree/5f09fb446
+
+The AppImage runtime (only in the AppImage) starts the package. MIT licence.
+https://github.com/AppImage/type2-runtime
+
+WebView2 (only on Windows) shows the window. Serifu's setup can fetch it from Microsoft, whose own terms
+hold for it.
+
+Part of Serifu itself: the Go standard library, go-webview2 (on Windows), Solid, hls.js, and the typeface
+Encode Sans.
+
+If a link here should be dead one day, ask whoever gave you Serifu for the source of the parts under a GNU
+licence. They can make a copy of all of it.

@@ -1,5 +1,5 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
-import { homeQ, mediaQ } from "../lib/data";
+import { createEffect, createMemo, createSignal, For, lazy, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
+import { homeQ } from "../lib/data";
 import { airings, frames, narrow, now } from "../lib/layout";
 import { keepReady } from "../lib/handoff";
 import { dropFrame, frame } from "../lib/leftoff";
@@ -8,29 +8,37 @@ import { nameOf, setRoom, settings, sideName } from "../lib/state";
 import { agoIn, clockTime, count, length, mediaTime, until } from "../lib/time";
 import { watchAll, watchPath, type QueueItem } from "../lib/queue";
 import { LONGEST, nudge, plan, SHORTEST, type Slot } from "../lib/tonight";
-import type { Airing, Card, Resume } from "../lib/types";
-import { amount, Failed, FrameCard, Pic, Play, PosterBones, Posters } from "../ui/bits";
+import type { Airing, Card, Resume, Title } from "../lib/types";
+import { Failed, FrameCard, Pic, Play, PosterBones, Posters } from "../ui/bits";
 import DownloadButton from "../ui/DownloadButton";
 import { BackIcon, ForwardIcon, RowsIcon } from "../ui/icons";
 import Ribbon from "../ui/Ribbon";
 import Say from "../ui/Say";
 import "./home.css";
 
+const welcome = () => import("./Welcome");
+const Welcome = lazy(welcome);
+/** Whether anything was ever watched here. Known before the server has answered, so the right page can wait for it. */
+const BEGUN = "serifu.begun";
+const begun = () => { const h = homeQ.peek(); return h ? h.resume.length > 0 : !!localStorage.getItem(BEGUN); };
+if (location.pathname === "/" && !begun()) void welcome();
+
 export default function Home() {
   const home = homeQ.use();
+  const fresh = createMemo((was: boolean) => { const h = home.data(); return h ? !h.resume.length : was; }, !begun());
+  createEffect(() => { if (home.data()?.resume.length) localStorage.setItem(BEGUN, "1"); });
   const rest = () => home.data()?.resume.slice(1) ?? [];
   /** One row of what else is being watched, two on a phone. */
   const room = () => frames() * (narrow() ? 2 : 1);
   /** A few are drawn larger instead of leaving half the row empty. */
   const cols = () => Math.min(frames(), Math.max(rest().length, Math.ceil(frames() * 0.65)));
   return (
-    <main id="main" tabindex="-1" class="home" classList={{ bleed: !!home.data() || !home.error() }}>
-      <Show when={home.data()} fallback={<Show when={home.error()} fallback={<Bones />}>{(e) => <section><Failed error={e()} retry={home.refetch} /></section>}</Show>}>
+    <main id="main" tabindex="-1" class="home" classList={{ bleed: fresh() || !home.error() }}>
+      <Show when={fresh()}><Welcome /></Show>
+      <Show when={home.data()} fallback={<Show when={!fresh()}><Show when={home.error()} fallback={<Bones />}>{(e) => <section><Failed error={e()} retry={home.refetch} /></section>}</Show></Show>}>
         {(h) => (
           <>
-            <Show when={h().resume[0]} fallback={<FirstStage card={(h().shelves.find((s) => s.id === "trending") ?? h().shelves[0])?.items[0]} />}>
-              {(r) => <Stage r={r()} />}
-            </Show>
+            <Show when={h().resume[0]}>{(r) => <Stage r={r()} />}</Show>
             <Show when={rest().length}>
               <section>
                 <div class="head"><h2>Keep watching</h2><Show when={rest().length > room()}><a class="quiet" href="/library">All of them</a></Show></div>
@@ -88,7 +96,7 @@ function Art(props: { src?: string; kind: Resume["stillKind"]; card: Card; onLoa
 }
 
 /** The native name down the side: only when it is Japanese, so it never says the name twice. */
-const Side = (props: { card: Card }) => <Show when={/[\u3040-\u30ff\u3400-\u9fff]/.test(props.card.title.native) && props.card.title.native !== nameOf(props.card.title)}><span class="tate" lang="ja">{sideName(props.card.title)}</span></Show>;
+export const Side = (props: { title: Title }) => <Show when={/[\u3040-\u30ff\u3400-\u9fff]/.test(props.title.native) && props.title.native !== nameOf(props.title)}><span class="tate" lang="ja">{sideName(props.title)}</span></Show>;
 
 /** What is written on the stage: a line in the voice, the name, one line of facts, what can be done. */
 function Lead(props: { say?: string; name: string; href?: string; facts: string; children: JSX.Element }) {
@@ -125,7 +133,7 @@ function Stage(props: { r: Resume }) {
       <a class="still" href={watch(r())} tabindex={-1} aria-hidden="true" data-morph={`still:${r().card.id}`} style={tinted(r().card)}>
         <Art src={picture(r()).src} kind={kind()} card={r().card} onLoad={(s) => { if (s !== was) dropFrame(); }} />
         <Show when={mine()}>{(f) => f().canvas}</Show>
-        <Side card={r().card} />
+        <Side title={r().card.title} />
       </a>
       <Lead say={r().line} name={nameOf(r().card.title)} href={`/title/${r().card.id}`} facts={facts()}>
         <a class="go" href={watch(r())} data-nav><Play />{paused() ? <>Resume <span class="num">{mediaTime(r().pos)}</span></> : <>Play episode {r().ep}</>}</a>
@@ -134,29 +142,6 @@ function Stage(props: { r: Resume }) {
       </Lead>
       <Show when={paused()}>
         <Show when={r().ribbon} fallback={<Show when={through(r())}>{(at) => <span class="prog"><i style={{ "--at": at() }} /></span>}</Show>}>{(d) => <Ribbon data={d()} pos={through(r())} size="big" animate />}</Show>
-      </Show>
-    </div>
-  );
-}
-
-/** Nothing paused: the show most people are watching takes the stage. */
-function FirstStage(props: { card?: Card }) {
-  const media = mediaQ.use(() => props.card?.id);
-  createEffect(() => setRoom(props.card?.color));
-  const known = () => !!media.data() || !!media.error();
-  const Import = () => <a class="btn ask-list" href="/library?import" data-nav><span>Already have a list?</span>Import it from AniList</a>;
-  return (
-    <div class="paused night" classList={{ bare: !props.card }}>
-      <Show when={props.card} fallback={<Lead say="Nothing paused yet. Pick something." name="Start with a search" facts="New and popular shows appear here when AniList answers."><a class="go plain" href="/browse" data-nav>Browse everything</a><Import /></Lead>}>
-        {(c) => (
-          <>
-            <div class="still" style={tinted(c())}><Show when={known()}><Art src={media.data()?.banner} kind="banner" card={c()} /></Show><Side card={c()} /></div>
-            <Lead say="Nothing paused yet. Pick something." name={nameOf(c().title)} href={`/title/${c().id}`} facts={`${amount(c())}${c().genres.length ? `. ${c().genres.slice(0, 3).join(", ")}` : ""}.`}>
-              <a class="go plain" href={`/title/${c().id}`} data-nav>See the episodes</a>
-              <Import />
-            </Lead>
-          </>
-        )}
       </Show>
     </div>
   );
@@ -190,12 +175,12 @@ function Today(props: { items: Batch[] }) {
   const later = () => props.items.filter((a) => a.at > now());
   const cols = () => Math.min(airings(), Math.max(props.items.length, 4));
   const more = () => props.items.length > cols();
-  const turn = (dir: number) => box.scrollBy({ left: dir * box.clientWidth * 0.9, behavior: "smooth" });
+  const turn = (dir: number) => box.scrollBy({ left: dir * box.clientWidth * 0.9 });
   // Opens where the day is: the last one that is out, then what comes next.
   onMount(() => requestAnimationFrame(() => {
     const next = box?.querySelector<HTMLElement>(".later");
     const last = box?.querySelector<HTMLElement>(".since li:last-child");
-    if (next && last && box.scrollWidth > box.clientWidth) box.scrollLeft = last.offsetLeft;
+    if (next && last && box.scrollWidth > box.clientWidth) box.scrollTo({ left: last.offsetLeft, behavior: "instant" });
   }));
   const Part = (p: { items: Batch[]; class: string; name: string }) => <Show when={p.items.length}><div class={p.class}><h3>{p.name}</h3><ol><For each={p.items}>{(a) => <li><Air a={a} mine={isMine(a.card)} soon={a.at === later()[0]?.at} /></li>}</For></ol></div></Show>;
   return (
@@ -224,7 +209,7 @@ export function Air(props: { a: Batch; mine?: boolean; soon?: boolean }) {
   const past = () => a().at <= now();
   const what = () => (a().card.format === "MOVIE" ? "Film" : a().last ? `Episodes ${a().ep} to ${a().last}` : `Episode ${a().ep}`);
   return (
-    <a class="air" classList={{ past: past(), mine: props.mine }} href={`/title/${a().card.id}`} title={nameOf(a().card.title)} data-nav>
+    <a class="air its" classList={{ past: past(), mine: props.mine }} style={tinted(a().card)} href={`/title/${a().card.id}`} title={nameOf(a().card.title) + (props.mine ? ", on your list" : "")} data-nav>
       <Pic src={a().card.coverSmall || a().card.cover} color={a().card.color} morph={`cover:${a().card.id}`} sizes="60px" />
       <span class="what"><span class="at"><time datetime={new Date(a().at * 1000).toISOString()}>{clockTime(a().at)}</time><Show when={props.soon && !past()}><em>{until(a().at, now())}</em></Show></span><b>{nameOf(a().card.title)}</b><span>{what()}</span></span>
     </a>

@@ -329,6 +329,7 @@ func (s *Server) Joined() bool           // another copy has the library, and th
 func (s *Server) Downloading() int       // how many are under way or waiting
 func (s *Server) Viewers() int           // pages that listen to /api/events
 func (s *Server) Wait() error            // until ctx is done and all is saved
+func Forget(state string, library, downloads bool) error // for the uninstaller: only what Serifu wrote itself, never while a copy runs
 ```
 
 **ani-cli anywhere.** The stand-ins (section 7) are links to our own program: symbolic ones, or hard links on Windows, or copies where those fail. Names are compared without `.exe`. Windows runs the script with the bundled `busybox sh`. When there is no real `curl`, Serifu answers for that too, in Go. The bundled ani-cli is used unless the system's or our own newer copy is newer; when the one in use is ours, a newer official one is fetched at most once a day in the background, checked as section 7 says, and used from the next lookup on (*Settings > Keep ani-cli up to date*, on by default).
@@ -341,8 +342,8 @@ func (s *Server) Wait() error            // until ctx is done and all is saved
 
 **Keys** (`web/src/lib/platform.ts` has the words that differ). Where there are no menus the page handles them: Ctrl+K and Ctrl+F search, Ctrl+1 to 5 pages, Ctrl+, settings, Alt+← → back and forward, F11 full screen, Ctrl+R reload, Ctrl+/ shortcuts.
 
-**The Windows installer** (NSIS, `packaging/windows`). For this person only, so no administrator question. One page with one button, a progress bar, then *Open Serifu*. Installs to `%LocalAppData%\Programs\Serifu`, adds a Start menu entry and a desktop shortcut, closes a running Serifu first, and installs the WebView2 runtime when it is missing. Installing over an older version keeps the library. The uninstaller is in Settings > Apps and asks whether to keep the library and downloads (default: keep). `/S` does it silently.
+**The Windows installer** (NSIS, `packaging/windows`). For this person only, so no administrator question. One page with one button, a progress bar, then *Open Serifu*. Installs to `%LocalAppData%\Programs\Serifu`, adds a Start menu entry and a desktop shortcut, closes a running Serifu first, and installs the WebView2 runtime when it is missing. Installing over an older version keeps the library. The uninstaller is in Settings > Apps. It has two separate choices, to delete the library and to delete downloaded episodes, both off. `/S` installs or uninstalls silently and always keeps both.
 
 **Not signed.** Nobody here has a paid certificate, so Windows says "Windows protected your PC" (*More info*, *Run anyway*) and macOS wants *Open Anyway* in Privacy & Security, once. `How to install.txt` says so in four lines. Nothing in Serifu tries to get around these.
 
-**Built and tested** by `.github/workflows/packages.yml` on real Windows and Linux, against a made-up source on the same machine: never the real one.
+**Built and tested** by `.github/workflows/packages.yml` on real Windows and Linux, against a made-up source on the same machine: never the real one. Programs for that are built with the tag `rig`, which lets Serifu talk to this computer's own addresses when `SERIFU_RIG` is set, and lets a test drive the window. Packages never hold such a build, and packaging checks it.

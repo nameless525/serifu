@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"sync"
 	"time"
 
 	"serifu/internal/fsx"
+	"serifu/internal/host"
 	"serifu/internal/model"
 
 	"encoding/json"
@@ -52,6 +50,9 @@ type Saved struct {
 type Runner interface {
 	Run(ctx context.Context, j Job, progress func(Update)) (Saved, error)
 }
+
+// List is the name of the file with the list, in the library.
+const List = "downloads.json"
 
 type Queue struct {
 	path   string
@@ -206,7 +207,7 @@ func (q *Queue) Remove(key string, file bool) error {
 	if q.active == key {
 		q.cancel()
 	}
-	if j.State == "queued" || j.State == "finding" || j.State == "downloading" {
+	if j.waits() {
 		j.State, j.Pct, j.Speed, j.ETA, j.Held = "cancelled", nil, "", "", false
 		q.save()
 		q.tell(j)
@@ -256,10 +257,23 @@ func (q *Queue) Reveal(key string) error {
 	if _, err := os.Stat(file); err != nil {
 		return errMoved
 	}
-	if runtime.GOOS == "darwin" {
-		return exec.Command("open", "-R", file).Run()
+	return host.Reveal(file)
+}
+
+// Busy is how many downloads are under way or waiting.
+func (q *Queue) Busy() (n int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, j := range q.jobs {
+		if j.waits() {
+			n++
+		}
 	}
-	return exec.Command("xdg-open", filepath.Dir(file)).Start()
+	return n
+}
+
+func (j *Job) waits() bool {
+	return j.State == "queued" || j.State == "finding" || j.State == "downloading"
 }
 
 // Start works through the queue until ctx ends.

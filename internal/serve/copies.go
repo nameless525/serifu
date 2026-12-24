@@ -1,4 +1,4 @@
-package main
+package serve
 
 import (
 	"context"
@@ -10,11 +10,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
-)
 
-const usualPort = 4649
+	"serifu/internal/host"
+)
 
 // running is another copy of Serifu that has the library.
 type running struct{ url, version string }
@@ -23,22 +22,24 @@ type running struct{ url, version string }
 // so two at once would undo each other's changes. The file also says at which port its owner is.
 type library struct{ f *os.File }
 
+const lockFile = "lock"
+
 // patience is how long a copy that is just starting or closing is waited for.
 const patience = 5 * time.Second
 
 // claim takes the library in dir, or finds the copy that has it.
-func claim(ctx context.Context, dir string) (*library, *running, error) {
+func claim(ctx context.Context, dir, version string) (*library, *running, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, nil, err
 	}
 	l := &library{f}
 	for began := time.Now(); ; {
-		// Any other error means that the disk has no locks, and then there is nothing to go by.
-		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != syscall.EWOULDBLOCK {
+		// An error means that the disk has no locks, and then there is nothing to go by.
+		if got, err := host.Lock(f); got || err != nil {
 			l.publish(0) // what a copy that crashed left behind
 			return l, nil, nil
 		}
@@ -49,7 +50,7 @@ func claim(ctx context.Context, dir string) (*library, *running, error) {
 		}
 		if r == nil && waited > patience/20 {
 			// Up to 0.1.0 the port was not written down. One of our own version would have done it by now.
-			if r = ask(usualPort); r != nil && r.version == version {
+			if r = ask(UsualPort); r != nil && r.version == version {
 				r = nil
 			}
 		}
@@ -66,6 +67,26 @@ func claim(ctx context.Context, dir string) (*library, *running, error) {
 			l.release()
 			return nil, nil, ctx.Err()
 		case <-time.After(25 * time.Millisecond):
+		}
+	}
+}
+
+// released waits until nobody has the library in dir any more.
+func released(ctx context.Context, dir string) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+		f, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_RDWR, 0o600)
+		if err != nil {
+			return
+		}
+		got, err := host.Lock(f)
+		f.Close()
+		if got || err != nil {
+			return
 		}
 	}
 }

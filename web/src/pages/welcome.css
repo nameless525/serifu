@@ -1,0 +1,42 @@
+/* Home before anything was watched: the paused player of home.css, with a choice of what to begin with. */
+.welcome { height: auto; min-height: clamp(480px, 69vh, 760px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 0 var(--s6); padding: calc(var(--bar) + 20px) var(--gutter) var(--s5); }
+.welcome .still > img { opacity: 0; transition: opacity 320ms 320ms; }
+/* It lies over the last one while it comes in. */
+.welcome .still > .up { opacity: 1; z-index: 1; transition-delay: 0s; }
+/* The choice at the right stands on a shade of its own. */
+.welcome .still { --corner: radial-gradient(60% 90% at 100% 100%, oklch(from var(--bg) l c h/.85), oklch(from var(--bg) l c h/.5) 50%, transparent 80%); }
+.welcome .lead { grid-column: 1; max-width: 720px; padding: 0; }
+/* The longest name fits on one line beside the choice. */
+.welcome .lead h1 { font-size: clamp(1.9rem, 1.5rem + 1.87vw, 3.6rem); line-height: 1.04; }
+.welcome .lead .voice { margin-bottom: var(--s4); }
+.pile { display: grid; align-items: end; }
+.pile > div { grid-area: 1/1; transition: opacity var(--fast); }
+.pile > [inert] { visibility: hidden; opacity: 0; }
+.welcome .lead p { max-width: 56ch; color: var(--ink); text-wrap: pretty; }
+.welcome .btn { padding: 0 20px; }
+.voices { display: flex; align-items: center; gap: 12px; margin-top: var(--s4); color: var(--ink-2); font-size: var(--t-sm); pointer-events: auto; width: fit-content; }
+.voices .seg { background: oklch(from var(--ink) l c h/.15); }
+.voices .seg button { color: var(--ink-2); }
+.voices .seg [aria-pressed="true"] { color: var(--ink); }
+.starts { position: relative; z-index: 2; }
+.starts h2 { font-size: var(--t-sm); font-weight: 560; color: var(--ink-2); margin-bottom: var(--s4); }
+.starts > div { display: grid; grid-template-columns: repeat(6, 62px); gap: 14px; }
+.starts button { border-radius: var(--r-img); }
+.starts .pic { opacity: .72; transition: opacity var(--fast); }
+.starts :is(button:hover, button:focus-visible, .on) .pic { opacity: 1; }
+.starts .q::before, .starts .q::after { width: 14px; height: 14px; }
+.starts .q::before { top: -6px; left: -6px; }
+.starts .q::after { bottom: -6px; right: -6px; }
+.starts .quiet { display: block; width: fit-content; margin-top: var(--s4); color: var(--ink-2); }
+
+@media (max-width: 1100px) {
+  .welcome .still { --corner: initial; }
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+}
+@media (max-width: 760px) {
+  .welcome { padding: 34vh var(--gutter) var(--s4); gap: 20px; }
+  .welcome .acts { margin-top: 14px; }
+  .welcome .btn { padding: 0 14px; }
+  .starts h2 { margin-bottom: 12px; }
+  .starts > div { grid-template-columns: repeat(6, 1fr); gap: 10px; }
+}

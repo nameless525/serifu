@@ -56,6 +56,8 @@ type Options struct {
 	Version string
 	Demo    bool
 	Port    int
+	// Window says that the page is in a window of ours that can't save pictures or choose folders.
+	Window bool
 	// ExtraPorts are other local ports the page may be served from, for a Vite proxy.
 	ExtraPorts []int
 

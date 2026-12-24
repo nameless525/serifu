@@ -8,7 +8,7 @@
 .still > canvas { z-index: 1; }
 .still > .blur { inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); filter: blur(28px) brightness(.6); }
 /* The dark comes up from the ground and out of the corner the words stand in. */
-.still::after { content: ""; position: absolute; inset: 0; z-index: 1; background:
+.still::after { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--corner, linear-gradient(transparent, transparent)),
   linear-gradient(to top, var(--bg), oklch(from var(--bg) l c h/.78) 16%, oklch(from var(--bg) l c h/.3) 46%, transparent 72%),
   radial-gradient(90% 130% at 0 100%, oklch(from var(--bg) l c h/.88), oklch(from var(--bg) l c h/.55) 45%, transparent 78%),
   linear-gradient(to bottom, oklch(from var(--bg) l c h/.72), oklch(from var(--bg) l c h/.4) 56px, transparent 130px); }
@@ -27,7 +27,7 @@
 .lined .lead { padding-bottom: 84px; }
 .lead .voice { width: fit-content; max-width: 24ch; margin: 0 0 14px -.12em; padding: .1em .12em; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lead .voice.long { max-width: 40ch; font-size: clamp(1.2rem, 1.9vw, 1.7rem); }
-.lead h1 { font-size: clamp(2.4rem, 1.3rem + 3.1vw, 4.4rem); font-stretch: 76%; font-weight: 740; line-height: 1; letter-spacing: -.016em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; overflow-wrap: anywhere; }
+.lead h1 { font-size: clamp(2.4rem, 1.3rem + 3.1vw, 4.4rem); font-stretch: 76%; font-weight: 740; line-height: 1; letter-spacing: -.016em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .18em; margin-bottom: -.18em; overflow-wrap: anywhere; }
 .lead h1.long { font-size: clamp(1.7rem, 1.1rem + 1.8vw, 2.9rem); line-height: 1.06; }
 .lead h1 a:hover { text-decoration: underline; text-decoration-thickness: .045em; text-underline-offset: .12em; }
 .lead p { margin-top: 12px; color: var(--ink-2); max-width: 68ch; text-wrap: balance; }
@@ -41,8 +41,6 @@
 .ask-list span { color: var(--ink-2); font-weight: 480; }
 .paused > .ribbon, .paused > .prog { position: absolute; inset: auto 0 0; z-index: 2; pointer-events: none; }
 .paused > .prog { border-radius: 0; }
-
-/* The bar is clear up here, so its signs are light in the light theme too. */
 
 /* On the way into the player and out of it the words are a layer of their own, or the moving picture would cover them. */
 :root:is([data-moving="enter"], [data-moving="leave"]) .paused:has(> .still[style*="carried"]) .lead { view-transition-name: lead; }
@@ -58,8 +56,10 @@
 .air time { font-size: var(--t-md); font-weight: 640; font-stretch: 88%; color: var(--ink-2); white-space: nowrap; }
 .air em { font-style: normal; color: var(--ink-2); }
 .air b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--ink-2); font-weight: 560; font-stretch: 90%; font-size: .875rem; line-height: 1.25; margin: 1px 0 2px; overflow-wrap: anywhere; text-wrap: balance; }
-/* On the list: at full strength, with the show's colour down its edge. */
-.air.mine::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--show); }
+[data-theme="light"] .air { --own-l: .67; }
+/* On the list: at full strength, with a dot in the show's own colour. */
+.air.mine::after { content: ""; position: absolute; top: 14px; right: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--own); }
+.air.mine .at { padding-right: 14px; }
 .air.mine :is(b, time) { color: var(--ink); }
 .air.mine b { font-weight: 680; }
 
@@ -68,7 +68,7 @@
 .headlinks .tool { height: 36px; margin-block: -8px; }
 .headlinks a { margin-left: 12px; }
 .today { container-type: inline-size; }
-.day-strip { --w: calc((100cqw - 12px * (var(--cols) - 1) - var(--apart, 0px)) / var(--cols)); display: flex; gap: 36px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; position: relative; }
+.day-strip { scroll-behavior: smooth; --w: calc((100cqw - 12px * (var(--cols) - 1) - var(--apart, 0px)) / var(--cols)); display: flex; gap: 36px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; position: relative; }
 .day-strip > div { flex: none; display: grid; grid-template-rows: auto 1fr; gap: 10px; }
 .day-strip h3 { position: sticky; left: 0; width: fit-content; font-size: var(--t-sm); font-weight: 620; color: var(--ink-2); }
 .since h3 { color: var(--now-ink); }

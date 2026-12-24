@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,16 +22,17 @@ import (
 
 	"serifu/internal/anicli"
 	"serifu/internal/fsx"
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
 const officialScript = "https://raw.githubusercontent.com/pystardust/ani-cli/master/ani-cli"
 
 type Doctor struct {
-	Dir      string        // our own copy of ani-cli goes in here
-	Flag     string        // --ani-cli
-	Setting  func() string // the path in settings
-	Source   string        // where the official script is; tests replace it
+	Dir      string                // our own copy of ani-cli goes in here
+	Flag     string                // --ani-cli
+	Settings func() model.Settings // nil when nobody can have set anything
+	Source   string                // where the official script is; tests replace it
 	OnChange func(model.Doctor)
 
 	mu   sync.Mutex
@@ -40,50 +41,74 @@ type Doctor struct {
 
 type spec struct {
 	id, name, need, why string
-	names               []string // executables to look for
-	apps                []string // and full paths on a Mac
-	version             []string // arguments that print the version
-	brew, apt           string
+	names               []string            // executables to look for
+	apps                map[string][]string // and full paths, by system
+	version             []string            // arguments that print the version
+	install             map[string]string   // a command to copy, by system
+	only                []string            // the systems it is for, all when empty
 }
+
+const brew, apt, winget = "darwin", "linux", "windows"
 
 var specs = []spec{
-	{id: "ani-cli", name: "ani-cli", need: "required", why: "Finds the video. Nothing plays without it.",
-		brew: "brew tap pystardust/ani-cli https://github.com/pystardust/ani-cli.git && brew trust pystardust/ani-cli && brew install ani-cli"},
-	{id: "mpv", name: "mpv", need: "optional", why: "Plays outside the browser and keeps your place.", names: []string{"mpv"},
-		apps: []string{"/Applications/mpv.app/Contents/MacOS/mpv"}, version: []string{"--version"}, brew: "brew install mpv", apt: "sudo apt install mpv"},
-	{id: "iina", name: "IINA", need: "optional", why: "Plays outside the browser and keeps your place.", names: []string{"iina", "iina-cli"},
-		apps: []string{"/Applications/IINA.app/Contents/MacOS/iina-cli"}, brew: "brew install --cask iina"},
-	{id: "vlc", name: "VLC", need: "optional", why: "Plays outside the browser.", names: []string{"vlc"},
-		apps: []string{"/Applications/VLC.app/Contents/MacOS/VLC"}, brew: "brew install --cask vlc", apt: "sudo apt install vlc"},
+	{id: "ani-cli", name: "ani-cli", need: "required", why: "Finds the video. Nothing plays without it.", install: map[string]string{
+		brew: "brew tap pystardust/ani-cli https://github.com/pystardust/ani-cli.git && brew trust pystardust/ani-cli && brew install ani-cli"}},
+	{id: "mpv", name: "mpv", need: "optional", why: "Plays outside the app and keeps your place.", names: []string{"mpv"}, version: []string{"--version"},
+		apps: map[string][]string{
+			"darwin": {"/Applications/mpv.app/Contents/MacOS/mpv"},
+			"windows": {`${ProgramFiles}\mpv\mpv.exe`, `${ProgramFiles}\MPV Player\mpv.exe`, `${LocalAppData}\Programs\mpv\mpv.exe`,
+				`${LocalAppData}\Microsoft\WinGet\Links\mpv.exe`, `${UserProfile}\scoop\apps\mpv\current\mpv.exe`},
+		},
+		install: map[string]string{brew: "brew install mpv", apt: "sudo apt install mpv", winget: "winget install shinchiro.mpv"}},
+	{id: "iina", name: "IINA", need: "optional", why: "Plays outside the app and keeps your place.", names: []string{"iina", "iina-cli"}, only: []string{"darwin"},
+		apps: map[string][]string{"darwin": {"/Applications/IINA.app/Contents/MacOS/iina-cli"}}, install: map[string]string{brew: "brew install --cask iina"}},
+	{id: "vlc", name: "VLC", need: "optional", why: "Plays outside the app.", names: []string{"vlc"},
+		apps: map[string][]string{
+			"darwin":  {"/Applications/VLC.app/Contents/MacOS/VLC"},
+			"windows": {`${ProgramFiles}\VideoLAN\VLC\vlc.exe`, `${ProgramFiles(x86)}\VideoLAN\VLC\vlc.exe`, `${UserProfile}\scoop\apps\vlc\current\vlc.exe`},
+		},
+		install: map[string]string{brew: "brew install --cask vlc", apt: "sudo apt install vlc", winget: "winget install VideoLAN.VLC"}},
 	{id: "syncplay", name: "Syncplay", need: "optional", why: "Watches in step with friends.", names: []string{"syncplay"},
-		apps: []string{"/Applications/Syncplay.app/Contents/MacOS/syncplay"}, brew: "brew install --cask syncplay", apt: "sudo apt install syncplay"},
+		apps: map[string][]string{
+			"darwin":  {"/Applications/Syncplay.app/Contents/MacOS/syncplay"},
+			"windows": {`${ProgramFiles(x86)}\Syncplay\Syncplay.exe`, `${ProgramFiles}\Syncplay\Syncplay.exe`},
+		},
+		install: map[string]string{brew: "brew install --cask syncplay", apt: "sudo apt install syncplay", winget: "winget install Syncplay.Syncplay"}},
 	{id: "ffmpeg", name: "ffmpeg", need: "downloads", why: "Puts downloads together.", names: []string{"ffmpeg", "ffmpeg9", "ffmpeg8", "ffmpeg7"},
-		version: []string{"-version"}, brew: "brew install ffmpeg", apt: "sudo apt install ffmpeg"},
-	{id: "yt-dlp", name: "yt-dlp", need: "optional", why: "Makes downloads faster.", names: []string{"yt-dlp"},
-		version: []string{"--version"}, brew: "brew install yt-dlp", apt: "sudo apt install yt-dlp"},
-	{id: "curl-impersonate", name: "curl-impersonate", need: "optional", why: "Helps when the source blocks ani-cli.",
-		names: []string{"curl_firefox135", "curl_chrome136", "curl_chrome116", "curl_ff117"}, brew: "brew install curl-impersonate"},
+		version: []string{"-version"}, install: map[string]string{brew: "brew install ffmpeg", apt: "sudo apt install ffmpeg", winget: "winget install Gyan.FFmpeg"}},
+	{id: "curl-impersonate", name: "curl-impersonate", need: "optional", why: "Helps when the source blocks ani-cli.", only: []string{"darwin", "linux"},
+		names: []string{"curl_firefox135", "curl_chrome136", "curl_chrome116", "curl_ff117"}, install: map[string]string{brew: "brew install curl-impersonate"}},
 }
 
-func look(names, apps []string) string {
-	for _, n := range names {
-		if p, err := exec.LookPath(n); err == nil {
-			if p, err = filepath.Abs(p); err == nil {
-				return p
-			}
-		}
-		for _, d := range anicli.ExtraDirs {
-			if p := filepath.Join(d, n); isFile(p) {
-				return p
-			}
+func (s spec) here() bool { return len(s.only) == 0 || slices.Contains(s.only, host.OS) }
+
+func (s spec) look() string {
+	dirs := append(host.ToolDirs(), host.SearchDirs()...)
+	for _, n := range s.names {
+		if p := host.Find(n, dirs); p != "" {
+			return p
 		}
 	}
-	for _, p := range apps {
-		if isFile(p) {
+	for _, p := range s.apps[host.OS] {
+		if p = expand(p); host.IsProgram(p) {
 			return p
 		}
 	}
 	return ""
+}
+
+// expand puts the environment into a path. "" when something in it is not known.
+func expand(p string) string {
+	known := true
+	p = os.Expand(p, func(name string) string {
+		v := os.Getenv(name)
+		known = known && v != ""
+		return v
+	})
+	if !known {
+		return ""
+	}
+	return p
 }
 
 func isFile(p string) bool {
@@ -93,28 +118,53 @@ func isFile(p string) bool {
 
 func (d *Doctor) own() string { return filepath.Join(d.Dir, "ani-cli") }
 
-// AniCli is the ani-cli to run: the one asked for, else the newer of the system's and our own.
-func (d *Doctor) AniCli() string {
-	for _, p := range []string{d.Flag, d.Setting()} {
+func (d *Doctor) settings() model.Settings {
+	if d.Settings == nil {
+		return model.Settings{}
+	}
+	return d.Settings()
+}
+
+// asked is the ani-cli that somebody chose, by flag or in the settings.
+func (d *Doctor) asked() string {
+	for _, p := range []string{d.Flag, d.settings().AniCliPath} {
 		if p != "" {
 			if p, err := filepath.Abs(p); err == nil && isFile(p) {
 				return p
 			}
 		}
 	}
-	system, own := look([]string{"ani-cli"}, nil), d.own()
-	if !isFile(own) {
-		return system
+	return ""
+}
+
+// ours are the copies that Serifu may replace with a newer one: what came with it, and its own.
+func (d *Doctor) ours() (out []string) {
+	for _, dir := range append(host.ToolDirs(), d.Dir) {
+		if p := filepath.Join(dir, "ani-cli"); dir != "" && isFile(p) {
+			out = append(out, p)
+		}
 	}
-	if system == "" {
-		return own
+	return out
+}
+
+// AniCli is the ani-cli to run: the one asked for, else the newest of the system's and ours.
+func (d *Doctor) AniCli() string {
+	if p := d.asked(); p != "" {
+		return p
 	}
-	a, _ := anicli.Script(system)
-	b, _ := anicli.Script(own)
-	if newer(b, a) {
-		return own
+	all := d.ours()
+	if host.OS != "windows" { // there, what goes by that name starts it with another shell
+		if p := host.Find("ani-cli", host.SearchDirs()); p != "" {
+			all = append([]string{p}, all...)
+		}
 	}
-	return system
+	best, version := "", ""
+	for _, p := range all {
+		if v, _ := anicli.Script(p); best == "" || newer(v, version) {
+			best, version = p, v
+		}
+	}
+	return best
 }
 
 // newer compares versions number by number.
@@ -141,11 +191,8 @@ func (d *Doctor) Tool(id string) string {
 		return d.AniCli()
 	}
 	for _, s := range specs {
-		if s.id == id {
-			if runtime.GOOS != "darwin" {
-				s.apps = nil
-			}
-			return look(s.names, s.apps)
+		if s.id == id && s.here() {
+			return s.look()
 		}
 	}
 	return ""
@@ -153,20 +200,18 @@ func (d *Doctor) Tool(id string) string {
 
 // scan looks for everything. Asking programs for their version is slow, so that is optional.
 func (d *Doctor) scan(ctx context.Context, versions bool) model.Doctor {
-	out := model.Doctor{Tools: make([]model.Tool, len(specs)), CheckedAt: time.Now().Unix()}
+	mine := slices.DeleteFunc(slices.Clone(specs), func(s spec) bool { return !s.here() })
+	out := model.Doctor{Tools: make([]model.Tool, len(mine)), CheckedAt: time.Now().Unix()}
 	var wg sync.WaitGroup
-	for i, s := range specs {
+	for i, s := range mine {
 		t := &out.Tools[i]
-		*t = model.Tool{ID: s.id, Name: s.name, Need: s.need, Why: s.why, Path: d.Tool(s.id)}
+		*t = model.Tool{ID: s.id, Name: s.name, Need: s.need, Why: s.why, Path: d.Tool(s.id), Install: s.install[host.OS]}
 		t.Found = t.Path != ""
-		if runtime.GOOS == "darwin" {
-			t.Install = s.brew
-		} else {
-			t.Install = s.apt
-		}
+		t.Bundled = t.Found && slices.Contains(host.ToolDirs(), filepath.Dir(t.Path))
 		if s.id == "ani-cli" {
 			t.Version, _ = anicli.Script(t.Path)
 			t.Managed = true
+			t.Bundled = t.Bundled || t.Path == d.own() && len(d.ours()) > 1 // newer than the one that came along
 			out.Ready = t.Found
 		} else if versions && t.Found && s.version != nil {
 			wg.Go(func() { t.Version = askVersion(ctx, t.Path, s.version) })
@@ -182,6 +227,7 @@ func askVersion(ctx context.Context, path string, args []string) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
+	host.Quiet(cmd)
 	cmd.WaitDelay = time.Second // a wrapper script's child may hold the pipe after the script is gone
 	out, err := cmd.Output()
 	if err != nil {
@@ -215,29 +261,88 @@ func (d *Doctor) Check(ctx context.Context) model.Doctor {
 
 // Install fetches the official script into our own directory, or updates that copy.
 func (d *Doctor) Install(ctx context.Context) error {
+	data, err := d.fetch(ctx)
+	if err != nil {
+		return model.Err("offline", "ani-cli couldn't be fetched from GitHub.", "Check your connection, or install it yourself. "+err.Error())
+	}
+	return fsx.WriteAtomic(d.own(), data, 0o755)
+}
+
+var errSilent = errors.New("GitHub did not answer.")
+
+// fetch gets the official script, and makes sure that it is one.
+func (d *Doctor) fetch(ctx context.Context) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", cmp.Or(d.Source, officialScript), nil)
 	if err != nil {
-		return err
-	}
-	failed := func(err error) error {
-		return model.Err("offline", "ani-cli couldn't be fetched from GitHub.", "Check your connection, or install it yourself. "+err.Error())
+		return nil, err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return failed(errors.New("GitHub did not answer."))
+		return nil, errSilent
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return failed(fmt.Errorf("GitHub answered %d.", resp.StatusCode))
+		return nil, fmt.Errorf("GitHub answered %d.", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
 	if err != nil {
-		return failed(errors.New("The connection dropped."))
+		return nil, errors.New("The connection dropped.")
 	}
-	if len(data) > 1<<20 || !bytes.HasPrefix(data, []byte("#!/bin/sh")) || !bytes.Contains(data, []byte("\nversion_number=\"")) {
-		return failed(errors.New("What arrived was not ani-cli."))
+	if len(data) > 1<<20 || !bytes.HasPrefix(data, []byte("#!/bin/sh")) || anicli.Version(data) == "" {
+		return nil, errors.New("What arrived was not ani-cli.")
 	}
-	return fsx.WriteAtomic(d.own(), data, 0o755)
+	return data, nil
+}
+
+// ---- keeping our copy up to date
+
+const (
+	checkedFile = "checked" // its time says when GitHub was last asked
+	daily       = 24 * time.Hour
+	firstLook   = 20 * time.Second // after the start, which has better things to do
+)
+
+// Watch looks for everything at once, and then for newer versions of our ani-cli until ctx ends.
+func (d *Doctor) Watch(ctx context.Context) {
+	d.Check(ctx)
+	for wait := firstLook; ; wait = time.Hour {
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return
+		}
+		if d.renew(ctx) {
+			d.Check(ctx)
+		}
+	}
+}
+
+// renew fetches a newer script when the one in use is ours to replace. When that doesn't work out,
+// tomorrow is another day.
+func (d *Doctor) renew(ctx context.Context) bool {
+	stamp, now := filepath.Join(d.Dir, checkedFile), d.AniCli()
+	if i, err := os.Stat(stamp); err == nil && time.Since(i.ModTime()).Abs() < daily {
+		return false
+	}
+	if !d.settings().KeepAniCli || d.asked() != "" || !slices.Contains(d.ours(), now) {
+		return false
+	}
+	data, err := d.fetch(ctx)
+	if err == errSilent { // no network, so again in an hour
+		return false
+	}
+	_ = fsx.WriteAtomic(stamp, nil, 0o600)
+	old, _ := anicli.Script(now)
+	if err == nil && newer(anicli.Version(data), old) {
+		if err = fsx.WriteAtomic(d.own(), data, 0o755); err == nil {
+			slog.Info("fetched a newer ani-cli", "version", anicli.Version(data), "instead of", old)
+			return true
+		}
+	}
+	if err != nil {
+		slog.Info("ani-cli stays as it is", "err", err)
+	}
+	return false
 }

@@ -25,16 +25,17 @@
 .fine { color: var(--ink-2); font-size: var(--t-sm); padding: 14px 0 18px; max-width: 68ch; }
 
 .flip { cursor: pointer; }
-.switch { appearance: none; flex: none; width: 46px; height: 28px; margin: 0; padding: 4px; border-radius: 14px; background: var(--edge); cursor: pointer; transition: background var(--fast); }
-.switch::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--ink-2); transition: transform var(--fast) var(--ease), background var(--fast); }
-.switch:checked { background: var(--show); }
+.switch { appearance: none; flex: none; width: 46px; height: 28px; margin: 0; padding: 4px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--ink-3); cursor: pointer; transition: background var(--fast); }
+.switch::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--ink-3); transition: transform var(--fast) var(--ease), background var(--fast); }
+.switch:hover { background: var(--bg-over); }
+.switch:checked { background: var(--show); box-shadow: none; }
 .switch:checked::before { transform: translateX(18px); background: var(--bg-up); }
 
 .slide { display: flex; align-items: center; gap: 14px; }
 .slide output { width: 58px; text-align: right; font-variant-numeric: tabular-nums; font-size: var(--t-sm); color: var(--ink-2); }
 .slide input { --cut: calc(9px + var(--at) * (100% - 18px)); appearance: none; width: 240px; height: 30px; margin: 0; background: none; cursor: pointer; }
-.slide input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--show) var(--cut), var(--edge) var(--cut)); }
-.slide input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--show) var(--cut), var(--edge) var(--cut)); }
+.slide input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--show) var(--cut), oklch(from var(--ink) l c h/.24) var(--cut)); }
+.slide input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--show) var(--cut), oklch(from var(--ink) l c h/.24) var(--cut)); }
 .slide input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--ink); }
 .slide input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink); }
 
@@ -72,7 +73,7 @@
 .get .cmd { height: 36px; line-height: 36px; }
 
 @media (max-width: 1000px) {
-  .contents { position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 10; background: var(--bg); margin: 0 calc(-1 * var(--gutter)) var(--s5); padding: 0 var(--gutter); }
+  .contents { scroll-behavior: smooth; position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 10; background: var(--bg); margin: 0 calc(-1 * var(--gutter)) var(--s5); padding: 0 var(--gutter); }
   .group { scroll-margin-top: calc(var(--bar) + 68px); }
   .preview-at { top: calc(var(--bar) + 46px + env(safe-area-inset-top)); }
 }

@@ -78,13 +78,13 @@ light.addEventListener("change", applyTheme);
 
 /* ---------- room ---------- */
 const root = document.documentElement;
-const seed = Number(root.style.getPropertyValue("--hue")) || 215;
-const [room, putRoom] = createSignal<Color>({ hue: seed, tint: Number(root.style.getPropertyValue("--tint") || 0.4) }, { equals: (a, b) => a.hue === b.hue && a.tint === b.tint });
+/** Without a show: the same warm paper as in tokens.css. */
+const rest: Color = { hue: 75, tint: 0.15 };
+const [room, putRoom] = createSignal<Color>({ hue: Number(root.style.getPropertyValue("--hue") || rest.hue), tint: Number(root.style.getPropertyValue("--tint") || rest.tint) }, { equals: (a, b) => a.hue === b.hue && a.tint === b.tint });
 /** The room's colour now. `hue` can leave 0-360 so that easing takes the short way round. */
 export { room };
-const neutral: Color = { hue: 215, tint: 0.4 };
 /** Eases the whole interface to a show's colour. Call with nothing for the resting colour. */
-export function setRoom(color: Color = neutral) {
+export function setRoom(color: Color = rest) {
   const from = room().hue;
   const turn = ((((color.hue - from) % 360) + 540) % 360) - 180;
   const hue = Math.round((from + turn) * 10) / 10;

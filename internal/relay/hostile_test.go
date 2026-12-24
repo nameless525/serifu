@@ -152,7 +152,7 @@ func TestEmbeddedPrivateAddresses(t *testing.T) {
 func TestProxyVariablesAreIgnored(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
 	t.Setenv("ALL_PROXY", "socks5://127.0.0.1:1")
-	if newTransport(false).Proxy != nil {
+	if Transport(false).Proxy != nil {
 		t.Error("the relay's transport takes a proxy")
 	}
 }

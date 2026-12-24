@@ -2,7 +2,6 @@ import { render } from "solid-js/web";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import App from "./App";
-import { inApp } from "./lib/app";
 import { guardPlaying, watchIntent } from "./lib/handoff";
 import { onLost, startRouter, warm } from "./lib/router";
 import { api } from "./lib/api";
@@ -23,6 +22,6 @@ if (!boot) {
 requestAnimationFrame(() => setTimeout(() => {
   connect();
   watchIntent();
-  if (inApp) void import("./lib/shell").then((m) => m.startShell());
+  void import("./lib/shell").then((m) => m.startShell());
   (window.requestIdleCallback ?? setTimeout)(warm);
 }, 0));

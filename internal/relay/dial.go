@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-var errPrivate = errors.New("refused: not a public address")
+// ErrPrivate is the answer for an address that CheckAddr refuses.
+var ErrPrivate = errors.New("refused: not a public address")
 
 // special are ranges netip calls global that are not: shared NAT, and IPv6 that carries an IPv4
 // address (compatible, local NAT64, Teredo, 6to4) or is an old kind of private address.
@@ -32,18 +33,21 @@ func public(a netip.Addr) bool {
 		!(a.Is4() && a.As4()[0] == 0) && !slices.ContainsFunc(special, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
-func checkAddr(_, address string, _ syscall.RawConn) error {
+// CheckAddr is the rule for every address that did not come from us, whoever dials it: a net.Dialer's
+// Control.
+func CheckAddr(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
-	if err != nil || !public(ap.Addr()) {
-		return errPrivate
+	if err != nil || !public(ap.Addr()) && !rigged(ap.Addr()) {
+		return ErrPrivate
 	}
 	return nil
 }
 
-func newTransport(allowPrivate bool) *http.Transport {
+// Transport dials nothing but public addresses. allowPrivate is for tests.
+func Transport(allowPrivate bool) *http.Transport {
 	d := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
 	if !allowPrivate {
-		d.Control = checkAddr
+		d.Control = CheckAddr
 	}
 	return &http.Transport{
 		DialContext:           d.DialContext,
@@ -57,4 +61,14 @@ func newTransport(allowPrivate bool) *http.Transport {
 		// A page of headers is plenty. The default lets a server send 10 MB of them.
 		MaxResponseHeaderBytes: 256 << 10,
 	}
+}
+
+// Client follows a few redirects, on the web only.
+func Client(rt http.RoundTripper) *http.Client {
+	return &http.Client{Transport: rt, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if len(via) > 5 || r.URL.Scheme != "https" && r.URL.Scheme != "http" {
+			return errors.New("refused redirect")
+		}
+		return nil
+	}}
 }

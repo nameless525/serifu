@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"syscall"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
@@ -226,10 +226,9 @@ func (q *Queue) Space() (model.Space, error) {
 	}
 	// The folder is made by the first download, so before that the nearest one above it answers.
 	for d := s.Dir; ; d = filepath.Dir(d) {
-		var v syscall.Statfs_t
-		err := syscall.Statfs(d, &v)
+		free, err := host.Free(d)
 		if err == nil {
-			s.Free = int64(v.Bavail) * int64(v.Bsize)
+			s.Free = free
 			return s, nil
 		}
 		if d == filepath.Dir(d) {

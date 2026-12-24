@@ -51,6 +51,13 @@ func (h *hub) leave(ch chan []byte) {
 	h.mu.Unlock()
 }
 
+// Viewers is how many pages are listening.
+func (s *Server) Viewers() int {
+	s.events.mu.Lock()
+	defer s.events.mu.Unlock()
+	return len(s.events.subs)
+}
+
 // eventPatience is how long a page may take to accept an event before it is let go.
 var eventPatience = 10 * time.Second
 
