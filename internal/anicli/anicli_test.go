@@ -10,17 +10,19 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
 	"serifu/internal/downloads"
+	"serifu/internal/host"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/model"
 	"serifu/internal/store"
 )
 
 // The bridge is this binary under another name, in tests as in life.
 func TestMain(m *testing.M) {
+	hosttest.Main()
 	if IsBridge() {
 		os.Exit(Bridge(os.Getenv(runEnv), os.Args[1:], os.Stdin, os.Stdout))
 	}
@@ -30,6 +32,7 @@ func TestMain(m *testing.M) {
 
 func driver(t *testing.T) (d *Driver, log string) {
 	t.Helper()
+	hosttest.NeedsShell(t)
 	script, err := filepath.Abs("testdata/ani-cli")
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +214,7 @@ func waitPid(t *testing.T, log string) int {
 
 func gone(pid int) bool {
 	for range 100 {
-		if syscall.Kill(pid, 0) != nil {
+		if !host.Alive(pid) {
 			return true
 		}
 		time.Sleep(20 * time.Millisecond)

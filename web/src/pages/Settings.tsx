@@ -37,19 +37,19 @@ export default function Settings() {
         <div class="parts">
           <Group id="playback">
             <Row name="Sub or dub" hint="Used unless you pick the other one on a show’s page."><Seg label="Sub or dub" value={s().mode} options={[["sub", "Sub"], ["dub", "Dub"]]} pick={(mode) => setSettings({ mode })} /></Row>
-            <Row name="Picture" hint="Automatic follows your connection. The others start there and stay there.">
+            <Row name="Picture quality" hint="Automatic follows your connection.">
               <Choice label="Picture" value={s().quality} options={[["auto", "Automatic"], ["best", "Best there is"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["worst", "Smallest"]]} pick={(quality) => setSettings({ quality })} />
             </Row>
             <Row name="Play in" hint="Where an episode opens when you press play."><Pick class="btn small" label="Play in" value={s().player} options={players()} onPick={(v) => setSettings({ player: v as All["player"] })}>{players().find((p) => p.value === s().player)?.label ?? s().player}</Pick></Row>
             <Row name="Speed"><Slide label="Speed" min={0.5} max={3} step={0.05} value={s().speed} text={`${+s().speed.toFixed(2)}×`} set={(speed) => setSettings({ speed })} /></Row>
-            <Flip name="Go on to the next episode" hint="After ten seconds, unless you say no." on={s().autoNext} set={(autoNext) => setSettings({ autoNext })} />
-            <Row name="Skip without asking" hint="Times come from AniSkip. What is off here gets a button instead." wide>
+            <Flip name="Play the next episode by itself" hint="It starts after ten seconds, and you can stop it." on={s().autoNext} set={(autoNext) => setSettings({ autoNext })} />
+            <Row name="Skip by itself" hint="What is off here gets a skip button instead." wide>
               <div class="chips" role="group" aria-label="Skip without asking">
                 <For each={[["op", "Openings"], ["ed", "Endings"], ["recap", "Recaps"], ["filler", "Filler episodes"]] as const}>{([k, label]) => <button aria-pressed={s().autoSkip[k]} onClick={() => setSettings({ autoSkip: { [k]: !s().autoSkip[k] } })}><Show when={s().autoSkip[k]}><CheckIcon /></Show>{label}</button>}</For>
               </div>
             </Row>
-            <Flip name="Night audio" hint="Speech stays clear and loud scenes stay quiet." on={s().nightAudio} set={(nightAudio) => setSettings({ nightAudio })} />
-            <Flip name="Find links ahead of time" hint="ani-cli looks for the likely next episode early, so it starts at once." on={s().prefetch} set={(prefetch) => setSettings({ prefetch })} />
+            <Flip name="Night audio" hint="Keeps speech clear and loud scenes quiet." on={s().nightAudio} set={(nightAudio) => setSettings({ nightAudio })} />
+            <Flip name="Get the next episode ready" hint="ani-cli looks for it early, so it starts at once." on={s().prefetch} set={(prefetch) => setSettings({ prefetch })} />
           </Group>
 
           <Group id="subtitles" beside={<Preview />}>
@@ -58,27 +58,27 @@ export default function Settings() {
             <Row name="Height"><Slide label="Height from the bottom" min={0} max={30} step={1} value={s().subs.lift} text={`${s().subs.lift}%`} set={(lift) => setSettings({ subs: { lift } })} /></Row>
             <Row name="Colour"><Seg label="Colour" value={s().subs.color} options={[["yellow", "Yellow"], ["white", "White"]]} pick={(color) => setSettings({ subs: { color } })} /></Row>
             <Row name="Lettering"><Seg label="Lettering" value={s().subs.font} options={[["fansub", "Fansub"], ["interface", "Same as the app"]]} pick={(font) => setSettings({ subs: { font } })} /></Row>
-            <Row name="Timing" hint="For files that run early or late. Positive shows lines later."><Slide label="Timing" min={-5} max={5} step={0.1} value={s().subs.delay} text={s().subs.delay ? `${s().subs.delay > 0 ? "+" : "−"}${Math.abs(s().subs.delay).toFixed(1)} s` : "On time"} set={(delay) => setSettings({ subs: { delay: Math.round(delay * 10) / 10 } })} /></Row>
-            <Flip name="Signs and lyrics" hint="Translations of writing on screen, at the top of the picture." on={s().subs.signs} set={(signs) => setSettings({ subs: { signs } })} />
+            <Row name="Timing" hint="If lines come too early, move this to the right."><Slide label="Timing" min={-5} max={5} step={0.1} value={s().subs.delay} text={s().subs.delay ? `${s().subs.delay > 0 ? "+" : "−"}${Math.abs(s().subs.delay).toFixed(1)} s` : "On time"} set={(delay) => setSettings({ subs: { delay: Math.round(delay * 10) / 10 } })} /></Row>
+            <Flip name="Signs and songs" hint="Translations of writing on screen, at the top of the picture." on={s().subs.signs} set={(signs) => setSettings({ subs: { signs } })} />
           </Group>
 
           <Group id="spoilers">
             <Flip name="Hide spoilers" hint="Covers titles, pictures and descriptions of episodes you haven’t watched, and lines you haven’t reached." on={s().hideSpoilers} set={(hideSpoilers) => setSettings({ hideSpoilers })} />
-            <Flip name="Episode labels" hint="Marks filler and recap episodes. Off, because it gives away what is coming." on={s().episodeLabels} set={(episodeLabels) => setSettings({ episodeLabels })} />
+            <Flip name="Episode labels" hint="Marks filler and recap episodes. That can give away what is coming." on={s().episodeLabels} set={(episodeLabels) => setSettings({ episodeLabels })} />
           </Group>
 
           <Downloads />
 
           <Group id="appearance">
             <Row name="Theme"><Seg label="Theme" value={s().theme} options={[["system", "Same as this computer"], ["dark", "Dark"], ["light", "Light"]]} pick={(theme) => setSettings({ theme })} /></Row>
-            <Row name="Titles" hint="Which name of a show comes first."><Seg label="Titles" value={s().titleLang} options={[["english", "English"], ["romaji", "Romaji"]]} pick={(titleLang) => setSettings({ titleLang })} /></Row>
+            <Row name="Titles" hint="Romaji is the Japanese name in Latin letters."><Seg label="Titles" value={s().titleLang} options={[["english", "English"], ["romaji", "Romaji"]]} pick={(titleLang) => setSettings({ titleLang })} /></Row>
           </Group>
 
           <Tools />
 
           <Group id="data">
             <Flip name="Share history with ani-cli" hint="Episodes you finish here show up in ani-cli’s own history, and the other way round." on={s().syncHistory} set={(syncHistory) => setSettings({ syncHistory })} />
-            <Row name="Bring in a list" hint="From any public AniList profile."><a class="btn small" href="/library?import">Import from AniList</a></Row>
+            <Row name="Your AniList" hint="Copies in the lists of any public profile."><a class="btn small" href="/library?import">Import from AniList</a></Row>
           </Group>
 
           <Group id="about">
@@ -203,7 +203,7 @@ function Downloads() {
   const chosen = (e: Event) => { const dir = (e as CustomEvent<string | null>).detail; if (dir && dir !== settings().downloadDir) save(dir).then(() => toast("New downloads go there."), (x) => toast(told(x))); };
   addEventListener("serifu:folder", chosen);
   onCleanup(() => removeEventListener("serifu:folder", chosen));
-  const dir = () => settings().downloadDir || space()?.dir || "~/Movies/Serifu";
+  const dir = () => settings().downloadDir || space()?.dir || "";
   return (
     <Group id="downloads">
       <Row name="Quality" hint="What one press on a download button takes. Smaller files arrive sooner.">
@@ -254,7 +254,7 @@ function Tools() {
           </>
         )}
       </Show>
-      <Row name="Where ani-cli is" hint="Leave it empty to find it by itself." wide><Path label="Path to ani-cli" value={settings().aniCliPath} placeholder="Found by itself" save={async (aniCliPath) => { await put({ aniCliPath }); setDoctor(await api.doctor()); }} /></Row>
+      <Row name="Where ani-cli is" hint="Leave it empty and Serifu finds it by itself." wide><Path label="Path to ani-cli" value={settings().aniCliPath} placeholder="Found by itself" save={async (aniCliPath) => { await put({ aniCliPath }); setDoctor(await api.doctor()); }} /></Row>
     </Group>
   );
 }

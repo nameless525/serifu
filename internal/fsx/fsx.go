@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"serifu/internal/host"
 )
 
 // WriteAtomic replaces path in one step, so a crash of Serifu never leaves half a file.
@@ -44,7 +47,7 @@ func write(path string, data []byte, mode os.FileMode, sync bool) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	return host.Replace(f.Name(), path)
 }
 
 func ReadJSON(path string, v any) error {
@@ -55,21 +58,44 @@ func ReadJSON(path string, v any) error {
 	return json.Unmarshal(data, v)
 }
 
+// reserved are names that Windows takes for devices, whatever comes after a dot.
+var reserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.|$)`)
+
 // SafeName makes a title usable as a file name on any system.
 func SafeName(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if strings.ContainsRune(`<>:"/\|?*`, r) || unicode.IsControl(r) {
+		if strings.ContainsRune(`<>:"/\|?*`, r) || unicode.IsControl(r) || r == utf8.RuneError {
 			return '_'
 		}
 		return r
 	}, s)
-	s = strings.Trim(s, " .")
-	for len(s) > 120 {
-		_, n := utf8.DecodeLastRuneInString(s)
-		s = s[:len(s)-n]
-	}
-	if s = strings.Trim(s, " ."); s == "" {
+	if s = strings.Trim(cut(strings.Trim(s, " ."), 120), " ."); s == "" {
 		return "untitled"
 	}
+	if reserved.MatchString(s) {
+		return "_" + s
+	}
 	return s
+}
+
+// cut leaves whole letters of s, at most n bytes.
+func cut(s string, n int) string {
+	for len(s) > n {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	return s
+}
+
+// Shorten makes the name of a file fit into n bytes. What tells episodes apart is at its end, so it
+// loses the end of the title.
+func Shorten(name string, n int) string {
+	if len(name) <= n {
+		return name
+	}
+	at := strings.LastIndex(name, " Episode ")
+	if at < 0 || len(name)-at > n/2 {
+		at = len(name) - len(filepath.Ext(name))
+	}
+	return strings.TrimRight(cut(name[:at], max(n-len(name)+at, 1)), " .") + name[at:]
 }

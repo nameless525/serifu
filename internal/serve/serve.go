@@ -108,7 +108,7 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	}
 	port = ln.Addr().(*net.TCPAddr).Port
 
-	o := server.Options{Version: c.Version, Demo: c.Demo, Port: port, Assets: web.Files(), Window: c.Window}
+	o := server.Options{Version: c.Version, Demo: c.Demo, Port: port, Assets: web.Files(), Window: c.Window, ChooseFolder: host.Chooser()}
 	if c.DevPort > 0 {
 		o.ExtraPorts = []int{c.DevPort}
 	}

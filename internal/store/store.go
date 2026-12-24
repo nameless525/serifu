@@ -126,6 +126,15 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 
+// ReadSettings reads the settings in dir and changes nothing there.
+func ReadSettings(dir string) model.Settings {
+	s := Defaults()
+	if fsx.ReadJSON(filepath.Join(dir, "settings.json"), &s) != nil {
+		s = Defaults()
+	}
+	return Clean(s)
+}
+
 func load[T any](dir, name string, v *T) {
 	path := filepath.Join(dir, name)
 	data, err := os.ReadFile(path)

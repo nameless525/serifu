@@ -123,7 +123,10 @@ func (d *Driver) quick(script string) bool {
 	return os.Getenv("SERIFU_PLAIN") != "1" && !d.shelf().distrusts(script)
 }
 
-func (d *Driver) shelf() shelf { return shelf{filepath.Join(d.Store.Dir(), "pages")} }
+// shed is where stand-ins are kept that are not made anew for each run.
+func (d *Driver) shed() string { return filepath.Join(d.Store.Dir(), StandIns) }
+
+func (d *Driver) shelf() shelf { return shelf{filepath.Join(d.Store.Dir(), Pages)} }
 
 // look waits for a place and searches once. The result is never nil: it may hold the list of
 // episodes even when the episode itself was not found.
@@ -158,7 +161,7 @@ func (d *Driver) search(ctx context.Context, script string, q Query, quick bool,
 		names = append([]string{p.Query}, names...)
 	}
 	queries := searchable(names)
-	a := runArgs{mode: q.Mode, env: []string{"ANI_CLI_PLAYER=debug"}, quick: quick, stand: quick, spotted: q.Spotted}
+	a := runArgs{mode: q.Mode, env: []string{"ANI_CLI_PLAYER=debug"}, quick: quick, stand: quick, spotted: q.Spotted, shed: d.shed()}
 	if quick {
 		a.env = append(a.env, "LC_ALL=C") // sed and grep are slow with anything else, and the bytes are the same
 		if !q.Fresh {

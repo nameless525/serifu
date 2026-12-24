@@ -1,0 +1,5 @@
+#!/bin/sh
+# The menu and the icons are read from caches. Without these tools there are none to renew.
+set -e
+command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true

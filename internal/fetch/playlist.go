@@ -32,9 +32,10 @@ type piece struct {
 	n    int // its place in the track
 	of   *track
 	file string
-	have int64 // bytes of it on disk
-	best int64 // the most there ever were
-	size int64 // of the whole piece, when the server has said
+	k    []byte // what is at key
+	have int64  // bytes of it on disk
+	most int64  // that there ever were
+	size int64  // of the whole piece, once the server has said
 	etag string
 	twin int64 // the size it had when nobody could say whether that was all
 	pad  int   // bytes to leave out at the start: a picture that a transport stream hides behind

@@ -369,10 +369,15 @@ type Settings struct {
 	SyncHistory     bool        `json:"syncHistory"`
 }
 
+// Window is what the server does for a page in a window of ours: it saves pictures, and may choose folders.
+type Window struct {
+	Folder bool `json:"folder"`
+}
+
 type Boot struct {
 	Version  string   `json:"version"`
 	Demo     bool     `json:"demo"`
-	Window   bool     `json:"window,omitempty"`
+	Window   *Window  `json:"window,omitempty"` // nil in a browser, and where the app does this itself
 	Settings Settings `json:"settings"`
 	Doctor   Doctor   `json:"doctor"`
 	Home     *Home    `json:"home,omitempty"`

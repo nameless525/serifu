@@ -7,6 +7,7 @@ import { setRoom } from "../lib/state";
 import { plural } from "../lib/time";
 import { Empty, Failed, LongPosters, Pick, PosterBones, type Option } from "../ui/bits";
 import { CloseIcon } from "../ui/icons";
+import Suggest from "../ui/Suggest";
 import "./browse.css";
 
 const GENRES = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Romance", "Sci-Fi", "Slice of Life", "Mystery", "Supernatural", "Thriller", "Horror", "Sports", "Psychological", "Mecha", "Music", "Mahou Shoujo"];
@@ -154,9 +155,10 @@ export default function Browse() {
       <section aria-label="Results" class="results" classList={{ old: !!shown() && !live.data() }} aria-busy={!live.data() && !live.error()}>
         <Show when={shown()} fallback={<Show when={live.error()} fallback={<PosterBones rows={3} />}>{(e) => <Failed error={e()} retry={live.refetch} />}</Show>}>
           <Show when={items().length} fallback={
-            <Empty say="Nothing matches all of that.">
-              <div class="acts"><Show when={extra()}>{(x) => <button class="btn small" onClick={() => change(x()[1])}>{x()[0]}</button>}</Show><Show when={touched()}><button class="btn small" onClick={clear}>Clear everything</button></Show></div>
-            </Empty>}>
+            <><Empty say={get("q") && !KEYS.some(get) && !genres().length ? "No show by that name." : "Nothing matches all of that."}>
+              <Show when={get("q")}><p>Another spelling may help. The original Japanese name works too.</p></Show>
+              <div class="acts"><Show when={extra()}>{(x) => <button class="btn small" onClick={() => change(x()[1])}>{x()[0]}</button>}</Show><Show when={[...params().keys()].filter((k) => k !== "sort").length > 1}><button class="btn small" onClick={clear}>Clear everything</button></Show></div>
+            </Empty><Suggest /></>}>
             <LongPosters items={items()} />
           </Show>
         </Show>

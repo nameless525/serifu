@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.serifu.Serifu</id>
+  <name>Serifu</name>
+  <summary>Watch anime, and find any line you have heard</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="app.serifu"><name>Serifu</name></developer>
+  <description>
+    <p>Serifu reads the subtitles, so it knows what is said and when. The scrubber shows where people talk, a search finds a line from anything you have watched, and coming back to an episode shows the last thing you heard.</p>
+    <p>Episodes can be downloaded and then need no internet. Nothing is given away about episodes you haven't seen.</p>
+  </description>
+  <launchable type="desktop-id">serifu.desktop</launchable>
+  <icon type="stock">serifu</icon>
+  <categories><category>AudioVideo</category><category>Video</category></categories>
+  <content_rating type="oars-1.1"/>
+  <provides><binary>serifu</binary></provides>
+  <releases><release version="VERSION" date="DATE"/></releases>
+</component>

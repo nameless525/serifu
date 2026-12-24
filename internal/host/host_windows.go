@@ -15,7 +15,10 @@ import (
 	"unsafe"
 )
 
-const Exe = ".exe"
+const (
+	Exe     = ".exe"
+	MaxPath = syscall.MAX_PATH - 1
+)
 
 // Only administrators and developers may make them here.
 const Symlinks = false

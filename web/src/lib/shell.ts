@@ -1,14 +1,17 @@
-/** The page's side of the Mac app (spec, section 12). Only fetched there. */
+/** The page's side of the app, and the keys of its menus where there are none (spec, sections 12 and 15). Fetched after the first page. */
 import { closeSheets, openShortcuts, togglePalette } from "../App";
 import { api } from "./api";
-import { heldPlayer, tell } from "./app";
+import { alone, heldPlayer, inApp, tell } from "./app";
+import { Batch } from "./batch";
+import { commandOf, type Place } from "./keys";
+import { os } from "./platform";
 import { back, navigate } from "./router";
 import { flushSettings, on } from "./state";
-import type { Download } from "./types";
 
 const root = document.documentElement;
+const place: Place = !inApp ? (alone ? "window" : "tab") : os === "mac" ? "menus" : "app";
 
-/* ---------- the top of the window ---------- */
+/* ---------- the top of the window, on a Mac ---------- */
 const STRIP = 56;
 /** What can be pressed or marked. The big picture on Home is a link too, but up here it is the window's title bar. */
 const TAKEN = "a:not(.still), button, input, select, textarea, label, summary, canvas, [role=slider], [contenteditable], .p-subs .voice";
@@ -39,8 +42,10 @@ function strip() {
 }
 
 /* ---------- colour ---------- */
+/** What the window around the page should look like: said to the app, or left for a browser to find. */
 function room() {
   const c = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+  const bar = document.querySelector<HTMLMetaElement>("meta[name=theme-color]");
   let last = "";
   let timer = 0;
   const say = () => {
@@ -49,27 +54,31 @@ function room() {
     const bg = "#" + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, "0")).join("");
     const dark = root.dataset.theme !== "light";
     if (last === (last = bg + dark)) return;
-    tell({ type: "room", bg, dark });
+    if (inApp) tell({ type: "room", bg, dark });
+    else if (bar) bar.content = bg;
   };
   // The colour eases for 420 ms. What it ends on is what counts.
   new MutationObserver(() => { clearTimeout(timer); timer = window.setTimeout(say, 500); }).observe(root, { attributeFilter: ["style", "data-theme"] });
   say();
 }
 
-/* ---------- downloads on the Dock icon ---------- */
+/* ---------- downloads on the Dock icon, or as a bar on the taskbar ---------- */
 function badge() {
-  const going = new Set<string>();
-  let n = 0;
-  const put = (d: Download) => { if (d.state === "queued" || d.state === "finding" || d.state === "downloading") going.add(d.key); else going.delete(d.key); };
-  const say = () => { if (going.size !== n) tell({ type: "badge", n: (n = going.size) }); };
-  const all = () => api.downloads().then((l) => { going.clear(); l.forEach(put); say(); }, () => {});
-  on("download", (e) => { put(e.item); say(); });
-  on("download-gone", (e) => { going.delete(e.key); say(); });
-  on("library", () => { if (going.size) void all(); }); // also sent when the server is back
+  const b = new Batch();
+  let last = "0";
+  const say = () => {
+    const part = place === "app" ? b.part : undefined;
+    const now = b.n && part ? `${b.n} ${part}` : `${b.n}`;
+    if (now !== last) { last = now; tell({ type: "badge", n: b.n, part }); }
+  };
+  const all = () => api.downloads().then((l) => { b.all(l); say(); }, () => {});
+  on("download", (e) => { b.put(e.item); say(); });
+  on("download-gone", (e) => { b.drop(e.key); say(); });
+  on("library", () => { if (b.n) void all(); }); // also sent when the server is back
   void all();
 }
 
-/* ---------- menus ---------- */
+/* ---------- menus and their keys ---------- */
 const go = (path: string) => () => { closeSheets(); void navigate(path); };
 const does: Record<string, () => void> = {
   search: togglePalette,
@@ -78,16 +87,26 @@ const does: Record<string, () => void> = {
   shortcuts: openShortcuts,
 };
 
-export function startShell() {
-  strip();
-  room();
-  badge();
-  addEventListener("serifu:do", (e) => {
-    const name = (e as CustomEvent<string>).detail;
-    const p = heldPlayer();
-    if (!p || !(name in p.does)) return does[name]?.();
-    // A sheet over the player has the keys, and so the menus, to itself.
-    if (!document.querySelector("dialog[open]")) p.does[name]!();
+function run(name: string) {
+  const p = heldPlayer();
+  if (!p || !(name in p.does)) return does[name]?.();
+  // A sheet over the player has the keys, and so the menus, to itself.
+  if (!document.querySelector("dialog[open]")) p.does[name]!();
+}
+
+function keys() {
+  addEventListener("keydown", (e) => {
+    const name = !e.defaultPrevented && commandOf(e, place, os === "mac");
+    if (name) { e.preventDefault(); run(name); }
   });
+}
+
+export function startShell() {
+  if (alone) room();
+  if (place !== "menus") keys();
+  if (!inApp) return;
+  if (place === "menus") strip();
+  badge();
+  addEventListener("serifu:do", (e) => run((e as CustomEvent<string>).detail));
   window.serifuLeave = () => Promise.all([flushSettings(), heldPlayer()?.leave()]);
 }

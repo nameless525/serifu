@@ -58,6 +58,8 @@ type Options struct {
 	Port    int
 	// Window says that the page is in a window of ours that can't save pictures or choose folders.
 	Window bool
+	// ChooseFolder asks for a folder. nil where there is nothing to ask with.
+	ChooseFolder func(ctx context.Context, dir string) (string, error)
 	// ExtraPorts are other local ports the page may be served from, for a Vite proxy.
 	ExtraPorts []int
 
@@ -165,6 +167,10 @@ func (s *Server) routes() {
 	h("GET /api/doctor", func(w http.ResponseWriter, r *http.Request) error { return reply(w, s.Doctor.Check(r.Context())) })
 	h("POST /api/ani-cli/install", s.postInstall)
 	h("GET /api/events", s.getEvents)
+	if s.Window {
+		h("POST /api/pictures", s.postPicture)
+		h("POST /api/folder", s.postFolder)
+	}
 	h("/api/", func(w http.ResponseWriter, r *http.Request) error {
 		return model.Err("not_found", "There is nothing here.", "")
 	})

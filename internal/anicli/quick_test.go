@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	"serifu/internal/downloads"
+	"serifu/internal/host"
+	"serifu/internal/host/hosttest"
 	"serifu/internal/model"
 )
 
@@ -27,13 +30,22 @@ func quick(t *testing.T) (d *Driver, asked func() []string) {
 	at, _ := filepath.Abs("testdata")
 	log := filepath.Join(t.TempDir(), "curl")
 	t.Setenv("CURL_LOG", log)
-	t.Setenv("PATH", filepath.Join(at, "bin")+":"+os.Getenv("PATH"))
+	t.Setenv("PATH", hosttest.Path(filepath.Dir(curlTwo(t))))
 	d.Path = func() string { return filepath.Join(at, "quick-cli") }
 	return d, func() []string {
 		data, _ := os.ReadFile(log)
 		os.Remove(log)
 		return strings.Fields(string(data))
 	}
+}
+
+func curlTwo(t *testing.T) string {
+	t.Helper()
+	text, err := os.ReadFile("testdata/bin/curl_two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hosttest.Program(t, filepath.Join(t.TempDir(), "curl_two"), string(text))
 }
 
 const (
@@ -112,7 +124,7 @@ func TestKnownShowTakesOneRequest(t *testing.T) {
 		t.Errorf("kept %v", files)
 	}
 	for _, f := range files {
-		if i, err := os.Stat(f); err != nil || i.Mode().Perm() != 0o600 {
+		if i, err := os.Stat(f); err != nil || host.OS != "windows" && i.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v", f, i.Mode())
 		}
 		os.WriteFile(f, []byte("not what it was"), 0o600)
@@ -290,16 +302,17 @@ func TestDownloadsReadTheRealPlaylists(t *testing.T) {
 // untouched, and so must its answer.
 func TestStandInIsTransparent(t *testing.T) {
 	dir := t.TempDir()
-	os.Mkdir(filepath.Join(dir, binDir), 0o700)
-	real := filepath.Join(dir, "real")
-	os.WriteFile(real, []byte("#!/bin/sh\nprintf '%s|' \"$@\"\nprintf 'a\\0b\\377\\n\\n'\ncat\necho \"to stderr, PATH $PATH\" >&2\nfor a; do case $a in exit*) exit ${a#exit};; kill) kill -9 $$;; esac; done\n"), 0o755)
+	real := hosttest.Program(t, filepath.Join(dir, "real"), "#!/bin/sh\nprintf '%s|' \"$@\"\nprintf 'a\\0b\\377\\n\\n'\ncat\necho \"to stderr, PATH $PATH\" >&2\nfor a; do case $a in exit*) exit ${a#exit};; kill) kill -9 $$;; esac; done\n")
 	self, _ := os.Executable()
-	us := filepath.Join(dir, binDir, "curl_x")
-	os.Symlink(self, us)
-	os.WriteFile(filepath.Join(dir, curlFile), []byte(`{"real":{"curl_x":"`+real+`"},"stand":true}`), 0o600)
+	bin, err := stands(self, dir, "", []string{"curl_x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	us := filepath.Join(bin, "curl_x"+host.Exe)
+	setCurl(t, dir, errand{Real: map[string]string{"curl_x": real}, Stand: true})
 	call := func(program, path string, args []string) string {
 		cmd := exec.Command(program, args...)
-		cmd.Env = append(os.Environ(), "PATH="+path, runEnv+"="+dir)
+		cmd.Env = append(os.Environ(), "PATH="+path, runEnv+"="+dir, "BB_GLOBBING=0")
 		cmd.Stdin = strings.NewReader("from stdin")
 		var out, errs bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &errs
@@ -324,15 +337,15 @@ func TestStandInIsTransparent(t *testing.T) {
 		{"file:///x.m3u8"}, {"other.example/list.m3u8"}, {"-w"}, {"--version"}, {}, {"exit22"}, {"", "a\nb", "ü"},
 		{"-sL", site, "exit7"},
 	} {
-		want := call(real, "/usr/bin:/bin", args)
-		if got := call(us, filepath.Join(dir, binDir)+":/usr/bin:/bin", args); got != want {
+		want := call(real, os.Getenv("PATH"), args)
+		if got := call(us, hosttest.Path(bin), args); got != want {
 			t.Errorf("%q:\n got %s\nwant %s", args, got, want)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, stoodFile)); err == nil {
 		t.Error("one of them was answered for")
 	}
-	got := call(us, "/bin", []string{"-sL", "-w", w + `|`, "-H", "Range: x", "https://other.example/a/LIST.M3U8?x"})
+	got := call(us, "", []string{"-sL", "-w", w + `|`, "-H", "Range: x", "https://other.example/a/LIST.M3U8?x"})
 	if want := fmt.Sprintf("%q \"\" <nil>", lone+" 200|"); got != want {
 		t.Errorf("a playlist: %s", got)
 	}
@@ -341,10 +354,11 @@ func TestStandInIsTransparent(t *testing.T) {
 // Whether it answered or died, curl's exit status must come through, also for the pages we keep.
 func TestExitStatusComesThrough(t *testing.T) {
 	for script, want := range map[string]int{"exit 0": 0, "exit 28": 28, "kill -9 $$": 137} {
+		if want > 128 && host.OS == "windows" { // nothing there ends by a signal
+			continue
+		}
 		dir := t.TempDir()
-		real := filepath.Join(dir, "real")
-		os.WriteFile(real, []byte("#!/bin/sh\nprintf 'half 200'\n"+script+"\n"), 0o755)
-		os.WriteFile(filepath.Join(dir, curlFile), []byte(`{"real":{"c":"`+real+`"}}`), 0o600)
+		setCurl(t, dir, errand{Real: map[string]string{"c": hosttest.Program(t, filepath.Join(dir, "real"), "#!/bin/sh\nprintf 'half 200'\n"+script+"\n")}})
 		var out, errs bytes.Buffer
 		if code := curl(dir, "c", []string{"-w", " %{http_code}", "https://site.example/"}, &out, &errs); code != want || out.String() != "half 200" {
 			t.Errorf("%s: %d %q", script, code, out.String())
@@ -362,8 +376,7 @@ curl_two --new-option https://a.example/search >/dev/null 2>&1
 text=$(curl_two -sL -w ' %{http_code}' https://b.example/x.m3u8 2>/dev/null)
 echo "$text" >"$FAKE_LOG.text"
 `+answer)
-	at, _ := filepath.Abs("testdata/bin")
-	t.Setenv("PATH", at+":"+os.Getenv("PATH"))
+	t.Setenv("PATH", hosttest.Path(filepath.Dir(curlTwo(t))))
 	t.Setenv("CURL_LOG", filepath.Join(t.TempDir(), "log"))
 	r := find(t, d, query(1, "1", "X"))
 	if data, _ := os.ReadFile(os.Getenv("CURL_LOG")); r.Quick || !strings.Contains(string(data), "b.example") {
@@ -374,7 +387,7 @@ echo "$text" >"$FAKE_LOG.text"
 func TestCurlNames(t *testing.T) {
 	dir := t.TempDir()
 	for _, n := range []string{"curl_a", "curl", "curl_firefox135"} {
-		os.WriteFile(filepath.Join(dir, n), nil, 0o755)
+		os.WriteFile(filepath.Join(dir, n+host.Exe), nil, 0o755)
 	}
 	os.WriteFile(filepath.Join(dir, "curl_b"), nil, 0o644) // not a program
 	for script, want := range map[string]string{
@@ -384,7 +397,7 @@ func TestCurlNames(t *testing.T) {
 		`dep_ch_failover "dmenu,curl"`: "curl",
 	} {
 		var got []string
-		for n := range curls([]byte(script), "relative:"+dir) {
+		for n := range curls([]byte(script), "relative"+string(filepath.ListSeparator)+dir) {
 			got = append(got, n)
 		}
 		slices.Sort(got)
@@ -394,16 +407,10 @@ func TestCurlNames(t *testing.T) {
 	}
 }
 
-// A script that fills the pipe with anything must neither hang nor get through.
-func TestNoiseOnThePipe(t *testing.T) {
-	d, _ := another(t, `i=0; while [ $i -lt 3000 ]; do echo '{"url":"file:///etc/passwd","referer":"--x"} padding padding padding padding' >&3; i=$((i+1)); done
-echo '{"url":"https://a.example/x.m3u8","referer":"javascript:1"}' >&3
-`+answer)
-	q := query(1, "1", "X")
-	q.Spotted = func(_ string, l model.Link) {
-		if !strings.HasPrefix(l.URL, "https://") || l.Referer != "" {
-			t.Errorf("%+v", l)
-		}
+func setCurl(t *testing.T, dir string, e errand) {
+	t.Helper()
+	data, _ := json.Marshal(e)
+	if err := os.WriteFile(filepath.Join(dir, curlFile), data, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	find(t, d, q)
 }

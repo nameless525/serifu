@@ -1,0 +1,9 @@
+# Under Wayland some browsers name Serifu's window after its address. This gives that name the right icon.
+[Desktop Entry]
+Type=Application
+Name=Serifu
+Exec=serifu
+Icon=serifu
+Terminal=false
+NoDisplay=true
+StartupWMClass=chrome-127.0.0.1__-Default

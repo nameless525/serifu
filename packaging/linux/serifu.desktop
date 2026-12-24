@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Serifu
+GenericName=Anime player
+Comment=Watch anime, and find any line you have heard
+Exec=serifu
+Icon=serifu
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=anime;episodes;subtitles;ani-cli;
+StartupNotify=true
+StartupWMClass=serifu

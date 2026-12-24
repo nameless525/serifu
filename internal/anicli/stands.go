@@ -10,8 +10,15 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"serifu/internal/host"
+)
+
+// The folders in the library that belong to this package.
+const (
+	Pages    = "pages"
+	StandIns = "stand-ins"
 )
 
 const (
@@ -25,6 +32,8 @@ const (
 // busybox has not, and gives up on that quietly.
 var shortcuts = map[string]string{tput: "#!/bin/sh\nexit 1\n"}
 
+var making sync.Mutex // held while the lasting ones are looked at or made
+
 // stands makes our program answer under these names, in a directory that nothing else is in. Links cost
 // nothing, so each run gets its own. Where only copies will do there is one set in shed for all of them.
 func stands(self, dir, shed string, names []string) (bin string, err error) {
@@ -32,6 +41,8 @@ func stands(self, dir, shed string, names []string) (bin string, err error) {
 	if host.Symlinks || shed == "" {
 		return bin, fill(self, bin, names)
 	}
+	making.Lock()
+	defer making.Unlock()
 	i, err := os.Stat(self)
 	if err != nil {
 		return "", err

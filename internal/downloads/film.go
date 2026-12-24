@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"serifu/internal/host"
 )
 
 // Film is what ffmpeg says about a video file.
@@ -23,6 +25,9 @@ type Film struct {
 	hevc    bool
 	odd     bool // Safari would not play it as it is
 }
+
+// HEVC says how the picture is packed. Look finds out, and it is not kept.
+func (f Film) HEVC() bool { return f.hevc }
 
 const (
 	lookLimit = 10 * time.Second
@@ -50,7 +55,9 @@ func Look(ctx context.Context, ffmpeg, file string) (f Film, ok bool) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, lookLimit)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, ffmpeg, reading(file)...).CombinedOutput() // it always fails, for want of an output
+	cmd := exec.CommandContext(ctx, ffmpeg, reading(file)...)
+	host.Quiet(cmd)
+	out, _ := cmd.CombinedOutput() // it always fails, for want of an output
 	return readLook(string(out))
 }
 
@@ -90,9 +97,11 @@ func Fit(ctx context.Context, ffmpeg, file string) *Film {
 		if f.hevc {
 			args = append(args, "-tag:v", "hvc1")
 		}
-		out, err := exec.CommandContext(ctx, ffmpeg, append(args, "-movflags", "+faststart", "-f", "mp4", fitted)...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, ffmpeg, append(args, "-movflags", "+faststart", "-f", "mp4", fitted)...)
+		host.Quiet(cmd)
+		out, err := cmd.CombinedOutput()
 		if err == nil {
-			err = os.Rename(fitted, file)
+			err = host.Replace(fitted, file)
 		}
 		if err != nil {
 			slog.Warn("could not fit a download for Safari", "file", file, "err", err, "ffmpeg", strings.TrimSpace(string(out)))
@@ -109,6 +118,7 @@ func Text(ctx context.Context, ffmpeg, file string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, textLimit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, ffmpeg, append(reading(file), "-v", "error", "-map", "0:s:0", "-f", "webvtt", "-")...)
+	host.Quiet(cmd)
 	var problem bytes.Buffer
 	cmd.Stderr = &problem
 	out, err := cmd.StdoutPipe()

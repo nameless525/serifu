@@ -2,7 +2,11 @@ VERSION ?= 0.4.0
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PREFIX ?= $(HOME)/.local
 
-.PHONY: all web build dev demo check test install app app-only app-types install-app
+# Everything built for an app or a package goes in here. Set it to build elsewhere: make app DIST=/some/folder
+DIST ?= dist
+
+.PHONY: all web build dev demo check test install app app-only app-types install-app \
+	packages parts fetch-parts windows mac linux dmg deb appimage
 
 all: web build
 
@@ -48,7 +52,7 @@ install: all
 
 SWIFT := $(wildcard app/*.swift)
 SWIFTFLAGS := -swift-version 5 -target $(shell uname -m)-apple-macos14.0
-PARTS := dist/parts
+PARTS := $(DIST)/parts
 STAGE := $(PARTS)/bundle
 SHELL_BIN := $(PARTS)/Serifu$(if $(DEBUG),-debug)
 
@@ -78,8 +82,8 @@ app-only: $(SHELL_BIN) $(PARTS)/Serifu.icns
 	install -m 644 $(PARTS)/Serifu.icns $(STAGE)/Contents/Resources/Serifu.icns
 	codesign --force --sign - --identifier app.serifu.mac.server $(STAGE)/Contents/Helpers/serifu
 	codesign --force --sign - $(STAGE)
-	$(call put-app,$(STAGE),dist/Serifu.app)
-	@echo "Built dist/Serifu.app, version $(VERSION)."
+	$(call put-app,$(STAGE),$(DIST)/Serifu.app)
+	@echo "Built $(DIST)/Serifu.app, version $(VERSION)."
 
 $(SHELL_BIN): $(SWIFT) Makefile
 	install -d $(PARTS)
@@ -100,4 +104,131 @@ app-types:
 	else echo "No Swift here, so the Mac app is not checked."; fi
 
 install-app: app
-	$(call put-app,dist/Serifu.app,/Applications/Serifu.app)
+	$(call put-app,$(DIST)/Serifu.app,/Applications/Serifu.app)
+
+# ---- Packages to send to someone. docs/PACKAGING.md says how a release is made.
+#
+# `make packages` makes what this computer can: a Mac makes all but the AppImage, Linux all but the dmg.
+# The page is taken as it was last built. What is built stands in $(PACKAGES), with nothing else in it.
+
+PACKAGES := $(DIST)/packages
+PACK := go run ./packaging/pack
+ART := $(PARTS)/art
+WIN := $(PARTS)/windows
+MAC := $(PARTS)/mac
+DEB := $(PARTS)/deb
+APPDIR := $(PARTS)/Serifu.AppDir
+FFMPEG := $(PARTS)/ffmpeg
+ON := $(shell uname)
+PACKAGE_BUILD := CGO_ENABLED=0 go build -trimpath
+LICENCES := encode-sans solid-js hls.js Go
+
+packages: windows deb $(if $(filter Darwin,$(ON)),dmg,appimage)
+	$(PACK) sizes $(PACKAGES)/*
+
+# ani-cli and the pieces listed in packaging/parts.txt, and the pictures.
+parts:
+	$(PACK) parts $(PARTS)
+	go run ./packaging/draw $(ART)
+
+# The ffmpegs that the last good run of the workflow built. They take minutes to make.
+fetch-parts:
+	rm -rf $(PARTS)/fetched
+	gh run download $$(gh run list $(REPO) --workflow packages.yml --status success -L 1 --json databaseId --jq '.[0].databaseId') $(REPO) -n ffmpeg -D $(PARTS)/fetched
+	install -d $(FFMPEG)
+	cp -R $(PARTS)/fetched/* $(FFMPEG)/
+	rm -rf $(PARTS)/fetched
+REPO = $(if $(GH_REPO),-R $(GH_REPO))
+
+$(FFMPEG)/%:
+	packaging/ffmpeg/build.sh $* $(FFMPEG)/$*.new
+	rm -rf $@ && mv $(FFMPEG)/$*.new $@
+.PRECIOUS: $(FFMPEG)/%
+
+# makensis on a Mac falls over without a UTF-8 locale.
+windows: parts | $(FFMPEG)/windows-amd64
+	rm -rf $(WIN) "$(PACKAGES)/Serifu for Windows.zip"
+	install -d $(WIN)/stage/tools $(PACKAGES)
+	go run ./packaging/winres -version $(VERSION) -icon $(ART)/Serifu.ico -o cmd/serifu-app/rsrc_windows_amd64.syso
+	GOOS=windows GOARCH=amd64 $(PACKAGE_BUILD) -ldflags '$(LDFLAGS) -H windowsgui' -o $(WIN)/stage/Serifu.exe ./cmd/serifu-app; \
+		s=$$?; rm -f cmd/serifu-app/rsrc_windows_amd64.syso; exit $$s
+	install -m 755 $(PARTS)/ani-cli $(PARTS)/busybox.exe $(FFMPEG)/windows-amd64/ffmpeg.exe $(WIN)/stage/tools
+	$(PACK) licences $(WIN)/stage/Licences.txt $(PARTS) ffmpeg GPL-3 GPL-2 $(LICENCES) go-webview2
+	$(PACK) programs $(WIN)/stage
+	LC_ALL=$(if $(filter Darwin,$(ON)),en_US,C).UTF-8 makensis -V2 -WX -DVERSION=$(VERSION) -DSTAGE=$(abspath $(WIN)/stage) -DART=$(abspath $(ART)) \
+		-DWEBVIEW=$(abspath $(PARTS)/webview2.exe) "-DOUT=$(abspath $(WIN))/Serifu Setup.exe" packaging/windows/installer.nsi
+	sed 's/$$/\r/' "packaging/windows/How to install.txt" > "$(WIN)/How to install.txt"
+	$(PACK) zip "$(PACKAGES)/Serifu for Windows.zip" "$(WIN)/Serifu Setup.exe" "$(WIN)/How to install.txt"
+
+# Both kinds of Mac in one app, and its signature must hold after the app was copied out of the image.
+dmg: parts $(PARTS)/Serifu.icns | $(FFMPEG)/darwin-universal
+	rm -rf $(MAC) "$(PACKAGES)/Serifu for Mac.dmg"
+	install -d $(MAC)/arm64 $(MAC)/amd64 $(MAC)/image/.background $(PACKAGES)
+	for a in arm64 amd64; do \
+		GOOS=darwin GOARCH=$$a $(PACKAGE_BUILD) -ldflags '$(LDFLAGS)' -o $(MAC)/$$a/server ./cmd/serifu && \
+		swiftc -O -wmo -swift-version 5 -target $$(echo $$a | sed s/amd64/x86_64/)-apple-macos14.0 -Xlinker -dead_strip -o $(MAC)/$$a/Serifu $(SWIFT) && \
+		strip -x $(MAC)/$$a/Serifu || exit 1; done
+	install -d $(MAC)/image/Serifu.app/Contents/MacOS $(MAC)/image/Serifu.app/Contents/Helpers $(MAC)/image/Serifu.app/Contents/Resources/tools
+	lipo -create $(MAC)/arm64/Serifu $(MAC)/amd64/Serifu -output $(MAC)/image/Serifu.app/Contents/MacOS/Serifu
+	lipo -create $(MAC)/arm64/server $(MAC)/amd64/server -output $(MAC)/image/Serifu.app/Contents/Helpers/serifu
+	install -m 755 $(FFMPEG)/darwin-universal/ffmpeg $(MAC)/image/Serifu.app/Contents/Helpers/ffmpeg
+	install -m 755 $(PARTS)/ani-cli $(MAC)/image/Serifu.app/Contents/Resources/tools/ani-cli
+	install -m 644 $(PARTS)/Serifu.icns $(MAC)/image/Serifu.app/Contents/Resources/Serifu.icns
+	$(PACK) licences $(MAC)/image/Serifu.app/Contents/Resources/Licences.txt $(PARTS) ffmpeg GPL-3 $(LICENCES)
+	sed 's/>VERSION</>$(VERSION)</' app/Info.plist > $(MAC)/image/Serifu.app/Contents/Info.plist
+	$(PACK) programs $(MAC)/image/Serifu.app
+	xattr -cr $(MAC)/image/Serifu.app
+	codesign --force --sign - --identifier app.serifu.mac.server $(MAC)/image/Serifu.app/Contents/Helpers/serifu
+	codesign --force --sign - --identifier app.serifu.mac.ffmpeg $(MAC)/image/Serifu.app/Contents/Helpers/ffmpeg
+	codesign --force --sign - $(MAC)/image/Serifu.app
+	codesign --verify --deep --strict $(MAC)/image/Serifu.app
+	ln -s /Applications $(MAC)/image/Applications
+	cp "packaging/mac/How to install.txt" $(MAC)/image/
+	swiftc $(SWIFTFLAGS) -o $(MAC)/background packaging/mac/background.swift
+	$(MAC)/background $(MAC)/image/.background/background.tiff
+	hdiutil create -quiet -ov -fs HFS+ -format UDRW -volname Serifu -srcfolder $(MAC)/image $(MAC)/rw.dmg
+	install -d $(MAC)/mnt
+	hdiutil attach -quiet -nobrowse -noautoopen -mountpoint $(MAC)/mnt $(MAC)/rw.dmg
+	go run ./packaging/mac $(MAC)/mnt Serifu; s=$$?; rm -rf $(MAC)/mnt/.fseventsd $(MAC)/mnt/.Trashes; \
+		hdiutil detach -quiet $(MAC)/mnt || { sleep 3; hdiutil detach -quiet -force $(MAC)/mnt; }; exit $$s
+	hdiutil convert -quiet -ov -format ULMO -o "$(PACKAGES)/Serifu for Mac.dmg" $(MAC)/rw.dmg
+	rm -f $(MAC)/rw.dmg
+
+# What the .deb and the AppImage both hold, under /usr.
+define linux-tree
+	rm -rf $(1)
+	install -d $(1)/usr/bin $(1)/usr/lib/serifu/tools $(1)/usr/share/applications $(1)/usr/share/metainfo $(1)/usr/share/doc/serifu
+	GOOS=linux GOARCH=amd64 $(PACKAGE_BUILD) -ldflags '$(LDFLAGS)' -o $(1)/usr/lib/serifu/serifu ./cmd/serifu-app
+	install -m 755 $(PARTS)/ani-cli $(FFMPEG)/linux-amd64/ffmpeg $(1)/usr/lib/serifu/tools
+	ln -s ../lib/serifu/serifu $(1)/usr/bin/serifu
+	install -m 644 packaging/linux/serifu.desktop $(1)/usr/share/applications/
+	sed "s/VERSION/$(VERSION)/;s/DATE/$$(date -u +%Y-%m-%d)/" packaging/linux/app.serifu.Serifu.metainfo.xml > $(1)/usr/share/metainfo/app.serifu.Serifu.metainfo.xml
+	for s in 16 24 32 48 64 128 256 512; do \
+		install -d $(1)/usr/share/icons/hicolor/$${s}x$$s/apps && install -m 644 $(ART)/icon-$$s.png $(1)/usr/share/icons/hicolor/$${s}x$$s/apps/serifu.png || exit 1; done
+	$(PACK) programs $(1)/usr/lib/serifu
+endef
+
+linux: deb $(if $(filter Linux,$(ON)),appimage)
+
+deb: parts | $(FFMPEG)/linux-amd64
+	install -d $(PACKAGES)
+	$(call linux-tree,$(DEB))
+	install -m 644 packaging/linux/chrome-127.0.0.1__-Default.desktop $(DEB)/usr/share/applications/
+	$(PACK) licences $(DEB)/usr/share/doc/serifu/copyright $(PARTS) ffmpeg GPL-3 $(LICENCES)
+	cp -R packaging/linux/DEBIAN $(DEB)/DEBIAN
+	chmod 755 $(DEB)/DEBIAN/post*
+	rm -f $(PACKAGES)/serifu_*_amd64.deb
+	$(PACK) deb $(PACKAGES)/serifu_$(VERSION)_amd64.deb $(VERSION) $(DEB)
+
+appimage: parts | $(FFMPEG)/linux-amd64
+	install -d $(PACKAGES)
+	$(call linux-tree,$(APPDIR))
+	$(PACK) licences $(APPDIR)/Licences.txt $(PARTS) ffmpeg GPL-3 AppImage-runtime $(LICENCES)
+	ln -s usr/bin/serifu $(APPDIR)/AppRun
+	cp packaging/linux/serifu.desktop $(APPDIR)/
+	cp $(ART)/icon-256.png $(APPDIR)/serifu.png
+	ln -s serifu.png $(APPDIR)/.DirIcon
+	mksquashfs $(APPDIR) $(PARTS)/serifu.squashfs -root-owned -noappend -no-progress -quiet -comp zstd -Xcompression-level 22 -b 1M
+	cat $(PARTS)/runtime-x86_64 $(PARTS)/serifu.squashfs > "$(PACKAGES)/Serifu for Linux.AppImage"
+	chmod 755 "$(PACKAGES)/Serifu for Linux.AppImage"
+	rm $(PARTS)/serifu.squashfs

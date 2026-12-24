@@ -84,7 +84,7 @@ func loadAssets(f fs.FS) (*assets, error) {
 }
 
 func (s *Server) boot() model.Boot {
-	return model.Boot{Version: s.Version, Demo: s.Demo, Window: s.Window, Settings: s.Store.Settings(), Doctor: s.Doctor.Last(), Home: s.cachedHome()}
+	return model.Boot{Version: s.Version, Demo: s.Demo, Window: s.window(), Settings: s.Store.Settings(), Doctor: s.Doctor.Last(), Home: s.cachedHome()}
 }
 
 func (s *Server) getPage(w http.ResponseWriter, r *http.Request) error {

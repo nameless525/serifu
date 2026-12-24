@@ -221,7 +221,7 @@ function Controls(props: Props) {
         <Group name="This episode" quiet>
           <Act icon={isHere(file()) ? DownDoneIcon : DownIcon} text={isHere(file()) ? "Downloaded" : isGoing(file()) ? "Downloading" : "Download this episode"} aside={file()?.state === "downloading" ? `${Math.round(file()!.pct ?? 0)}%` : undefined} key="D" run={p.download} />
           <Act icon={PictureIcon} text="Save this picture" key="S" run={props.do.capture} />
-          <Show when={p.ix().cues.length}><Act icon={RetryIcon} text="Hear that line again" key="R" run={p.again} /></Show>
+          <Show when={p.ix().cues.length}><Act icon={RetryIcon} text="Repeat the last line" key="R" run={p.again} /></Show>
         </Group>
         <Group name="Playing" quiet>
           <Act class="p-less" icon={PrevIcon} text="Previous episode" key="Shift B" off={!p.prevEp()} run={p.prev} />

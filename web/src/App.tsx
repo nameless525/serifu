@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, ErrorBoundary, For, lazy, onCleanup, onMount, Show, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { inApp } from "./lib/app";
+import { alone, inApp } from "./lib/app";
 import { startArrows } from "./lib/focus";
 import { going } from "./lib/downloads";
 import { narrow } from "./lib/layout";
@@ -75,7 +75,7 @@ export default function App(): JSX.Element {
           <Show when={!narrow()}><A href="/settings" class="tab end" current={def()?.tab === "settings"} data-nav><SettingsIcon />Settings</A></Show>
         </nav>
         <div class="topbar" classList={{ off: scrolled(), clear: art() && !scrolled(), night: art() && !scrolled() }}>
-          <Show when={inApp && !narrow()}>
+          <Show when={alone && !narrow()}>
             <span class="trail">
               <button class="tool" aria-label="Back" title="Back" disabled={!trail().back} onClick={() => back()}><BackIcon /></button>
               <button class="tool" aria-label="Forward" title="Forward" disabled={!trail().forward} onClick={() => history.forward()}><ForwardIcon /></button>
@@ -131,7 +131,7 @@ function pageProps(): Record<string, unknown> {
 function Missing() {
   return (
     <main id="main" tabindex="-1">
-      <header class="pagehead"><h1>There is nothing at this address</h1></header>
+      <header class="pagehead"><h1>This page doesn’t exist</h1></header>
       <section><a class="btn small" href="/">Go home</a></section>
     </main>
   );

@@ -17,7 +17,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
+
+	"serifu/internal/host"
 )
 
 // Serifu also stands where ani-cli looks for curl. What goes to its source goes to the real curl, by
@@ -51,12 +52,8 @@ func curls(script []byte, path string) map[string]string {
 		if n == "" || slices.Contains(bridgeNames, n) {
 			continue
 		}
-		for _, dir := range filepath.SplitList(path) {
-			p := filepath.Join(dir, n)
-			if i, err := os.Stat(p); filepath.IsAbs(p) && err == nil && i.Mode().IsRegular() && i.Mode()&0o111 != 0 {
-				real[n] = p
-				break
-			}
+		if p := host.Find(n, filepath.SplitList(path)); p != "" {
+			real[n] = p
 		}
 	}
 	return real
@@ -64,21 +61,13 @@ func curls(script []byte, path string) map[string]string {
 
 // errand is what a run tells its stand-ins for curl.
 type errand struct {
-	Real  map[string]string `json:"real"`  // name → the program that would have been found
-	Stand bool              `json:"stand"` // answer for the servers
-	Tell  bool              `json:"tell"`  // and tell of them on the pipe
-	Skip  []string          `json:"skip"`  // hosts of servers that are to look dead
+	Real   map[string]string `json:"real"`             // name → the program that would have been found, "" when that is us
+	Plain  bool              `json:"plain,omitempty"`  // only do what curl would
+	Stand  bool              `json:"stand,omitempty"`  // answer for the servers
+	Tell   string            `json:"tell,omitempty"`   // and tell of them at this address
+	Secret string            `json:"secret,omitempty"` // after saying this
+	Skip   []string          `json:"skip,omitempty"`   // hosts of servers that are to look dead
 }
-
-// tip is one line on that pipe: a server ani-cli is about to list.
-type tip struct {
-	URL     string `json:"url"`
-	Agent   string `json:"agent"`
-	Referer string `json:"referer"`
-	Origin  string `json:"origin"`
-}
-
-const tellTo = 3 // the number of the pipe, the first after stderr
 
 // request is a curl command line that does nothing but fetch one address and print it.
 type request struct {
@@ -88,57 +77,15 @@ type request struct {
 	tail string // what to print after the answer
 }
 
-// parseCurl reads a command line. ok is false for anything it does not know in full.
+// parseCurl reads a command line. ok is false for anything more than that.
 func parseCurl(args []string) (r request, ok bool) {
-	get := false
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch a {
-		case "-s", "-S", "-L", "-sL", "-Ls", "-sS", "-sSL", "--silent", "--show-error", "--location", "--compressed":
-			continue
-		case "-G", "--get":
-			get = true
-			continue
-		}
-		if !strings.HasPrefix(a, "-") {
-			u, err := url.Parse(a)
-			if r.url != nil || err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" {
-				return r, false
-			}
-			r.url, r.tip.URL = u, a
-			continue
-		}
-		if i++; i == len(args) {
-			return r, false
-		}
-		switch a {
-		case "-m", "--max-time", "--connect-timeout":
-		case "-A", "--user-agent":
-			r.tip.Agent = args[i]
-		case "-e", "--referer":
-			r.tip.Referer = args[i]
-		case "-H", "--header":
-			if strings.HasPrefix(args[i], "@") { // a file
-				return r, false
-			}
-			switch name, value, _ := strings.Cut(args[i], ":"); strings.ToLower(name) {
-			case "referer":
-				r.tip.Referer = strings.TrimSpace(value)
-			case "origin":
-				r.tip.Origin = strings.TrimSpace(value)
-			}
-		case "-w", "--write-out":
-			r.tail = args[i]
-		case "-d", "--data", "--data-urlencode":
-			if name, _, _ := strings.Cut(args[i], "="); strings.Contains(name, "@") { // a file
-				return r, false
-			}
-			r.data = true
-		default:
-			return r, false
-		}
+	o, err := readCurl(args)
+	if err != nil || o.url == nil {
+		return r, false
 	}
-	return r, r.url != nil && (get || !r.data)
+	r = request{url: o.url, tip: tip{URL: o.raw, Agent: o.head.Get("User-Agent"), Referer: o.head.Get("Referer"), Origin: o.head.Get("Origin")},
+		data: len(o.data) > 0, tail: o.tail}
+	return r, o.simple && o.method == "" && (o.get || !r.data)
 }
 
 const codeVar = "%{http_code}"
@@ -162,11 +109,17 @@ func (r request) standIn() (string, bool) {
 func curl(dir, name string, args []string, out, errs io.Writer) int {
 	var e errand
 	data, err := os.ReadFile(filepath.Join(dir, curlFile))
-	if err != nil || json.Unmarshal(data, &e) != nil || e.Real[name] == "" {
+	if err == nil {
+		err = json.Unmarshal(data, &e)
+	}
+	real, known := e.Real[name]
+	if err != nil || !known {
 		fmt.Fprintln(errs, "serifu: there is no "+name+" to stand in for")
 		return 127
 	}
-	real := e.Real[name]
+	if e.Plain {
+		return become(dir, real, name, args, out, errs)
+	}
 	r, ok := parseCurl(args)
 	host := ""
 	if ok {
@@ -178,16 +131,14 @@ func curl(dir, name string, args []string, out, errs io.Writer) int {
 		return pass(dir, real, name, args, host, e.Skip, out, errs)
 	case !first && host != site:
 		if body, plain := r.standIn(); e.Stand && plain && mark(dir, stoodFile) == nil {
-			if line, err := json.Marshal(r.tip); e.Tell && err == nil {
-				_, _ = os.NewFile(tellTo, "").Write(append(line, '\n'))
-			}
+			r.tip.tell(e.Tell, e.Secret)
 			io.WriteString(out, body)
 			return 0
 		}
 	default:
 		return ask(dir, real, name, args, r, out, errs)
 	}
-	return become(dir, real, name, args, errs)
+	return become(dir, real, name, args, out, errs)
 }
 
 // pass gets a server's playlist for ani-cli, unless the server or the video in it is on one of the hosts
@@ -212,18 +163,19 @@ func pass(dir, real, name string, args []string, host string, skip []string, out
 
 // through runs the real program and returns what a shell would make of its end.
 func through(dir, real, name string, args []string, out, errs io.Writer) int {
+	if real == "" {
+		return ownCurl(args, out, errs)
+	}
 	cmd := exec.Command(real, args...)
 	cmd.Args[0] = name
 	cmd.Env = pastUs(dir)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, out, errs
+	host.Quiet(cmd)
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case errors.As(err, &exit):
-		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return 128 + int(ws.Signal())
-		}
-		return exit.ExitCode()
+		return host.Exit(exit)
 	case err != nil:
 		fmt.Fprintln(errs, "serifu: "+err.Error())
 		return 126
@@ -267,7 +219,7 @@ func ask(dir, real, name string, args []string, r request, out, errs io.Writer) 
 			break
 		}
 		if !errors.Is(err, fs.ErrExist) {
-			return become(dir, real, name, args, errs)
+			return become(dir, real, name, args, out, errs)
 		}
 	}
 	kept := filepath.Join(dir, keptFile+key)
@@ -276,7 +228,7 @@ func ask(dir, real, name string, args []string, r request, out, errs io.Writer) 
 		return 0
 	}
 	if n > keepFirst {
-		return become(dir, real, name, args, errs)
+		return become(dir, real, name, args, out, errs)
 	}
 	var body bytes.Buffer
 	if code := through(dir, real, name, args, io.MultiWriter(out, &body), errs); code != 0 {
@@ -288,21 +240,26 @@ func ask(dir, real, name string, args []string, r request, out, errs io.Writer) 
 	return 0
 }
 
-// become turns this process into the real program. It only returns when that fails.
-func become(dir, real, name string, args []string, errs io.Writer) int {
-	syscall.CloseOnExec(tellTo)
-	err := syscall.Exec(real, append([]string{name}, args...), pastUs(dir))
-	fmt.Fprintln(errs, "serifu: "+err.Error())
-	return 126
+// become leaves the rest to the real program, whose end is ours.
+func become(dir, real, name string, args []string, out, errs io.Writer) int {
+	if real == "" {
+		return ownCurl(args, out, errs)
+	}
+	code, err := host.Become(real, append([]string{name}, args...), pastUs(dir))
+	if err != nil {
+		fmt.Fprintln(errs, "serifu: "+err.Error())
+	}
+	return code
 }
 
 // pastUs is the environment without our directory in PATH, so that a curl which is itself a script
 // finds the real programs.
 func pastUs(dir string) []string {
-	env := os.Environ()
+	env, bin := os.Environ(), binOf(dir)
 	for i, e := range env {
-		if path, ok := strings.CutPrefix(e, "PATH="); ok {
-			env[i] = "PATH=" + strings.TrimPrefix(path, filepath.Join(dir, binDir)+":")
+		if name, path, _ := strings.Cut(e, "="); strings.EqualFold(name, "PATH") {
+			dirs := slices.DeleteFunc(filepath.SplitList(path), func(d string) bool { return filepath.Clean(d) == filepath.Clean(bin) })
+			env[i] = name + "=" + strings.Join(dirs, string(filepath.ListSeparator))
 		}
 	}
 	return env

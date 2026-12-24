@@ -112,25 +112,23 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
   const quieter = () => p.setVolume(p.volume() - 0.05, true);
   const subtitles = () => { const v = !settings().subs.shown; setSettings({ subs: { shown: v } }); p.say(v ? "Subtitles on" : "Subtitles off", undefined, 1100); };
   const night = p.night;
-  if (inApp) {
-    /** `always` also works while there is no picture yet. */
-    const menu = (always: boolean, f: () => void) => () => { if (!always && p.phase() !== "ready") return; f(); wake(); };
-    holdPlayer({
-      leave: p.leave,
-      does: {
-        play: menu(true, p.toggle), "next-episode": menu(true, p.next), "previous-episode": menu(true, p.prev),
-        "back-10": menu(false, () => p.by(-10)), "forward-10": menu(false, () => p.by(10)),
-        "next-line": menu(false, () => p.step(1)), "previous-line": menu(false, () => p.step(-1)), again: menu(false, p.again),
-        script: menu(true, () => toggleScript()), subtitles: menu(false, subtitles), "night-audio": menu(false, night),
-        pip: menu(false, () => goPip()), "save-picture": () => void capture(),
-        download: menu(true, p.download),
-        louder: menu(true, louder), quieter: menu(true, quieter), mute: menu(true, p.mute),
-        shortcuts: () => setKeys(true), back: () => leave(),
-      },
-    });
-    createEffect(() => tell({ type: "player", open: true, playing: p.playing(), controls: visible() }));
-    onCleanup(() => { holdPlayer(undefined); tell({ type: "player", open: false, playing: false, controls: true }); });
-  }
+  /** `always` also works while there is no picture yet. */
+  const menu = (always: boolean, f: () => void) => () => { if (!always && p.phase() !== "ready") return; f(); wake(); };
+  holdPlayer({
+    leave: p.leave,
+    does: {
+      play: menu(true, p.toggle), "next-episode": menu(true, p.next), "previous-episode": menu(true, p.prev),
+      "back-10": menu(false, () => p.by(-10)), "forward-10": menu(false, () => p.by(10)),
+      "next-line": menu(false, () => p.step(1)), "previous-line": menu(false, () => p.step(-1)), again: menu(false, p.again),
+      script: menu(true, () => toggleScript()), subtitles: menu(false, subtitles), "night-audio": menu(false, night),
+      pip: menu(false, () => goPip()), "save-picture": () => void capture(),
+      download: menu(true, p.download),
+      louder: menu(true, louder), quieter: menu(true, quieter), mute: menu(true, p.mute),
+      shortcuts: () => setKeys(true), back: () => leave(),
+    },
+  });
+  createEffect(() => tell({ type: "player", open: true, playing: p.playing(), controls: visible() }));
+  onCleanup(() => { holdPlayer(undefined); tell({ type: "player", open: false, playing: false, controls: true }); });
 
   /* ---------- keys ---------- */
   function key(e: KeyboardEvent) {

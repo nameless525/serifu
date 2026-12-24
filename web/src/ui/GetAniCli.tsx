@@ -26,8 +26,8 @@ export default function GetAniCli(props: { onClose: () => void }) {
     <Dialog label="Get ani-cli" onClose={props.onClose}>
       <div class="sheet">
         <SheetHead title="Get ani-cli" onClose={props.onClose} />
-        <div class="plea"><Say text="I can’t find video without it." size="player" /></div>
-        <p style="color:var(--ink-2)">ani-cli is the free program that looks for episodes. Serifu keeps its own copy, apart from anything else on this computer, and you can update it from settings.</p>
+        <div class="plea"><Say text="One small thing first." size="player" /></div>
+        <p style="color:var(--ink-2)">ani-cli is the free program that looks for episodes. Serifu keeps its own copy, apart from anything else on this computer, and you can update it in Settings.</p>
         <Show when={wrong()}><p role="alert" style="color:var(--bad)">{wrong()}</p></Show>
         <Show when={tool()?.managed !== false}>
           <Show when={busy() !== "get"} fallback={<div class="getting" role="status"><span>Getting ani-cli. This takes a few seconds.</span><span class="prog"><i /></span></div>}>

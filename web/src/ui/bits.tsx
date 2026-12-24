@@ -167,7 +167,9 @@ export function Failed(props: { error: ApiFailure; retry?: () => void; children?
     <div class="told" role="alert">
       <h2 class="told-h">{props.error.message}</h2>
       <Show when={props.error.hint}><p>{props.error.hint}</p></Show>
-      <div class="acts"><Show when={props.retry}><button class="btn small" onClick={() => props.retry!()}>Try again</button></Show>{props.children}</div>
+      <div class="acts"><Show when={props.retry}><button class="btn small" onClick={() => props.retry!()}>Try again</button></Show>
+        {/* Only when Serifu itself still answers. */}
+        <Show when={props.error.code === "offline" && props.error.status}><a class="btn small" href="/downloads">Your downloads</a></Show>{props.children}</div>
     </div>
   );
 }

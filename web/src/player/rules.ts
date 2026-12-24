@@ -80,6 +80,6 @@ export const rateText = (r: number): string => `${Number(r.toFixed(2))}×`;
 /** What the player says while it waits. */
 export function waitText(stage: "asking" | "opening", seconds: number, mode: Mode, slowMode: boolean): string {
   if (stage === "opening") return seconds >= 4 ? `Waiting for the first picture, ${seconds} s` : "Opening the video";
-  const what = slowMode ? `Asking ani-cli for the ${mode}` : "Asking ani-cli for servers";
+  const what = slowMode ? `Looking for the ${mode}` : "Finding the video";
   return seconds >= 1 ? `${what}, ${seconds} s` : what;
 }

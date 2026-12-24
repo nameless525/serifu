@@ -175,7 +175,7 @@ function Page(props: { m: Media }) {
       </Show>
       <Order id={m().id} />
       <Show when={m().similar.length}>
-        <section><div class="head"><h2>If you like this</h2></div><Posters items={m().similar} rows={1} /></section>
+        <section><div class="head"><h2>More like this</h2></div><Posters items={m().similar} rows={1} /></section>
       </Show>
       <Show when={sheet()} keyed>{(s) => <DownloadSheet m={m()} mode={mode()} next={next()?.ep} from={s.from} onClose={() => setSheet(undefined)} />}</Show>
     </>
@@ -208,7 +208,7 @@ function About(props: { m: Media; film: boolean }) {
       <div>
         <Show when={m().synopsis} fallback={<p class="syn">AniList has no description for this one yet.</p>}>
           <p class="syn" classList={{ all: more() }} ref={(p) => { el = p; ro.observe(p); }}>{m().synopsis}</p>
-          <Show when={cut()}><button class="text" aria-expanded={more()} onClick={() => setMore(!more())}>{more() ? "Show less" : "Read all of it"}</button></Show>
+          <Show when={cut()}><button class="text" aria-expanded={more()} onClick={() => setMore(!more())}>{more() ? "Show less" : "Show more"}</button></Show>
         </Show>
       </div>
       <dl>
@@ -287,8 +287,8 @@ function Episodes(props: { m: Media; mode: Mode; next?: string; players: { id: P
         <h2>Episodes</h2>
         <Show when={done()}><span class="far"><span class="num">{done()} of {total()} watched</span><span class="prog"><i style={{ "--at": done() / total() }} /></span></span></Show>
         <span class="ways">
-          <Show when={away()}><button class="btn small" onClick={() => jump(props.next!)}>Go to {props.next}</button></Show>
-          <Show when={covered()}><button class="btn small" onClick={() => setLook(!look())}>{look() ? "Cover them again" : "Show titles and pictures"}</button></Show>
+          <Show when={away()}><button class="btn small" onClick={() => jump(props.next!)}>Go to episode {props.next}</button></Show>
+          <Show when={covered()}><button class="btn small" onClick={() => setLook(!look())}>{look() ? "Hide titles and pictures" : "Show titles and pictures"}</button></Show>
           <Show when={eps().length > 50}><form onSubmit={(e) => { e.preventDefault(); jump(new FormData(e.currentTarget).get("n") as string); }}><input class="field" name="n" inputmode="decimal" aria-label="Go to episode" placeholder="Go to episode" autocomplete="off" /></form></Show>
           <Show when={eps().length > 1}><button class="tool" classList={{ on: newest() }} aria-pressed={newest()} aria-label="Newest first" title={newest() ? "Oldest first" : "Newest first"} onClick={() => setNewest(!newest())}><SortIcon /></button></Show>
         </span>

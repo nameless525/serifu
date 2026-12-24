@@ -11,6 +11,7 @@ import type { Card, ListStatus, Quote, Resume } from "../lib/types";
 import { amount, Dialog, Empty, Failed, LongPosters, Pic, Pick, PosterBones, SheetHead } from "../ui/bits";
 import { PlayIcon, SearchIcon, TrashIcon } from "../ui/icons";
 import Say from "../ui/Say";
+import Suggest from "../ui/Suggest";
 import "./library.css";
 
 const LISTS: [ListStatus, string][] = [["watching", "Watching"], ["planned", "Planned"], ["paused", "Paused"], ["completed", "Completed"], ["dropped", "Dropped"]];
@@ -88,15 +89,17 @@ export default function Library() {
     </main>
   );
 }
-const RowBones = () => <div class="wait" aria-busy="true"><For each={Array.from({ length: 6 })}>{() => <div class="ghost"><span class="bone" /><span><span class="bone" /><span class="bone" /></span></div>}</For></div>;
+const Ghost = () => <div class="ghost"><span class="bone" /><span><span class="bone" /><span class="bone" /></span></div>;
+const RowBones = () => <div class="wait" aria-busy="true"><For each={[2, 3, 2]}>{(n) => <div class="hday"><h2><span class="bone" style="height:20px;width:110px" /></h2><div><For each={Array.from({ length: n })}>{Ghost}</For></div></div>}</For></div>;
+const LineBones = () => <div class="lines wait" aria-busy="true"><For each={[1, 2, 3, 4]}>{Ghost}</For></div>;
 
 /* ---------- the five lists ---------- */
 const NONE: Record<ListStatus, [say: string, next: string]> = {
-  watching: ["Nothing on the go.", "Play an episode and its show appears here by itself."],
+  watching: ["Nothing started yet.", "Play an episode and its show appears here by itself."],
   planned: ["Nothing planned yet.", "Add a show from its page and it waits here until you have an evening."],
-  paused: ["Nothing on hold.", "Set a show aside from its page and it keeps your place here."],
+  paused: ["Nothing paused.", "Pause a show on its page and it waits here with your place in it."],
   completed: ["Nothing finished yet.", "A show moves here after its last episode."],
-  dropped: ["Nothing dropped.", "Shows you give up on go here, out of the way. No hard feelings."],
+  dropped: ["Nothing dropped.", "Shows you give up on go here, out of the way."],
 };
 function List(props: { items: Card[]; status: ListStatus; order: Sort; find: string; planned: Card[]; history: Resume[]; total: number; importList: () => void }) {
   const items = createMemo(() => {
@@ -112,12 +115,13 @@ function List(props: { items: Card[]; status: ListStatus; order: Sort; find: str
     <>
       <Show when={props.items.length} fallback={
         <Empty say={NONE[props.status][0]}><p>{NONE[props.status][1]}</p>
-          <div class="acts"><a class={props.total ? "btn small" : "go small"} href="/browse">Find something</a><Show when={!props.total}><button class="btn small" onClick={() => props.importList()}>Import from AniList</button></Show></div>
+          <div class="acts"><a class={props.total ? "btn small" : "go small plain"} href="/browse">Find something</a><Show when={!props.total}><button class="btn small" onClick={() => props.importList()}>Import from AniList</button></Show></div>
         </Empty>}>
         <Show when={items().length} fallback={<Empty say="Not in this list."><p>It may be in another one, or not in your library yet. The search at the top finds every show.</p></Empty>}>
           <LongPosters items={items()} card={(c) => <Mine card={c} place={places().get(c.id)} />} />
         </Show>
       </Show>
+      <Show when={!props.total}><Suggest /></Show>
       <Show when={next().length}>
         <div class="head after"><h2>Planned next</h2><Show when={props.planned.length > next().length}><a class="quiet" href="/library/planned">All {props.planned.length}</a></Show></div>
         <LongPosters items={next()} card={(c) => <Mine card={c} place={places().get(c.id)} />} />
@@ -151,7 +155,7 @@ function Mine(props: { card: Card; place?: Resume }) {
   };
   const words = createMemo(() => under(c()));
   return (
-    <div class="own">
+    <div class="mine">
       <a class="card quoted" href={`/title/${c().id}`} data-nav>
         <span class="q"><Pic src={c().cover} small={c().coverSmall} color={c().color} title={c().title} morph={`cover:${c().id}`}><Show when={at()}><span class="prog"><i style={{ "--at": at() }} /></span></Show></Pic></span>
         <b>{nameOf(c().title)}</b>
@@ -174,7 +178,7 @@ function History(props: { items: Resume[] }) {
   const days = createMemo(() => byDay([...props.items].sort((a, b) => b.at - a.at).slice(0, most())));
   const hide = () => settings().hideSpoilers;
   return (
-    <Show when={props.items.length} fallback={<Empty say="Nothing watched yet."><p>Every episode you play is kept here, with the last line you heard and the place you stopped.</p><a class="btn small" href="/browse">Find something</a></Empty>}>
+    <Show when={props.items.length} fallback={<><Empty say="Nothing watched yet."><p>Every episode you play is kept here, with the last line you heard and the place you stopped.</p><div class="acts"><a class="go small plain" href="/browse">Find something</a></div></Empty><Suggest /></>}>
       <For each={days()}>{(d) => (
         <div class="hday">
           <h2>{dayName(d.day)}</h2>
@@ -182,7 +186,7 @@ function History(props: { items: Resume[] }) {
             const over = () => r.dur > 0 && r.pos >= r.dur * 0.9;
             const ep = () => (r.card.format === "MOVIE" ? "Film" : `Episode ${r.ep}`);
             const title = () => resumeTitle(r, hide());
-            const far = () => (over() ? "Finished" : r.dur ? `${length(Math.max(1, (r.dur - r.pos) / 60))} left` : `Stopped at ${mediaTime(r.pos)}`);
+            const far = () => (over() ? "Finished" : r.dur ? `${length(Math.max(1, (r.dur - r.pos) / 60))} left` : r.pos ? `Stopped at ${mediaTime(r.pos)}` : "Started");
             return (
               <li><a class="seen quoted" href={watchPath({ id: r.card.id, ep: r.ep, mode: r.mode })} data-nav aria-label={`Play ${nameOf(r.card.title)}, ${ep()}. ${far()}, ${clockTime(r.at)}`}>
                 <span class="q"><Pic wide src={resumePicture(r, hide()).src} color={r.card.color} title={r.card.title} sizes="140px">
@@ -220,9 +224,9 @@ function Lines() {
     catch (e) { savedQ.put("", before); toast(asFailure(e).message, { label: "Try again", run: () => void drop(q) }); }
   };
   return (
-    <Show when={saved.data()} fallback={<Show when={saved.error()} fallback={<RowBones />}>{(e) => <Failed error={e()} retry={saved.refetch} />}</Show>}>
+    <Show when={saved.data()} fallback={<Show when={saved.error()} fallback={<LineBones />}>{(e) => <Failed error={e()} retry={saved.refetch} />}</Show>}>
       {(l) => (
-        <Show when={l().length} fallback={<Empty say="Keep the good ones here."><p>Open the script while you watch and save a line. It stays here, one press from the second it was said.</p><a class="btn small" href="/library">What you’re watching</a></Empty>}>
+        <Show when={l().length} fallback={<><Empty say="Keep the good lines here."><p>Open the script while you watch and save a line you like. From here, one press plays it again.</p><div class="acts"><Show when={lib.data()?.items.length} fallback={<a class="go small plain" href="/browse">Find something</a>}><a class="btn small" href="/library">What you’re watching</a></Show></div></Empty><Show when={lib.data() && !lib.data()!.items.length}><Suggest /></Show></>}>
           <ul class="lines"><For each={l()}>{(q) => (
             <li>
               <a class="quoted" href={`/watch/${q.id}/${encodeURIComponent(q.ep)}?t=${Math.max(0, Math.floor(q.s) - 1)}`} data-nav title="Play from this line">

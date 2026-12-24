@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js";
 import { openShortcuts } from "../App";
 import { api, asFailure, isAbort } from "../lib/api";
-import { inApp } from "../lib/app";
+import { alone } from "../lib/app";
 import { homeQ, libraryQ, searchQ } from "../lib/data";
 import { intend } from "../lib/handoff";
 import { cmd } from "../lib/platform";
@@ -61,7 +61,7 @@ function nearby(q: string, pool: Card[]): Card[] {
 
 function commands(resume: Resume[]): Item[] {
   const s = settings();
-  const go = (key: string, href: string, text: string, icon: Item["icon"], also: string, app?: string): Item => ({ key, group: "Go to", href, text, icon, also, keys: inApp ? app : undefined });
+  const go = (key: string, href: string, text: string, icon: Item["icon"], also: string, app?: string): Item => ({ key, group: "Go to", href, text, icon, also, keys: alone ? app : undefined });
   const act = (key: string, text: string, icon: Item["icon"], also: string, run: () => void, keys?: string): Item => ({ key, group: "Do", run, text, icon, also, keys });
   const list: (Item | false | undefined)[] = [
     ...resume.slice(0, 4).map((r): Item => ({ key: `go${r.card.id}`, group: "Keep watching", href: watchPath({ id: r.card.id, ep: r.ep, mode: r.mode }), card: r.card, text: nameOf(r.card.title), sub: r.card.format === "MOVIE" ? "Film" : `Episode ${r.ep}`, end: r.kind === "paused" ? `Resume ${mediaTime(r.pos)}` : "Play", also: "resume play continue watch" })),
@@ -206,7 +206,7 @@ export default function Palette(props: { start: string; onClose: () => void }) {
           <div class="nohit">
             <Show when={trouble()} fallback={
               <Show when={!waiting()} fallback={<span>Looking…</span>}>
-                <Show when={speaking()} fallback={<Say text="Nothing by that name." size="inline" />}>
+                <Show when={speaking()} fallback={<><Say text="No show by that name." size="inline" /><p>Another spelling may help. The original Japanese name works too.</p></>}>
                   <Show when={query()} fallback={<><Say text="What did they say?" size="inline" /><p>Type part of a line from anything you’ve watched. It opens at that second.</p></>}>
                     <Say text="Nobody has said that yet." size="inline" /><p>Only lines from episodes you’ve watched here are searched.</p>
                   </Show>

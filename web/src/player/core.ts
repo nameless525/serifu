@@ -308,7 +308,7 @@ export function createPlayer(props: PlayerProps) {
     if (askedAgain) return fail(new Failure("no_sources", "None of the servers would play this episode.", "They may be busy. Try again, or open it in another player."));
     askedAgain = true;
     hold();
-    if (why !== "gone") say("No server answered. Asking ani-cli again.", undefined, 5000);
+    if (why !== "gone") say("No server answered. Looking for new ones.", undefined, 5000);
     void open({ fresh: true });
   }
 
@@ -591,7 +591,7 @@ export function createPlayer(props: PlayerProps) {
   /** Lands just inside the line, so the line is on screen at once. */
   const toLine = (i: number) => { const c = untrack(ix).cues[i]; if (c) seek(c.s + settings().subs.delay + 0.02); };
   const now = () => sync() - settings().subs.delay;
-  const noLines = () => { if (untrack(ix).cues.length) return false; say("This source has no lines to step through."); return true; };
+  const noLines = () => { if (untrack(ix).cues.length) return false; say("This episode has no lines to step through."); return true; };
 
   function again() { if (noLines()) return; const i = lastStarted(untrack(ix), now()); if (i >= 0) { toLine(i); if (video.paused) play(); } }
   function step(dir: 1 | -1) {
@@ -649,7 +649,7 @@ export function createPlayer(props: PlayerProps) {
     if (untrack(phase) !== "ready") { setMode(m); remember({ mode: m }); return void open({ mode: m }); }
     setSwapping(m);
     const signal = ctl.signal;
-    say(`Asking ani-cli for the ${m}.`, undefined, 45_000);
+    say(`Looking for the ${m}.`, undefined, 45_000);
     try {
       const s = await ask(m, false);
       if (!s || signal.aborted) return;

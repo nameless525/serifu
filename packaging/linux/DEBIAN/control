@@ -1,0 +1,17 @@
+Package: serifu
+Version: VERSION
+Architecture: amd64
+Maintainer: Serifu <serifu@localhost>
+Installed-Size: SIZE
+Depends: xdg-utils
+Recommends: chromium | google-chrome-stable | brave-browser | microsoft-edge-stable | vivaldi-stable | www-browser
+Suggests: mpv, vlc
+Section: video
+Priority: optional
+Description: Watch anime, and find any line you have heard
+ Serifu reads the subtitles, so it knows what is said and when. The scrubber
+ shows where people talk, and a search finds a line from anything you have
+ watched. Episodes can be downloaded and then need no internet.
+ .
+ It opens in a window of its own when there is a browser like Chrome or
+ Chromium, and in the usual browser otherwise.

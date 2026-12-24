@@ -2,11 +2,14 @@ package downloads
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"serifu/internal/fsx"
 	"serifu/internal/host"
 	"serifu/internal/model"
 )
@@ -136,6 +139,41 @@ func (j *Job) erase(fallback string) error {
 		_ = root.Remove(show) // refused by the system while anything is in it
 	}
 	return nil
+}
+
+// Erase deletes the files of every download in a list, by the rules of Remove, and the folders they were in
+// when nothing else is there. today is the download folder of the settings. It goes on after a file that
+// can't be deleted, and the error names what is left.
+func Erase(list, today string) error {
+	var jobs []*Job
+	if err := fsx.ReadJSON(list, &jobs); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("no download was deleted, because the list of them can't be read: %w", err)
+	}
+	var left []error
+	dirs := map[string]bool{today: true}
+	for _, j := range jobs {
+		if j == nil {
+			continue
+		}
+		if j.Dir != "" {
+			dirs[j.Dir] = true
+		}
+		if j.File == "" {
+			continue
+		}
+		if err := j.erase(today); err != nil {
+			left = append(left, fmt.Errorf("%s is left: %w", j.File, err))
+		}
+	}
+	for d := range dirs {
+		// One that was chosen, like the desktop, was there before us and stays.
+		if i, err := os.Lstat(d); err == nil && i.IsDir() && filepath.IsAbs(d) && strings.EqualFold(filepath.Base(d), "Serifu") {
+			_ = os.Remove(d) // refused by the system while anything is in it
+		}
+	}
+	return errors.Join(left...)
 }
 
 func refused(err error) error {

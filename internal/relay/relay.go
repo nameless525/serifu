@@ -399,7 +399,7 @@ func (r *Relay) read(ctx context.Context, agent string, l model.Link, url string
 	if err != nil {
 		return nil, err
 	}
-	if !isPlaylist(body) {
+	if !IsPlaylist(body) {
 		return nil, errors.New("not a playlist")
 	}
 	return &fetched{body, resp.Request.URL}, nil
@@ -603,7 +603,7 @@ func (r *Relay) taste(ctx context.Context, agent string, l model.Link, url strin
 	}
 	body := bufio.NewReaderSize(resp.Body, 4096)
 	head, _ := body.Peek(512)
-	if isPage(head) {
+	if IsPage(head) {
 		return 0, errPage
 	}
 	n, err := io.Copy(io.Discard, io.LimitReader(body, probeBytes))
@@ -617,7 +617,7 @@ var errPage = errors.New("a web page instead of video")
 
 // IsPage spots a block page or an error page sent with status 200 where video should be. Segments
 // can be encrypted, so anything that is not plainly a page has to pass.
-func isPage(head []byte) bool {
+func IsPage(head []byte) bool {
 	head = bytes.ToLower(bytes.TrimSpace(bytes.TrimPrefix(head, []byte("\ufeff"))))
 	return bytes.HasPrefix(head, []byte("<!doctype")) || bytes.HasPrefix(head, []byte("<html")) || bytes.HasPrefix(head, []byte("<head"))
 }
@@ -821,10 +821,10 @@ func (s *Session) serve(w http.ResponseWriter, req *http.Request, t target) erro
 	if len(head) == 0 && err != nil && err != io.EOF {
 		return model.Err("offline", "This server stopped answering.", "Try another server.")
 	}
-	if isPage(head) {
+	if IsPage(head) {
 		return model.Err("no_sources", "This server sent a web page instead of the episode.", "Try another server.")
 	}
-	if isPlaylist(head) {
+	if IsPlaylist(head) {
 		data, err := readPlaylist(body)
 		if err != nil {
 			return model.Err("offline", "This server stopped answering.", "Try another server.")

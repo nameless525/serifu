@@ -11,6 +11,7 @@ import type { Download, DownloadSpace, Media, Resume } from "../lib/types";
 import { Empty, Failed, Pic } from "../ui/bits";
 import DownloadButton from "../ui/DownloadButton";
 import { CloseIcon, DownFailIcon, DownIcon, FolderIcon, MoreIcon, PlayIcon, RetryIcon, StopIcon, TrashIcon } from "../ui/icons";
+import Suggest from "../ui/Suggest";
 import Menu, { type Choice } from "../ui/Menu";
 import "./downloads.css";
 
@@ -75,7 +76,7 @@ export default function Downloads() {
             <For each={shows()}>{(id) => <Group list={done().filter((d) => d.id === id)} open={setMenu} more={() => void more(id)} />}</For>
           </section>
         </Show>
-        <Show when={none()}><section class="dl-none"><Empty say="Nothing downloaded yet."><p>A downloaded episode plays here without internet, with its subtitles and from where you stopped.</p></Empty></section></Show>
+        <Show when={none()}><section class="dl-none"><Empty say="Nothing downloaded yet."><p>Press the arrow beside an episode to keep it here. It then plays without internet, with its subtitles.</p></Empty></section></Show>
         <Show when={!shows().length}><First bare={none()} /></Show>
       </Show>
 
@@ -95,7 +96,7 @@ function UnderWay(props: { running?: Download; m?: Media; waiting: Download[]; f
   return (
     <section class="dl-going">
       <div class="head">
-        <h2>{count() ? "Under way" : "Didn’t finish"}</h2>
+        <h2>{count() ? "Downloading" : "Not finished"}</h2>
         <Show when={count() > 1}><button class="btn small" onClick={() => void stopAll()}>Stop all {count()}</button></Show>
       </div>
       <Show when={props.running}>{(d) => <Running d={d()} m={props.m} />}</Show>
@@ -107,7 +108,7 @@ function UnderWay(props: { running?: Download; m?: Media; waiting: Download[]; f
             </Line>
           )}</For>
         </ol>
-        <Show when={props.waiting.length > FEW + 1}><button class="btn small rest" onClick={() => setAll(!all())}>{all() ? "Show fewer" : `Show all ${props.waiting.length} that wait`}</button></Show>
+        <Show when={props.waiting.length > FEW + 1}><button class="btn small rest" onClick={() => setAll(!all())}>{all() ? "Show fewer" : `Show all ${props.waiting.length} waiting`}</button></Show>
       </Show>
       <Show when={props.failed.length}>
         <ul class="queue">
@@ -232,7 +233,7 @@ function First(props: { bare: boolean }) {
     </li>
   );
   return (
-    <Show when={resume().length} fallback={<Show when={props.bare}><section><a class="btn small" href="/browse">Find something</a></section></Show>}>
+    <Show when={resume().length} fallback={<Show when={props.bare}><section><Suggest /></section></Show>}>
       <section class="dl-first"><div class="head"><h2>Take the next one with you</h2></div><ul class="queue">{resume().map(row)}</ul></section>
     </Show>
   );

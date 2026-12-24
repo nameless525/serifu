@@ -1,11 +1,13 @@
 /**
  * Made-up data behind the real API, for building pages without the Go server and for looking at
  * awkward cases (1,100 episodes, missing covers, endless titles). Only reachable through
+ * SERIFU_FILM=/path/to/any.mp4 stands in for every episode, so the player can be looked at too.
  * `SERIFU_FIXTURE=1 npx vite` ("empty" for the first run, "bare" for a first run without ani-cli): nothing in src/ imports it, so it cannot end up in the build.
  */
+import { createReadStream, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import type { Airing, Card, ChainItem, Doctor, Download, DownloadSpace, Episode, Home, Media, Quote, Resume, RibbonData, SearchResult, ServerEvent, Settings } from "../src/lib/types.ts";
+import type { Airing, Card, ChainItem, CueTrack, Doctor, Download, DownloadSpace, Episode, Home, Media, Quote, Resume, RibbonData, SearchResult, ServerEvent, Session, Settings, Skip } from "../src/lib/types.ts";
 
 const A = "https://s4.anilist.co/file/anilistcdn/media/anime/";
 const now = () => Math.floor(Date.now() / 1000);
@@ -146,6 +148,15 @@ const doctor = (): Doctor => ({ ready: !bare, checkedAt: now(), tools: [
   { id: "mpv", name: "mpv", found: true, version: "0.40.0", path: "/opt/homebrew/bin/mpv", need: "optional", why: "Plays episodes outside the browser." }, { id: "iina", name: "IINA", found: true, need: "optional", why: "Plays episodes outside the browser." },
   { id: "ffmpeg", name: "ffmpeg", found: !bare, need: "downloads", why: "Joins downloaded video and sound.", install: "brew install ffmpeg" },
 ] });
+const film = process.env.SERIFU_FILM;
+/** The film, a piece at a time as browsers ask for it. */
+function sendFilm(req: IncomingMessage, out: ServerResponse) {
+  const size = statSync(film!).size;
+  const [, a, b] = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? "") ?? [, "0", ""];
+  const from = Number(a), to = b ? Number(b) : size - 1;
+  out.writeHead(req.headers.range ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": to - from + 1, ...(req.headers.range && { "content-range": `bytes ${from}-${to}/${size}` }) });
+  createReadStream(film!, { start: from, end: to }).pipe(out);
+}
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const merge = (a: any, b: any): any => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === "object" ? merge(a[k], b[k]) : b[k]; return o; };
 
@@ -167,6 +178,16 @@ async function answer(method: string, url: URL, body: any): Promise<unknown> {
   }
   if ((m = /^\/api\/media\/(\d+)\/chain$/.exec(p))) return cards.slice(0, 5).map((c, i) => ({ card: card(c.id), kind: (["main", "side", "main", "summary", "alternative"] as const)[i], current: c.id === Number(m![1]) })) satisfies ChainItem[];
   if ((m = /^\/api\/media\/(\d+)$/.exec(p))) { if (m[1] === "404") throw { status: 404, code: "not_found", message: "There is no show with that number." }; return media(Number(m[1])); }
+  if (p === "/api/play" && film) {
+    const c = card(body.id), ep = String(body.ep), n = Number(ep);
+    const server = (name: string, label: string, ok: boolean, ms: number | null) => ({ name, label, kind: "mp4" as const, qualities: [1080], src: "/api/film", ok, ms });
+    return {
+      sid: "s", id: c.id, ep, mode: body.mode ?? settings.mode, title: c.title, epTitle: names[n % names.length], color: c.color, still: banner(c.id), servers: [server("a", "Server 1", true, 90), server("b", "Server 2", true, 240), server("c", "Server 3", false, 0)],
+      resumeAt: 0, prev: n > 1 ? String(n - 1) : undefined, next: String(n + 1), nextInfo: { n: String(n + 1), title: names[(n + 1) % names.length], aired: true, still: banner(c.id) }, cues: "/api/cues", tookMs: 900, cached: false,
+    } satisfies Session;
+  }
+  if (p === "/api/cues") { const said = quotes.map((x) => x.line); return { cues: Array.from({ length: 40 }, (_, i) => ({ s: 4 + i * 7, e: 8.5 + i * 7, t: said[i % said.length] })), signs: [{ s: 20, e: 30, t: "Lost property office", top: true }], source: "vtt" } satisfies CueTrack; }
+  if (p === "/api/skips") return film ? [{ kind: "op", s: 40, e: 80 }, { kind: "ed", s: 260, e: 290 }] satisfies Skip[] : [];
   if (p === "/api/week") { const from = Number(q.get("from")); return Array.from({ length: 60 }, (_, i) => ({ card: card(cards[(i * 5) % cards.length].id), ep: i + 1, at: from + Math.floor(i / 60 * 7) * D + 9 * H + ((i * 37) % 170) * 300 })).sort((a, b) => a.at - b.at) satisfies Airing[]; }
   if (p === "/api/library") return { items: [...lib.keys()].map(card), history: empty ? [] : [...resume(), ...Array.from({ length: 20 }, (_, i) => res(5114, String(13 - (i % 13)), 1450, now() - (i + 2) * D, { kind: "next" }))] };
   if (p === "/api/library/import") return { added: 41, updated: 3 };
@@ -199,6 +220,7 @@ export function fixture(): Plugin {
         const url = new URL(req.url ?? "/", "http://x");
         if (!url.pathname.startsWith("/api/")) return next();
         if (url.pathname === "/api/events") { out.writeHead(200, { "content-type": "text/event-stream" }); out.write(": hello\n\n"); heard.add(out); req.on("close", () => heard.delete(out)); if (downloads.some((d) => d.state === "queued")) start(); return; }
+        if (url.pathname === "/api/film" && film) return sendFilm(req, out);
         let raw = "";
         req.on("data", (c) => { raw += c; });
         req.on("end", () => {

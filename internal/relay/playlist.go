@@ -19,7 +19,8 @@ var (
 	sizeRe = regexp.MustCompile(`RESOLUTION=\d+x(\d+)`)
 )
 
-func isPlaylist(b []byte) bool {
+// IsPlaylist goes by the first bytes of a file.
+func IsPlaylist(b []byte) bool {
 	return bytes.HasPrefix(bytes.TrimLeft(bytes.TrimPrefix(b, []byte("\ufeff")), " \t\r\n"), []byte("#EXTM3U"))
 }
 
@@ -37,7 +38,7 @@ func rewrite(body []byte, base *url.URL, link func(abs string) string) []byte {
 		if asked++; asked > maxTargets {
 			return "data:,"
 		}
-		if ref = resolve(base, ref); ref == "" {
+		if ref = Resolve(base, ref); ref == "" {
 			return "data:," // nothing playable, and nothing that could leave this computer
 		}
 		return link(ref)
@@ -80,14 +81,14 @@ func inspect(body []byte, base *url.URL) (first string, dur float64) {
 				dur += d
 			}
 		} else if first == "" && line != "" && line[0] != '#' {
-			first = resolve(base, line)
+			first = Resolve(base, line)
 		}
 	}
 	return
 }
 
 // Resolve makes an address absolute. It returns "" for anything but the web.
-func resolve(base *url.URL, ref string) string {
+func Resolve(base *url.URL, ref string) string {
 	u, err := base.Parse(strings.TrimSpace(ref))
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return ""
@@ -109,7 +110,7 @@ func unfold(body []byte, base *url.URL, l model.Link) []model.Link {
 			}
 			seen, chosen, audio = true, def, "" // without an address of its own it is in with the picture
 			if m := uriRe.FindStringSubmatch(line); m != nil {
-				audio = resolve(base, strings.Trim(m[1], `" `))
+				audio = Resolve(base, strings.Trim(m[1], `" `))
 			}
 		case strings.HasPrefix(line, "#EXT-X-STREAM-INF:"):
 			next, height = true, 0
@@ -118,7 +119,7 @@ func unfold(body []byte, base *url.URL, l model.Link) []model.Link {
 			}
 		case next && line != "" && line[0] != '#':
 			next = false
-			if u := resolve(base, line); u != "" && len(out) < maxVariants {
+			if u := Resolve(base, line); u != "" && len(out) < maxVariants {
 				v := l
 				v.URL, v.Height = u, cmp.Or(height, l.Height)
 				out = append(out, v)

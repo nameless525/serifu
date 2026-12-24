@@ -32,7 +32,6 @@
 .lead h1 a:hover { text-decoration: underline; text-decoration-thickness: .045em; text-underline-offset: .12em; }
 .lead p { margin-top: 12px; color: var(--ink-2); max-width: 68ch; text-wrap: balance; }
 .lead .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-.home .go.plain { padding-left: 20px; }
 /* On a picture a button is a lighter pane, or it would sink into the dark. */
 .lead .btn { background: oklch(from var(--ink) l c h/.15); }
 .lead .btn:hover:not(:disabled) { background: oklch(from var(--ink) l c h/.26); }

@@ -18,15 +18,18 @@ import "./home.css";
 
 const welcome = () => import("./Welcome");
 const Welcome = lazy(welcome);
-/** Whether anything was ever watched here. Known before the server has answered, so the right page can wait for it. */
+/** Whether anything was ever watched here, "1" or "0". Known before the server has answered, so the right page can wait for it. */
 const BEGUN = "serifu.begun";
-const begun = () => { const h = homeQ.peek(); return h ? h.resume.length > 0 : !!localStorage.getItem(BEGUN); };
+const begun = () => { const h = homeQ.peek(); return h ? h.resume.length > 0 : localStorage.getItem(BEGUN) === "1"; };
 if (location.pathname === "/" && !begun()) void welcome();
 
 export default function Home() {
   const home = homeQ.use();
-  const fresh = createMemo((was: boolean) => { const h = home.data(); return h ? !h.resume.length : was; }, !begun());
-  createEffect(() => { if (home.data()?.resume.length) localStorage.setItem(BEGUN, "1"); });
+  // Nothing known yet: a server with a history answers at once, one without waits for AniList. So a moment decides.
+  const [late, setLate] = createSignal(!!homeQ.peek() || !!localStorage.getItem(BEGUN));
+  if (!late()) { const t = setTimeout(() => setLate(true), 350); onCleanup(() => clearTimeout(t)); }
+  const fresh = () => { const h = home.data(); return h ? !h.resume.length : late() && !begun(); };
+  createEffect(() => { const h = home.data(); if (h) localStorage.setItem(BEGUN, h.resume.length ? "1" : "0"); });
   const rest = () => home.data()?.resume.slice(1) ?? [];
   /** One row of what else is being watched, two on a phone. */
   const room = () => frames() * (narrow() ? 2 : 1);
@@ -35,13 +38,13 @@ export default function Home() {
   return (
     <main id="main" tabindex="-1" class="home" classList={{ bleed: fresh() || !home.error() }}>
       <Show when={fresh()}><Welcome /></Show>
-      <Show when={home.data()} fallback={<Show when={!fresh()}><Show when={home.error()} fallback={<Bones />}>{(e) => <section><Failed error={e()} retry={home.refetch} /></section>}</Show></Show>}>
+      <Show when={home.data()} fallback={<Show when={!fresh()}><Show when={home.error()} fallback={<Show when={late()}><Bones /></Show>}>{(e) => <section><Failed error={e()} retry={home.refetch} /></section>}</Show></Show>}>
         {(h) => (
           <>
             <Show when={h().resume[0]}>{(r) => <Stage r={r()} />}</Show>
             <Show when={rest().length}>
               <section>
-                <div class="head"><h2>Keep watching</h2><Show when={rest().length > room()}><a class="quiet" href="/library">All of them</a></Show></div>
+                <div class="head"><h2>Keep watching</h2><Show when={rest().length > room()}><a class="quiet" href="/library">See all</a></Show></div>
                 <div class="frames" style={{ "--cols": cols() }}><For each={rest().slice(0, room())}>{(r) => <Kept r={r} />}</For></div>
               </section>
             </Show>

@@ -11,25 +11,25 @@
 }
 
 /* ---------- a poster of your own ---------- */
-.own { position: relative; min-width: 0; }
-.own .sub { flex-wrap: wrap; gap: 0 8px; }
-.own .prog { position: absolute; inset: auto 8px 8px; background: rgb(255 255 255/.32); }
-.own .pic:has(.prog)::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(transparent, rgb(0 0 0/.55)); }
-.own .pic .prog { z-index: 1; }
+.mine { position: relative; min-width: 0; }
+.mine .sub { flex-wrap: wrap; gap: 0 8px; }
+.mine .prog { position: absolute; inset: auto 8px 8px; background: rgb(255 255 255/.32); }
+.mine .pic:has(.prog)::after { content: ""; position: absolute; inset: 60% 0 0; background: linear-gradient(transparent, rgb(0 0 0/.55)); }
+.mine .pic .prog { z-index: 1; }
 /* It lies on the picture, above its line, and is no part of the link under it. */
-.own .play { position: absolute; z-index: 3; top: 0; right: 0; width: 100%; aspect-ratio: 2/3; pointer-events: none; opacity: 0; transition: opacity var(--fast); }
-.own .play .i { position: absolute; right: 10px; bottom: 22px; width: 44px; height: 44px; padding: 13px 12px 13px 14px; border-radius: 50%; background: var(--ink); color: var(--bg); pointer-events: auto; transition: transform var(--fast) var(--ease), background var(--fast), color var(--fast); transform: translateY(4px); }
-.own .play:focus-visible { outline: none; }
-.own:focus-within .play, .own .play:focus-visible { opacity: 1; }
-.own:focus-within .play .i { transform: none; }
-.own .play:focus-visible .i { outline: 2px solid var(--now); outline-offset: 2px; }
+.mine .play { position: absolute; z-index: 3; top: 0; right: 0; width: 100%; aspect-ratio: 2/3; pointer-events: none; opacity: 0; transition: opacity var(--fast); }
+.mine .play .i { position: absolute; right: 10px; bottom: 22px; width: 44px; height: 44px; padding: 13px 12px 13px 14px; border-radius: 50%; background: var(--ink); color: var(--bg); pointer-events: auto; transition: transform var(--fast) var(--ease), background var(--fast), color var(--fast); transform: translateY(4px); }
+.mine .play:focus-visible { outline: none; }
+.mine:focus-within .play, .mine .play:focus-visible { opacity: 1; }
+.mine:focus-within .play .i { transform: none; }
+.mine .play:focus-visible .i { outline: 2px solid var(--now); outline-offset: 2px; }
 @media (hover: hover) {
-  .own:hover .play { opacity: 1; }
-  .own:hover .play .i { transform: none; }
-  .own .play:hover .i { background: var(--voice); color: #111; }
+  .mine:hover .play { opacity: 1; }
+  .mine:hover .play .i { transform: none; }
+  .mine .play:hover .i { background: var(--voice); color: #111; }
 }
-@media (hover: none) { .own .play { display: none; } }
-.library .after { margin-top: var(--s7); }
+@media (hover: none) { .mine .play { display: none; } }
+.library .parts + .after { margin-top: var(--s7); }
 
 /* ---------- history ---------- */
 .hday { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 var(--s5); padding-bottom: var(--s4); }
@@ -52,6 +52,8 @@
 .older { margin-top: var(--s4); }
 .ghost { display: grid; grid-template-columns: 132px minmax(0, 340px); gap: var(--s5); align-items: center; padding: 8px 0; }
 .ghost > .bone { aspect-ratio: 16/9; }
+.lines .ghost { grid-template-columns: 84px minmax(0, 1fr); padding: 0; }
+.lines .ghost > .bone { aspect-ratio: 2/3; }
 .ghost span .bone { height: 14px; margin: 8px 0; }
 .ghost span .bone + .bone { width: 60%; }
 

@@ -3,7 +3,7 @@ import { MENU_KEYS } from "../lib/app";
 import { Dialog, SheetHead } from "../ui/bits";
 
 const GROUPS: [string, [string, string][]][] = [
-  ["Lines", [["R", "Hear that line again"], ["Shift ←  Shift →", "One line back, one line on"], ["N", "Go to the next line when nobody is speaking"], ["C", "Subtitles"], ["T", "Script"], ["/", "Find a line in this episode"]]],
+  ["Lines", [["R", "Repeat the last line"], ["Shift ←  Shift →", "One line back, one line on"], ["N", "Go to the next line when nobody is speaking"], ["C", "Subtitles"], ["T", "Script"], ["/", "Find a line in this episode"]]],
   ["Moving", [["Space  K", "Play and pause"], ["←  →", "5 seconds"], ["J  L", "10 seconds"], [",  .", "One frame"], ["0 to 9", "Tenths of the episode"], ["Shift B  Shift N", "Previous episode, next episode"], ["Enter", "Skip the opening, or play the next one"]]],
   ["Sound and speed", [["↑  ↓", "Volume"], ["M", "Mute"], ["A", "Night audio"], ["<  >", "Speed"]]],
   ["Window", [["F", "Full screen"], ["P", "Picture in picture"], ["S", "Save this picture"], ["D", "Download this episode"], ["?", "This list"], ["Esc", "Close, or go back"]]],

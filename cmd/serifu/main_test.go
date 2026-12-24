@@ -17,10 +17,13 @@ import (
 	"time"
 
 	"serifu/internal/anicli"
+	"serifu/internal/host"
+	"serifu/internal/host/hosttest"
 )
 
 // The tests run this binary as Serifu, and ani-cli runs it as its menu.
 func TestMain(m *testing.M) {
+	hosttest.Main()
 	if anicli.IsBridge() || os.Getenv("SERIFU_TEST_MAIN") != "" {
 		main()
 		return
@@ -55,16 +58,35 @@ func launch(t *testing.T, state string, flags ...string) *copyOf {
 		t.Fatal(err)
 	}
 	c.line, _ = bufio.NewReader(out).ReadString('\n')
-	_, c.url, _ = strings.Cut(strings.TrimSpace(c.line), "Serifu is at ")
+	if _, c.url, _ = strings.Cut(strings.TrimSpace(c.line), "Serifu is at "); c.url == "" {
+		var said struct{ URL string }
+		if json.Unmarshal([]byte(c.line), &said) == nil {
+			c.url = said.URL
+		}
+	}
 	go func() { c.ended <- c.Wait() }()
 	t.Cleanup(func() { c.Process.Kill() })
 	return c
 }
 
+// start is launch for a copy that end is to stop. Windows has no signal for that, but the end of standard
+// input does it too.
+func start(t *testing.T, state string, flags ...string) *copyOf {
+	t.Helper()
+	if host.OS == "windows" {
+		flags = append(flags, "--app")
+	}
+	return launch(t, state, flags...)
+}
+
 func (c *copyOf) end(t *testing.T) time.Duration {
 	t.Helper()
 	began := time.Now()
-	c.Process.Signal(syscall.SIGTERM)
+	if host.OS == "windows" {
+		c.stdin.Close()
+	} else {
+		c.Process.Signal(syscall.SIGTERM)
+	}
 	select {
 	case err := <-c.ended:
 		if err != nil {
@@ -96,7 +118,7 @@ func hold(t *testing.T, dir, written string) *os.File {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.Close() })
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if got, err := host.Lock(f); !got {
 		t.Fatal(err)
 	}
 	f.WriteString(written)
@@ -117,7 +139,7 @@ func pretend(t *testing.T, version string) string {
 // Each copy keeps the library in memory and writes all of it, so two would undo each other's work.
 func TestTheSecondCopyJoinsTheFirst(t *testing.T) {
 	state := t.TempDir()
-	a := launch(t, state)
+	a := start(t, state)
 	b := launch(t, state)
 	if err := <-b.ended; err != nil || b.line != "Serifu is already running at "+a.url+"\n" {
 		t.Errorf("%v: %q %s", err, b.line, b.stderr)
@@ -132,7 +154,7 @@ func TestTheSecondCopyJoinsTheFirst(t *testing.T) {
 	a.end(t)
 	f := hold(t, state, "")
 	time.AfterFunc(150*time.Millisecond, func() { f.Close() }) // before it asks port 4649, where a real one may be
-	d := launch(t, state)
+	d := start(t, state)
 	if got := send(t, "GET", d.url+"/api/settings", ""); !strings.Contains(got, `"speed":1.5`) {
 		t.Errorf("settings = %s", got)
 	}
@@ -160,7 +182,7 @@ func TestAnotherVersionIsNotJoined(t *testing.T) {
 func TestAStalePortIsNotTrusted(t *testing.T) {
 	state := t.TempDir()
 	os.WriteFile(filepath.Join(state, "lock"), []byte(pretend(t, "dev")+"\n"), 0o600)
-	a := launch(t, state)
+	a := start(t, state)
 	if a.url == "" {
 		t.Fatalf("%q %s", a.line, a.stderr)
 	}
@@ -197,7 +219,9 @@ func TestTheAppsServer(t *testing.T) {
 		t.Errorf("the last change is not on disk: %s", data)
 	}
 
-	bad := launch(t, "/dev/null/x", "--app")
+	file := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(file, nil, 0o600)
+	bad := launch(t, filepath.Join(file, "x"), "--app")
 	if err := <-bad.ended; err == nil || !strings.HasPrefix(bad.line, `{"error":"`) {
 		t.Errorf("%v: %q", err, bad.line)
 	}
@@ -205,13 +229,15 @@ func TestTheAppsServer(t *testing.T) {
 
 // Closing in the middle of a search and with a page open stops ani-cli and all it started.
 func TestClosingLeavesNothingBehind(t *testing.T) {
+	hosttest.NeedsShell(t)
 	state, tmp := t.TempDir(), t.TempDir()
 	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	script := filepath.Join(t.TempDir(), "ani-cli")
-	os.WriteFile(script, []byte("#!/bin/sh\nversion_number=\"1.0\"\n(trap '' TERM HUP INT; sleep 300) &\necho $! >"+pidFile+"\nwait\n"), 0o755)
+	os.WriteFile(script, []byte("#!/bin/sh\nversion_number=\"1.0\"\n(trap '' TERM HUP INT; sleep 300) &\necho $! >'"+pidFile+"'\nwait\n"), 0o755)
 	os.WriteFile(filepath.Join(state, "library.json"), []byte(`{"titles":{"1":{"show":{"id":1,"title":{"main":"X"},"genres":[]},"status":"planned"}}}`), 0o600)
-	s := launch(t, state, "--ani-cli", script)
+	s := start(t, state, "--ani-cli", script)
 	page, err := http.Get(s.url + "/api/events")
 	if err != nil {
 		t.Fatal(err)
@@ -234,9 +260,11 @@ func TestClosingLeavesNothingBehind(t *testing.T) {
 		t.Errorf("closing took %v", d)
 	}
 	time.Sleep(50 * time.Millisecond)
-	if syscall.Kill(pid, 0) == nil {
+	if host.Alive(pid) {
 		t.Error("ani-cli's child is still running")
-		syscall.Kill(pid, syscall.SIGKILL)
+		if p, err := os.FindProcess(pid); err == nil {
+			p.Kill()
+		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(tmp, "serifu-run-*")); len(left) > 0 {
 		t.Errorf("left behind %v", left)

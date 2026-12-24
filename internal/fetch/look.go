@@ -29,7 +29,7 @@ const (
 func kindOf(b []byte) (k kind, pad int) {
 	if len(b) >= 8 {
 		switch string(b[4:8]) {
-		case "ftyp", "styp", "moof", "sidx", "moov", "emsg", "prft", "mdat", "free":
+		case "ftyp", "styp", "moof", "sidx", "moov", "emsg", "prft", "mdat", "free", "skip", "wide", "uuid", "pdin":
 			return boxes, 0
 		}
 	}
@@ -193,8 +193,9 @@ func streamStarts(b []byte) (at float64, ok bool) {
 // apart is how far two moments are from each other. A transport stream's clock starts again after a day.
 func apart(k kind, a, b float64) float64 {
 	d := math.Abs(a - b)
-	if const26h := float64(1<<33) / 90000; k == stream {
-		d = min(math.Mod(d, const26h), const26h-math.Mod(d, const26h))
+	if day := float64(1<<33) / 90000; k == stream {
+		d = math.Mod(d, day)
+		d = min(d, day-d)
 	}
 	return d
 }
@@ -202,8 +203,9 @@ func apart(k kind, a, b float64) float64 {
 // mp4 is what the index of a finished film says.
 type mp4 struct {
 	seconds float64 // of the picture, or of the sound without one
-	early   bool    // the index is at the front, so that playing starts at once
-	pieces  bool    // it is in fragments, and its index says nothing of its length
+	sound   float64
+	early   bool // the index is at the front, so that playing starts at once
+	pieces  bool // it is in fragments, and its index says nothing of its length
 }
 
 var errNotMP4 = errors.New("not an mp4")
@@ -244,9 +246,14 @@ func lookMP4(file string) (m mp4, err error) {
 			m.early, m.pieces = !data, in(moov, "mvex") != nil
 			video := false
 			for _, c := range clocks(moov) {
-				if c.video && !video || c.video == video {
-					m.seconds, video = max(c.seconds, m.seconds), c.video
+				if c.video {
+					m.seconds, video = max(c.seconds, m.seconds), true
+				} else {
+					m.sound = max(c.seconds, m.sound)
 				}
+			}
+			if !video {
+				m.seconds = m.sound
 			}
 			return m, nil
 		}

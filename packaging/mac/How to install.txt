@@ -1,0 +1,10 @@
+Serifu for Mac, macOS 14 or later
+
+1. Drag Serifu onto Applications, then open it from there.
+2. The first time, macOS says that it can't check Serifu. That is because
+   Serifu is made by one person and not registered with Apple. Press Done.
+3. Open System Settings > Privacy & Security, scroll down to Security and
+   press Open Anyway next to Serifu. After that it opens like any other app.
+
+To remove it, drag Serifu from Applications to the Trash.
+Your library stays in ~/Library/Application Support/serifu.

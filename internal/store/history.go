@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
@@ -178,7 +179,7 @@ func (s *Store) WriteHistory(path string, id int, ep, title string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := host.Replace(tmp.Name(), path); err != nil {
 		return err
 	}
 	s.mu.Lock()

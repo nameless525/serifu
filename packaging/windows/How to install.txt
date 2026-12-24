@@ -1,0 +1,11 @@
+Serifu for Windows 10 and 11
+
+1. Open "Serifu Setup" and press Install. That is all, there is nothing else to get.
+
+2. Windows may show a blue box, "Windows protected your PC". It does that with every
+   program that has not paid for a certificate. Press "More info", then "Run anyway".
+
+3. Serifu is in the Start menu from then on. For a new version, open the new setup:
+   your library and your downloads stay.
+
+To remove it: Settings > Apps > Serifu > Uninstall.

@@ -13,6 +13,9 @@ import (
 // Exe is how the names of programs end.
 const Exe = ""
 
+// MaxPath is how long a path may be for programs that know no better, 0 when that is no concern.
+const MaxPath = 0
+
 // Symlinks says whether anyone may make them.
 const Symlinks = true
 

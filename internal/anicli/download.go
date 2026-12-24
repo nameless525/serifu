@@ -16,6 +16,7 @@ import (
 
 	"serifu/internal/downloads"
 	"serifu/internal/fsx"
+	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/subs"
 )
@@ -120,7 +121,7 @@ func (d *Downloader) Run(ctx context.Context, j downloads.Job, progress func(dow
 		query = j.Names[0]
 	}
 
-	dest := filepath.Join(j.Dir, fsx.SafeName(j.Title.Main))
+	dest := filepath.Join(j.Dir, folderName(j.Title.Main))
 	stage := filepath.Join(j.Dir, ".serifu-"+j.Key)
 	tmp := filepath.Join(stage, "tmp")
 	clean := func() error { return errors.Join(os.RemoveAll(stage), os.MkdirAll(tmp, 0o755)) }
@@ -132,11 +133,16 @@ func (d *Downloader) Run(ctx context.Context, j downloads.Job, progress func(dow
 	host := ""
 	a := runArgs{
 		query: query, mode: j.Mode, flags: []string{"-d", "-q", j.Quality},
-		want:  want{Names: j.Names, Ep: j.Ep, Learned: p.Title, Nth: p.Nth},
-		env:   []string{"ANI_CLI_DOWNLOAD_DIR=" + stage, "ANI_CLI_TMP_DIR=" + tmp},
+		want: want{Names: j.Names, Ep: j.Ep, Learned: p.Title, Nth: p.Nth},
+		// It looks for a player even to download, and gives up without one. "-d" puts the download in its place.
+		env:   []string{"ANI_CLI_DOWNLOAD_DIR=" + stage, "ANI_CLI_TMP_DIR=" + tmp, "ANI_CLI_PLAYER=debug"},
 		fetch: true,
+		shed:  d.Driver.shed(),
 		quick: d.Driver.quick(script),
 		asked: &host,
+	}
+	if d.FFmpeg != nil {
+		a.ffmpeg = d.FFmpeg()
 	}
 	if a.quick {
 		a.pages = d.Driver.shelf().pages(Query{ID: j.ID, Ep: j.Ep})
@@ -193,6 +199,9 @@ elsewhere:
 	d.Driver.shelf().keep(j.ID, o)
 	_ = os.RemoveAll(tmp)
 	got, err := collect(stage)
+	if err == nil {
+		err = rename(&got, len(dest), j.Mode)
+	}
 	if err != nil {
 		return none, err
 	}
@@ -205,7 +214,7 @@ elsewhere:
 	if ctx.Err() != nil {
 		return none, ctx.Err()
 	}
-	return place(got, dest, j.Mode)
+	return place(got, dest)
 }
 
 // subtitles puts the subtitles of another server next to a video that came without. The player does the
@@ -275,8 +284,46 @@ func collect(stage string) (got downloads.Saved, err error) {
 	return got, nil
 }
 
+// folderName leaves room for the names of the episodes where paths are short.
+func folderName(title string) string {
+	name := fsx.SafeName(title)
+	if host.MaxPath > 0 {
+		name = fsx.SafeName(fsx.Shorten(name, 60))
+	}
+	return name
+}
+
+// rename gives the files the names they will keep in a folder whose path is this long.
+func rename(got *downloads.Saved, folder int, mode model.Mode) error {
+	room := 240 // of the 255 that disks allow, with something left for endings
+	if host.MaxPath > 0 {
+		room = max(min(room, host.MaxPath-folder-10), 40)
+	}
+	for _, p := range []*string{&got.File, &got.Subs} {
+		if *p == "" {
+			continue
+		}
+		// ani-cli has already left out what no file name may have.
+		name := filepath.Base(*p)
+		name = cmp.Or(strings.TrimLeft(name, " ."), name)
+		if mode == model.Dub { // ani-cli gives both languages the same name, and one would replace the other
+			ext := filepath.Ext(name)
+			name = strings.TrimSuffix(name, ext) + " (Dub)" + ext
+		}
+		to := filepath.Join(filepath.Dir(*p), fsx.Shorten(name, room))
+		if to == *p {
+			continue
+		}
+		if err := host.Replace(*p, to); err != nil {
+			return err
+		}
+		*p = to
+	}
+	return nil
+}
+
 // place moves the files into the show's folder.
-func place(got downloads.Saved, dest string, mode model.Mode) (downloads.Saved, error) {
+func place(got downloads.Saved, dest string) (downloads.Saved, error) {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return got, err
 	}
@@ -284,15 +331,8 @@ func place(got downloads.Saved, dest string, mode model.Mode) (downloads.Saved, 
 		if *p == "" {
 			continue
 		}
-		// ani-cli has made the name safe. Cutting it short could cost it its episode number and ending.
-		name := filepath.Base(*p)
-		name = cmp.Or(strings.TrimLeft(name, " ."), name)
-		if mode == model.Dub { // ani-cli gives both languages the same name, and one would replace the other
-			ext := filepath.Ext(name)
-			name = strings.TrimSuffix(name, ext) + " (Dub)" + ext
-		}
-		to := filepath.Join(dest, name)
-		if err := os.Rename(*p, to); err != nil {
+		to := filepath.Join(dest, filepath.Base(*p))
+		if err := host.Replace(*p, to); err != nil {
 			return got, err
 		}
 		*p = to

@@ -23,14 +23,17 @@ jobs:
         with: { go-version-file: go.mod, cache: false }
       - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends nsis gcc-mingw-w64-x86-64 squashfs-tools
       - id: ffmpeg
-        uses: actions/cache@v4
-        with:
-          path: dist/parts/ffmpeg
-          key: ffmpeg-${{ hashFiles('packaging/ffmpeg/**') }}
+        uses: actions/cache/restore@v5
+        with: { path: dist/parts/ffmpeg, key: "ffmpeg-${{ hashFiles('packaging/ffmpeg/build.sh') }}" }
       - if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
           for t in linux-amd64 windows-amd64; do packaging/ffmpeg/build.sh $t dist/parts/ffmpeg/$t; done
           ls -lR dist/parts/ffmpeg
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with: { path: dist/parts/ffmpeg, key: "ffmpeg-${{ hashFiles('packaging/ffmpeg/build.sh') }}" }
+      - uses: actions/upload-artifact@v5
+        with: { name: ffmpeg, path: dist/parts/ffmpeg, retention-days: 7 }
       - run: |
           set -x
           go run ./packaging/pack parts dist/parts
@@ -46,8 +49,6 @@ jobs:
           ls -l dist/try
       - uses: actions/upload-artifact@v5
         with: { name: try, path: "dist/try/*", retention-days: 3 }
-      - uses: actions/upload-artifact@v5
-        with: { name: ffmpeg, path: dist/parts/ffmpeg, retention-days: 7 }
   look:
     needs: first
     runs-on: windows-latest
