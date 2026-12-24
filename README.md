@@ -12,9 +12,9 @@ An app for Windows, Mac and Linux, built on [ani-cli](https://github.com/pystard
 
 <br>
 
-<a href="docs/media/tour.webp"><img src="docs/media/tour.webp" alt="A search with a typo finds Frieren. A search for something that was said finds the line, and Enter plays the episode from that second. Then the scrubber and the script." width="100%"></a>
+<a href="docs/media/tour.webp"><img src="docs/media/tour.webp" alt="A search with a typo finds Frieren. A search for something that was said in Morevna finds the line, and Enter plays the episode from there. Then the scrubber and the script." width="100%"></a>
 
-<sub>Search with typos, find a line by what was said, and play it from that second.</sub>
+<sub>Search with typos, find a line by what was said, and play it from there. The anime is the free <a href="https://morevnaproject.org/anime/episode-3/"><i>Morevna</i></a>.</sub>
 
 </div>
 
@@ -27,7 +27,7 @@ One search for shows, studios, genres, people, episodes, settings and every line
 <table>
 <tr>
 <td width="50%"><a href="docs/media/find-show-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/find-show-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/find-show-light.webp"><img src="docs/media/find-show-dark.webp" alt="“atack on titen” finds every season of Attack on Titan" width="100%"></picture></a></td>
-<td width="50%"><a href="docs/media/find-line-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/find-line-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/find-line-light.webp"><img src="docs/media/find-line-dark.webp" alt="A quote mark and “right” find five spoken lines, each with its episode and second" width="100%"></picture></a></td>
+<td width="50%"><a href="docs/media/find-line-dark.webp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/find-line-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/find-line-light.webp"><img src="docs/media/find-line-dark.webp" alt="A quote mark and “here” find five spoken lines, each with its episode and second" width="100%"></picture></a></td>
 </tr>
 <tr>
 <td align="center"><b>Typos are fine</b></td>
@@ -179,5 +179,6 @@ make packages             # the files for other people, in dist/packages
 
 - [ani-cli](https://github.com/pystardust/ani-cli) does all the finding.
 - The names of the shows come from the [anime-offline-database](https://github.com/manami-project/anime-offline-database), used under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
-- The pictures show the demo, with made-up dialogue. The film in them is [Big Buck Bunny](https://peach.blender.org), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- Covers and artwork come from AniList and belong to their owners.
+- The anime in the tour and the player is [*Morevna*, Episode 3](https://morevnaproject.org/anime/episode-3/) by Morevna Project, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with its [English subtitles](https://github.com/morevnaproject-org/subtitles-translation) under CC BY 4.0. Its scenes are cropped and scaled here, and stay under that licence.
+- The library in the pictures is made up.
+- The other covers and artwork come from AniList and belong to their owners.
