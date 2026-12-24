@@ -89,17 +89,44 @@ func LibraryDir() (string, error) {
 
 // VideosDir is where this system keeps people's films.
 func VideosDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if OS == "darwin" {
-		return filepath.Join(home, "Movies"), err
-	}
-	return filepath.Join(home, "Videos"), err
+	return usersDir(videos)
 }
 
 // PicturesDir is the same for pictures.
 func PicturesDir() (string, error) {
+	return usersDir(pictures)
+}
+
+// userDir is one of the folders every person has, by its usual name, and by the one the desktop has for it.
+type userDir struct{ name, mac, xdg, windows string }
+
+var (
+	videos   = userDir{"Videos", "Movies", "XDG_VIDEOS_DIR", "18989B1D99B5455B841CAB7C74E4DDFC"}
+	pictures = userDir{"Pictures", "Pictures", "XDG_PICTURES_DIR", "33E281304E1E4676835A98395C3BC3BB"}
+)
+
+func usersDir(d userDir) (string, error) {
 	home, err := os.UserHomeDir()
-	return filepath.Join(home, "Pictures"), err
+	if err != nil {
+		return "", err
+	}
+	if dir := toldDir(d, home); filepath.IsAbs(dir) && dir != filepath.Clean(home) {
+		return dir, nil
+	}
+	if OS == "darwin" {
+		return filepath.Join(home, d.mac), nil
+	}
+	return filepath.Join(home, d.name), nil
+}
+
+// xdgDir finds a folder in the desktop's list of them: XDG_VIDEOS_DIR="$HOME/Filme".
+func xdgDir(list, name, home string) string {
+	for line := range strings.Lines(list) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), name+"="); ok {
+			return filepath.Clean(strings.Replace(strings.Trim(v, `"`), "$HOME", home, 1))
+		}
+	}
+	return ""
 }
 
 // Computer is what people call the thing in front of them.

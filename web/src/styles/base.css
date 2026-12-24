@@ -176,7 +176,7 @@ a.quiet:hover, button.quiet:hover { color: var(--ink); }
 .menu button.asked .i { color: inherit; }
 
 /* A native select dressed as whatever it sits in. */
-.pick { position: relative; }
+.pick { position: relative; overflow: clip; } /* the list inside is as wide as its longest word */
 .pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .pick select option { color: #111; background: #fff; }
 .pick:has(select:focus-visible) { outline: 2px solid var(--now); outline-offset: 2px; }

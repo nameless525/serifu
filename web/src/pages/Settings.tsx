@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Match, on as follow, onCleanup, onMount, Show, Switch as Either, type JSX } from "solid-js";
+import { createEffect, createSignal, For, on as follow, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { openShortcuts } from "../App";
 import { api, asFailure } from "../lib/api";
 import { inApp, tell } from "../lib/app";
@@ -6,7 +6,7 @@ import { homeQ } from "../lib/data";
 import { now } from "../lib/layout";
 import { useRoute } from "../lib/router";
 import { resumePicture } from "../lib/spoilers";
-import { adoptSettings, demo, doctor, flushSettings, on, setDoctor, setRoom, setSettings, settings, toast, version } from "../lib/state";
+import { adoptSettings, boot, demo, doctor, flushSettings, on, setDoctor, setRoom, setSettings, settings, toast, version } from "../lib/state";
 import { ago, size } from "../lib/time";
 import type { DownloadSpace, Settings as All, Tool } from "../lib/types";
 import { Pick } from "../ui/bits";
@@ -145,6 +145,7 @@ function Row(props: { name: string; hint?: string; wide?: boolean; children: JSX
 function Flip(props: { name: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
   return <label class="set flip"><Words name={props.name} hint={props.hint} /><input type="checkbox" role="switch" class="switch" aria-label={props.name} checked={props.on} onChange={(e) => props.set(e.currentTarget.checked)} /></label>;
 }
+const list = (l: string[], word = "or") => l.join(", ").replace(/, ([^,]*)$/, ` ${word} $1`);
 let uid = 0;
 function Seg<V extends string>(props: { label: string; value: V; options: [V, string][]; pick: (v: V) => void }) {
   const name = `seg${++uid}`;
@@ -199,8 +200,13 @@ function Downloads() {
   const [space, setSpace] = createSignal<DownloadSpace>();
   createEffect(follow(() => settings().downloadDir, () => void api.downloadSpace().then(setSpace, () => setSpace())));
   const save = (downloadDir: string) => put({ downloadDir });
-  // The Mac app asks for a folder itself and answers with an event.
+  // The app asks for a folder itself and answers with an event. On Linux the server does, if it can.
   const chosen = (e: Event) => { const dir = (e as CustomEvent<string | null>).detail; if (dir && dir !== settings().downloadDir) save(dir).then(() => toast("New downloads go there."), (x) => toast(told(x))); };
+  const ask = async () => {
+    const dir = settings().downloadDir;
+    if (!boot?.window) return tell({ type: "folder", dir });
+    try { chosen(new CustomEvent("serifu:folder", { detail: (await api.askFolder(dir)).dir })); } catch (e) { toast(told(e)); }
+  };
   addEventListener("serifu:folder", chosen);
   onCleanup(() => removeEventListener("serifu:folder", chosen));
   const dir = () => settings().downloadDir || space()?.dir || "";
@@ -209,8 +215,8 @@ function Downloads() {
       <Row name="Quality" hint="What one press on a download button takes. Smaller files arrive sooner.">
         <Choice label="Download quality" value={settings().downloadQuality ?? "best"} options={[["best", "Best there is"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]]} pick={(downloadQuality) => setSettings({ downloadQuality })} />
       </Row>
-      <Show when={inApp} fallback={<Row name="Folder" hint="Where new downloads go." wide><Path label="Download folder" value={settings().downloadDir} placeholder={dir()} save={save} /></Row>}>
-        <Row name="Folder" hint={dir()}><button class="btn small" onClick={() => tell({ type: "folder", dir: settings().downloadDir })}>Choose…</button></Row>
+      <Show when={boot?.window ? boot.window.folder : inApp} fallback={<Row name="Folder" hint="Where new downloads go." wide><Path label="Download folder" value={settings().downloadDir} placeholder={dir()} save={save} /></Row>}>
+        <Row name="Folder" hint={dir()}><button class="btn small" onClick={() => void ask()}>Choose…</button></Row>
       </Show>
       <Row name="On this computer" hint={space() ? `${space()!.used ? size(space()!.used) : "Nothing"} downloaded, ${size(space()!.free)} free` : undefined}>
         <a class="btn small" href="/downloads">See downloads</a><button class="btn small" onClick={() => void api.openDownloads().catch((e) => toast(told(e)))}>Open folder</button>
@@ -228,33 +234,39 @@ function Tools() {
     try { await f(); setDoctor(await api.doctor()); toast(done); } catch (e) { toast(told(e), { label: "Try again", run: () => void check(what, f, done) }); }
     setBusy("");
   };
-  /** What is needed and isn't here, what is here, and what could be. */
-  const rank = (t: Tool) => (t.found ? 1 : t.need === "optional" ? 2 : 0);
   const Get = (p: { t: Tool }) => <Show when={p.t.id === "ani-cli" && p.t.managed}><button class={p.t.found ? "btn small" : "go small"} disabled={!!busy()} onClick={() => void check("install", api.installAniCli, "ani-cli is up to date.")}>{busy() === "install" ? "Getting it…" : p.t.found ? "Update" : "Get ani-cli"}</button></Show>;
+  const One = (p: { t: Tool }) => (
+    <Show when={p.t.found} fallback={
+      <div class="set tool-gone" classList={{ needed: p.t.need !== "optional" }}>
+        <Words name={p.t.name} hint={p.t.why} />
+        <div class="ctrl"><span class="gone">{p.t.need === "optional" ? "Not installed" : "Missing"}</span><Get t={p.t} /></div>
+        <Show when={p.t.install}><div class="get"><code class="cmd">{p.t.install}</code><button class="btn small" aria-label={`Copy the command for ${p.t.name}`} onClick={() => copy(p.t.install!)}>Copy</button></div></Show>
+      </div>}>
+      <div class="set tool-here" title={p.t.path}><Words name={p.t.name} hint={p.t.why} /><div class="ctrl"><span class="here"><CheckIcon />{p.t.version ?? "Installed"}</span><Get t={p.t} /></div></div>
+    </Show>
+  );
+  const Check = () => <Row name="Installed something just now?" hint={`Last checked ${ago(doctor()!.checkedAt, now())}`}><button class="btn small" disabled={!!busy()} onClick={() => void check("check", async () => {}, "Checked again.")}>{busy() === "check" ? "Checking…" : "Check again"}</button></Row>;
+  /** What came with Serifu needs no words of its own, and other players are for those who look for them. */
+  const main = () => doctor()!.tools.filter((t) => t.need !== "optional" && (!t.bundled || t.id === "ani-cli")).sort((a, b) => Number(a.found) - Number(b.found));
+  const inside = () => doctor()!.tools.filter((t) => t.bundled && t.id !== "ani-cli").map((t) => t.name);
+  const others = () => doctor()!.tools.filter((t) => t.need === "optional" && !t.bundled).sort((a, b) => Number(b.found) - Number(a.found));
+  const missing = () => main().some((t) => !t.found);
   return (
     <Group id="tools">
       <Show when={doctor()} fallback={<p class="fine">Checking what is installed…</p>}>
-        {(d) => (
-          <>
-            <For each={[...d().tools].sort((a, b) => rank(a) - rank(b))}>{(t) => (
-              <Either>
-                <Match when={t.found}>
-                  <div class="set tool-here" title={t.path}><Words name={t.name} hint={t.why} /><div class="ctrl"><span class="here"><CheckIcon />{t.version ?? "Installed"}</span><Get t={t} /></div></div>
-                </Match>
-                <Match when={!t.found}>
-                  <div class="set tool-gone" classList={{ needed: t.need !== "optional" }}>
-                    <Words name={t.name} hint={t.why} />
-                    <div class="ctrl"><span class="gone">{t.need === "optional" ? "Not installed" : "Missing"}</span><Get t={t} /></div>
-                    <Show when={t.install}><div class="get"><code class="cmd">{t.install}</code><button class="btn small" aria-label={`Copy the command for ${t.name}`} onClick={() => copy(t.install!)}>Copy</button></div></Show>
-                  </div>
-                </Match>
-              </Either>
-            )}</For>
-            <Row name="Installed something just now?" hint={`Last checked ${ago(d().checkedAt, now())}`}><button class="btn small" disabled={!!busy()} onClick={() => void check("check", async () => {}, "Checked again.")}>{busy() === "check" ? "Checking…" : "Check again"}</button></Row>
-          </>
-        )}
+        <For each={main()}>{(t) => <One t={t} />}</For>
+        <Show when={missing()}><Check /></Show>
       </Show>
+      <Show when={doctor()?.tools.some((t) => t.id === "ani-cli" && t.managed)}><Flip name="Keep ani-cli up to date" hint="Serifu looks for a new version once a day." on={settings().keepAniCli !== false} set={(keepAniCli) => setSettings({ keepAniCli })} /></Show>
       <Row name="Where ani-cli is" hint="Leave it empty and Serifu finds it by itself." wide><Path label="Path to ani-cli" value={settings().aniCliPath} placeholder="Found by itself" save={async (aniCliPath) => { await put({ aniCliPath }); setDoctor(await api.doctor()); }} /></Row>
+      <Show when={doctor() && others().length}>
+        <details class="others">
+          <summary class="set"><Words name="Other players" hint={`Serifu can open episodes in ${list(others().map((t) => t.name))} too.`} /><i class="chev" aria-hidden="true" /></summary>
+          <For each={others()}>{(t) => <One t={t} />}</For>
+          <Show when={!missing()}><Check /></Show>
+        </details>
+      </Show>
+      <Show when={doctor() && inside().length}><p class="fine">{list(inside(), "and")} {inside().length === 1 ? "comes" : "come"} with Serifu, so there is nothing else to install.</p></Show>
     </Group>
   );
 }

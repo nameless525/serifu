@@ -59,7 +59,7 @@ export default function DownloadSheet(props: { m: Media; mode: Mode; next?: stri
           <div class="span"><Radio v="range">Choose</Radio><span><End label="From episode" value={from()} set={setFrom} />to<End label="To episode" value={to()} set={setTo} /></span></div>
         </fieldset>
         <div class="picks">
-          <span id="dq">Picture</span>
+          <span id="dq">Quality</span>
           <div class="seg small" role="group" aria-labelledby="dq"><For each={["best", "1080", "720", "480"] as Quality[]}>{(q) => <button type="button" aria-pressed={quality() === q} onClick={() => setQuality(q)}>{q === "best" ? "Best" : `${q}p`}</button>}</For></div>
           <Show when={!noDub()}>
             <span id="dl">Language</span>

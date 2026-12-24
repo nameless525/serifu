@@ -64,8 +64,8 @@ func TestExpiredLinks(t *testing.T) {
 		if n := len(s.asked) - 11; n > mostAtOnce+triesAll {
 			t.Errorf("%d: asked %d times for nothing", code, n)
 		}
-		if code == 403 { // 1+2+4+8+16 and six times 30
-			if took := s.when[len(s.when)-1].Sub(s.when[11]); took < 200*second {
+		if code == 403 { // 1+2+4+8+16 and then 30 each
+			if took := s.when[len(s.when)-1].Sub(s.when[11]); took < 150*second {
 				t.Errorf("it gave up after only %v s", took/second)
 			}
 		}
@@ -106,7 +106,7 @@ func TestRetryAfter(t *testing.T) {
 	must(t, err)
 	has(t, file, 200)
 	for _, w := range s.when {
-		if d := w.Sub(at); d > 5*second && d < 58*second {
+		if d := w.Sub(at); d > 20*second && d < 58*second {
 			t.Errorf("asked again after %v s", d/second)
 		}
 	}

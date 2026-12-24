@@ -18,7 +18,7 @@
 .voice-player { font-size: inherit; }
 .voice-inline { font-size: 1.0625rem; line-height: 1.35; text-align: inherit; text-wrap: pretty; }
 /* On paper the yellow with its black edge is too rough at this size. */
-[data-theme="light"] .voice-inline { color: var(--now-ink); -webkit-text-stroke-color: transparent; }
+[data-theme="light"] :is(.voice-inline, .lines .voice, .plea .voice) { color: var(--now-ink); -webkit-text-stroke-color: transparent; }
 .voice i { font-style: italic; }
 
 /* Set --ribbon-h on any parent to change the height. */

@@ -7,13 +7,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"serifu/internal/downloads"
+	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/subs"
 )
@@ -114,9 +114,9 @@ func TestPlayingADownload(t *testing.T) {
 	w.offline()
 	before := w.finder.count()
 	s := w.play(t, `{"id":1,"ep":"2","mode":"sub"}`)
-	want := "This computer"
-	if runtime.GOOS == "darwin" {
-		want = "This Mac"
+	want := map[string]string{"darwin": "This Mac", "windows": "This PC"}[host.OS]
+	if want == "" {
+		want = "This computer"
 	}
 	if len(s.Servers) != 1 {
 		t.Fatalf("%+v", s.Servers)

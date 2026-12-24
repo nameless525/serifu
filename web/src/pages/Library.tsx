@@ -155,7 +155,7 @@ function Mine(props: { card: Card; place?: Resume }) {
   };
   const words = createMemo(() => under(c()));
   return (
-    <div class="mine">
+    <div class="mine its" style={{ "--h": c().color.hue, "--t": c().color.tint }}>
       <a class="card quoted" href={`/title/${c().id}`} data-nav>
         <span class="q"><Pic src={c().cover} small={c().coverSmall} color={c().color} title={c().title} morph={`cover:${c().id}`}><Show when={at()}><span class="prog"><i style={{ "--at": at() }} /></span></Show></Pic></span>
         <b>{nameOf(c().title)}</b>
@@ -188,7 +188,7 @@ function History(props: { items: Resume[] }) {
             const title = () => resumeTitle(r, hide());
             const far = () => (over() ? "Finished" : r.dur ? `${length(Math.max(1, (r.dur - r.pos) / 60))} left` : r.pos ? `Stopped at ${mediaTime(r.pos)}` : "Started");
             return (
-              <li><a class="seen quoted" href={watchPath({ id: r.card.id, ep: r.ep, mode: r.mode })} data-nav aria-label={`Play ${nameOf(r.card.title)}, ${ep()}. ${far()}, ${clockTime(r.at)}`}>
+              <li><a class="seen quoted its" style={{ "--h": r.card.color.hue, "--t": r.card.color.tint }} href={watchPath({ id: r.card.id, ep: r.ep, mode: r.mode })} data-nav aria-label={`Play ${nameOf(r.card.title)}, ${ep()}. ${far()}, ${clockTime(r.at)}`}>
                 <span class="q"><Pic wide src={resumePicture(r, hide()).src} color={r.card.color} title={r.card.title} sizes="140px">
                   <span class="mark-play" aria-hidden="true"><PlayIcon /></span>
                   <Show when={r.dur}><span class="prog"><i style={{ "--at": over() ? 1 : r.pos / r.dur }} /></span></Show>

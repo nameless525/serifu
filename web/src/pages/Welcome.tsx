@@ -78,7 +78,7 @@ export default function Welcome() {
           <div role="group" aria-label="A few good ones to start with">
             <For each={STARTS}>{(s, i) => (
               <button class="quoted" data-nav aria-pressed={i() === at()} aria-label={nameOf(s.title)} title={nameOf(s.title)} onClick={() => setAt(i())}
-                onPointerEnter={() => ask(i())} onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setAt(i()); }}>
+                onPointerEnter={() => ask(i())} onFocus={() => setAt(i())}>
                 <span class="q" classList={{ on: i() === at() }}><Pic src={`${ART}/cover/medium${s.cover}`} color={s.color} morph={`cover:${s.id}`} eager /></span>
               </button>
             )}</For>

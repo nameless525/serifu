@@ -211,7 +211,7 @@ function Controls(props: Props) {
         <Group name="Subtitles" quiet>
           <Step text="Size" value={pct(subs().size)} less={() => put({ size: near(subs().size, -0.1, 0.7, 1.6) })} more={() => put({ size: near(subs().size, 0.1, 0.7, 1.6) })} reset={() => put({ size: 1 })} />
           <Step text="Height" value={`${subs().lift}%`} less={() => put({ lift: near(subs().lift, -2, 0, 30) })} more={() => put({ lift: near(subs().lift, 2, 0, 30) })} reset={() => put({ lift: 6 })} />
-          <Step text="Delay" value={`${subs().delay > 0 ? "+" : ""}${subs().delay.toFixed(1)} s`} less={() => put({ delay: near(subs().delay, -0.1, -60, 60) })} more={() => put({ delay: near(subs().delay, 0.1, -60, 60) })} reset={() => put({ delay: 0 })} />
+          <Step text="Timing" value={`${subs().delay > 0 ? "+" : ""}${subs().delay.toFixed(1)} s`} less={() => put({ delay: near(subs().delay, -0.1, -60, 60) })} more={() => put({ delay: near(subs().delay, 0.1, -60, 60) })} reset={() => put({ delay: 0 })} />
         </Group>
       </Menu>
 

@@ -3,7 +3,6 @@ package external
 import (
 	"bufio"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/server"
 )
@@ -32,11 +32,10 @@ func fakePlayer(out string) {
 		if !ok {
 			continue
 		}
-		l, err := net.Listen("unix", path)
+		c, err := accept(path)
 		if err != nil {
 			os.Exit(1)
 		}
-		c, _ := l.Accept()
 		in := bufio.NewScanner(c)
 		for range 3 {
 			in.Scan()
@@ -106,6 +105,9 @@ func TestFollowsThePlayer(t *testing.T) {
 	argv, _ := os.ReadFile(log)
 	_, rest, _ := strings.Cut(string(argv), "--input-ipc-server=")
 	socket, _, _ := strings.Cut(rest, "\n")
+	if host.OS == "windows" {
+		socket = filepath.Join(os.TempDir(), filepath.Base(socket), "s")
+	}
 	for range 50 {
 		if _, err := os.Stat(filepath.Dir(socket)); err != nil {
 			return

@@ -185,10 +185,13 @@ func (f *follower) line(l string) {
 		}
 		f.quit()
 	case strings.Contains(l, "Giving up after"):
-		// ani-cli would go on with ffmpeg, which leaves out the pieces it can't get and calls it done.
-		f.over = errStopped
-		if refuseRe.MatchString(l) {
+		switch { // ani-cli would only begin again with ffmpeg
+		case !f.calm:
+			f.over = errLeave
+		case refuseRe.MatchString(l):
 			f.over = errRefused
+		default:
+			f.over = errStopped
 		}
 		f.quit()
 	case f.now().Sub(f.moved) <= patience:

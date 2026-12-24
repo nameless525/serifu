@@ -25,7 +25,7 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	second = 5 * time.Millisecond
+	second = 10 * time.Millisecond
 	os.Exit(m.Run())
 }
 

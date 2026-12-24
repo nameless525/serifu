@@ -40,6 +40,20 @@ func (g *fetcher) report(tracks *[]*track) (stop func()) {
 		g.mu.Lock()
 		p := g.count(*tracks)
 		g.mu.Unlock()
+		if past = append(past, sample{now, p.Bytes}); len(past) > rateOver {
+			past = past[1:]
+		}
+		if p.Bytes != last.Bytes || p.Piece != last.Piece || last.Pieces == 0 && p.Pieces > 0 {
+			p.Pct, p.Left = max(p.Pct, last.Pct), -1
+			if t := now.Sub(past[0].at).Seconds(); t > 0 && p.Bytes > past[0].bytes {
+				p.Rate = float64(p.Bytes-past[0].bytes) / t
+				if p.Total > 0 {
+					p.Left = time.Duration(float64(max(p.Total-p.Bytes, 0)) / p.Rate * float64(time.Second))
+				}
+			}
+			last = p
+			g.Tell(p)
+		}
 		if why, wait := g.gate.closed(); why != nil && !end {
 			if now.Sub(told) >= second {
 				told = now
@@ -48,23 +62,7 @@ func (g *fetcher) report(tracks *[]*track) (stop func()) {
 				g.Tell(p)
 			}
 			past = append(past[:0], sample{now, p.Bytes})
-			return
 		}
-		if past = append(past, sample{now, p.Bytes}); len(past) > rateOver {
-			past = past[1:]
-		}
-		if p.Pieces == 0 && p.Total == 0 || p.Bytes == last.Bytes && p.Piece == last.Piece {
-			return
-		}
-		p.Pct, p.Left = max(p.Pct, last.Pct), -1
-		if t := now.Sub(past[0].at).Seconds(); t > 0 && p.Bytes > past[0].bytes {
-			p.Rate = float64(p.Bytes-past[0].bytes) / t
-			if p.Total > 0 {
-				p.Left = time.Duration(float64(max(p.Total-p.Bytes, 0)) / p.Rate * float64(time.Second))
-			}
-		}
-		last = p
-		g.Tell(p)
 	}
 	done, ended := make(chan struct{}), make(chan struct{})
 	go func() {

@@ -57,7 +57,10 @@ func Forget(state string, everything, downloaded bool) error {
 	l := &library{lock}
 	defer l.release()
 	got, err := host.Lock(lock)
-	if port := l.port(); !got && (err == nil || port > 0 && ask(port) != nil) {
+	if err != nil { // nobody can say whether another copy has it, and this can't be undone
+		return fmt.Errorf("nothing was deleted, because the library can't be locked: %w", err)
+	}
+	if !got {
 		return errBusy
 	}
 
@@ -77,8 +80,13 @@ func Forget(state string, everything, downloaded bool) error {
 		for _, name := range whole {
 			left = append(left, wipe(root, name))
 		}
+		// While we still have it, so that nobody loses theirs. Windows only lets it go afterwards.
+		err = sweep(root, lockFile)
 		l.release()
-		left = append(left, sweep(root, lockFile))
+		if err != nil {
+			err = sweep(root, lockFile)
+		}
+		left = append(left, err)
 		root.Close()
 		if i, err := os.Lstat(dir); err == nil && i.IsDir() {
 			_ = os.Remove(dir) // refused by the system while anything is in it
@@ -95,7 +103,11 @@ func sweep(root *os.Root, pattern string) error {
 	for n, name := range names {
 		var next []string
 		for _, d := range dirs {
-			for _, e := range entries(root, d) {
+			list, err := entries(root, d)
+			if err != nil {
+				left = append(left, fmt.Errorf("%s is left: %w", d, err))
+			}
+			for _, e := range list {
 				at := path.Join(d, e.Name())
 				ok, _ := path.Match(name, e.Name())
 				last := n == len(names)-1
@@ -128,14 +140,13 @@ func isFolder(pattern string) bool {
 	return false
 }
 
-func entries(root *os.Root, dir string) []fs.DirEntry {
+func entries(root *os.Root, dir string) ([]fs.DirEntry, error) {
 	f, err := root.Open(dir)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer f.Close()
-	out, _ := f.ReadDir(-1)
-	return out
+	return f.ReadDir(-1)
 }
 
 // wipe deletes a folder of ours with everything in it.

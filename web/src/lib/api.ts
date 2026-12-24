@@ -109,6 +109,9 @@ export const api = {
   /** `file` deletes the finished file too, for good. */
   removeDownload: (key: string, file = false) => send("DELETE", `/api/downloads/${enc(key)}${file ? "?file=1" : ""}`),
   downloadSpace: (signal?: AbortSignal) => get<DownloadSpace>("/api/downloads/space", signal),
+  /** Both only in our window on Linux, see Boot.window. */
+  askFolder: (dir: string) => send<{ dir: string }>("POST", "/api/folder", { dir }),
+  savePicture: (name: string, png: Blob) => request<{ file: string }>(`/api/pictures?name=${enc(name)}`, { method: "POST", headers: { "content-type": "image/png" }, body: png }),
   openDownloads: () => send("POST", "/api/downloads-folder/open"),
   retryDownload: (key: string) => send("POST", `/api/downloads/${enc(key)}/retry`),
   revealDownload: (key: string) => send("POST", `/api/downloads/${enc(key)}/reveal`),

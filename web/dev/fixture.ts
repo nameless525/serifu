@@ -146,7 +146,7 @@ let settings: Settings = {
 const doctor = (): Doctor => ({ ready: !bare, checkedAt: now(), tools: [
   { id: "ani-cli", name: "ani-cli", found: !bare, version: "5.2.4", path: "/opt/homebrew/bin/ani-cli", need: "required", why: "Finds the video. Nothing plays without it.", install: "brew install ani-cli", managed: true },
   { id: "mpv", name: "mpv", found: true, version: "0.40.0", path: "/opt/homebrew/bin/mpv", need: "optional", why: "Plays episodes outside the browser." }, { id: "iina", name: "IINA", found: true, need: "optional", why: "Plays episodes outside the browser." },
-  { id: "ffmpeg", name: "ffmpeg", found: !bare, need: "downloads", why: "Joins downloaded video and sound.", install: "brew install ffmpeg" },
+  { id: "ffmpeg", name: "ffmpeg", found: true, bundled: true, need: "downloads", why: "Joins downloaded video and sound." },
 ] });
 const film = process.env.SERIFU_FILM;
 /** The film, a piece at a time as browsers ask for it. */

@@ -254,3 +254,17 @@ func TestRunning(t *testing.T) {
 		t.Errorf("it can't tell that %s is running", name)
 	}
 }
+
+func TestDirectoriesOfAPerson(t *testing.T) {
+	list := "# a comment\nXDG_VIDEOS_DIR=\"$HOME/Filme\"\nXDG_PICTURES_DIR=\"/data/Bilder\"\nXDG_MUSIC_DIR=\"$HOME/\"\n"
+	for name, want := range map[string]string{"XDG_VIDEOS_DIR": "/home/a/Filme", "XDG_PICTURES_DIR": "/data/Bilder", "XDG_MUSIC_DIR": "/home/a", "XDG_DESKTOP_DIR": ""} {
+		if got := filepath.ToSlash(xdgDir(list, name, "/home/a")); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for _, f := range []func() (string, error){VideosDir, PicturesDir, LibraryDir} {
+		if dir, err := f(); err != nil || !filepath.IsAbs(dir) {
+			t.Errorf("%q %v", dir, err)
+		}
+	}
+}

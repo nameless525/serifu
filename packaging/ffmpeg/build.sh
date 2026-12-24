@@ -55,10 +55,10 @@ build() {
 	cd "$work/$1"
 	shift 2
 	# Only copying, so there is nothing for assembly to do. The one decoder of sound is there because AAC in a
-	# transport stream only says its rate and channels to a decoder. x86asm would need nasm, for nothing.
+	# transport stream only says its rate and channels to a decoder.
 	"$work/ffmpeg-$version/configure" "$@" \
 		--disable-everything --disable-autodetect --disable-network --disable-doc --disable-debug \
-		--disable-ffplay --disable-ffprobe --disable-avdevice --disable-x86asm --enable-small \
+		--disable-ffplay --disable-ffprobe --disable-avdevice --disable-swscale --disable-swresample --disable-asm --enable-small \
 		--enable-protocol=file,pipe \
 		--enable-demuxer=mpegts,mov,concat,aac,ac3,eac3,mp3,webvtt,srt,ass \
 		--enable-muxer=mp4,webvtt,srt,ass,null \

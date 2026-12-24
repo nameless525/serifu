@@ -4,6 +4,7 @@ package demo
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,7 +23,9 @@ import (
 
 	"serifu/internal/anicli"
 	"serifu/internal/downloads"
+	"serifu/internal/fetch"
 	"serifu/internal/fsx"
+	"serifu/internal/host"
 	"serifu/internal/meta"
 	"serifu/internal/model"
 	"serifu/internal/server"
@@ -248,8 +250,7 @@ func (d Doctor) Last() model.Doctor {
 		{ID: "iina", Name: "IINA", Need: "optional", Why: "Plays outside the browser and keeps your place.", Install: "brew install --cask iina"},
 		{ID: "vlc", Name: "VLC", Need: "optional", Why: "Plays outside the browser.", Install: "brew install --cask vlc"},
 		{ID: "syncplay", Name: "Syncplay", Need: "optional", Why: "Watches in step with friends.", Install: "brew install --cask syncplay"},
-		{ID: "ffmpeg", Name: "ffmpeg", Found: true, Path: "/opt/homebrew/bin/ffmpeg", Version: "8.0", Need: "downloads", Why: "Puts downloads together.", Install: "brew install ffmpeg"},
-		{ID: "yt-dlp", Name: "yt-dlp", Need: "optional", Why: "Makes downloads faster.", Install: "brew install yt-dlp"},
+		{ID: "ffmpeg", Name: "ffmpeg", Found: true, Path: "/opt/homebrew/bin/ffmpeg", Version: "8.0", Need: "downloads", Why: "Puts downloads together.", Install: "brew install ffmpeg", Bundled: true},
 		{ID: "curl-impersonate", Name: "curl-impersonate", Need: "optional", Why: "Helps when the source blocks ani-cli.", Install: "brew install curl-impersonate"},
 	}
 	if have {
@@ -290,10 +291,15 @@ func (d *Demo) Play(p server.External) error {
 
 // Runner downloads the light version of a film, and takes long enough over it for the page to show
 // how that looks. The subtitles are the made-up ones, in a file next to it.
-type Runner struct{ FFmpeg func() string }
+type Runner struct {
+	FFmpeg func() string
+	client *http.Client  // tests have their own
+	pace   time.Duration // of a hundredth, at the fastest
+}
 
 func (r Runner) Run(ctx context.Context, j downloads.Job, progress func(downloads.Update)) (got downloads.Saved, err error) {
 	progress(downloads.Update{State: "finding"})
+	pace := cmp.Or(r.pace, 140*time.Millisecond)
 	step := func(d time.Duration) error {
 		select {
 		case <-time.After(d):
@@ -302,7 +308,7 @@ func (r Runner) Run(ctx context.Context, j downloads.Job, progress func(download
 			return ctx.Err()
 		}
 	}
-	if err := step(2 * time.Second); err != nil {
+	if err := step(14 * pace); err != nil {
 		return got, err
 	}
 	if model.EpNum(j.Ep) == 13 {
@@ -321,30 +327,24 @@ func (r Runner) Run(ctx context.Context, j downloads.Job, progress func(download
 	name := fmt.Sprintf("%s Episode %s (%s)", fsx.SafeName(j.Title.Main), j.Ep, j.Mode)
 	video, text := filepath.Join(stage, name+".mp4"), filepath.Join(stage, name+".vtt")
 	var problem error
-	var size, seconds atomic.Int64
+	var at atomic.Pointer[fetch.Progress]
+	at.Store(&fetch.Progress{Left: -1})
 	fetched := make(chan struct{})
-	fetch := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-v", "error", "-stats_period", "0.2", "-progress", "-", "-i", f.url[:strings.LastIndex(f.url, "/")+1]+f.small, "-c", "copy", "-movflags", "+faststart", video)
-	fetch.Stdout = lines(func(name, value string) {
-		n, _ := strconv.ParseInt(value, 10, 64)
-		switch name {
-		case "total_size":
-			size.Store(n)
-		case "out_time_us":
-			seconds.Store(n / 1e6)
-		}
-	})
-	go func() { problem = fetch.Run(); close(fetched) }()
+	go func() {
+		defer close(fetched)
+		problem = fetch.Get(ctx, fetch.Film{URL: f.url[:strings.LastIndex(f.url, "/")+1] + f.small, Out: video, FFmpeg: ffmpeg, Client: r.client,
+			Tell: func(p fetch.Progress) { at.Store(&p) }})
+	}()
 	defer func() { <-fetched }() // before the folder it writes to goes
-	began := time.Now()
 	for n := 1; ; n++ {
-		if err := step(140 * time.Millisecond); err != nil {
+		if err := step(pace); err != nil {
 			return got, err
 		}
-		pct := min(float64(n), 99, float64(seconds.Load())/f.length*100) // as fast as it goes, but not so fast that nobody sees it
-		took := time.Since(began).Seconds()
-		u := downloads.Update{State: "downloading", Pct: &pct, Speed: downloads.Rate(float64(size.Load()) / took)}
+		p := at.Load()
+		pct := min(float64(n), 99, p.Pct) // as fast as it goes, but not so fast that nobody sees it
+		u := downloads.Update{State: "downloading", Pct: &pct, Speed: downloads.Rate(p.Rate), Held: p.Trouble != nil}
 		if pct > 0 {
-			u.ETA = downloads.Left(took * (100 - pct) / pct)
+			u.ETA = downloads.Left(max(p.Left, time.Duration(99-n)*pace).Seconds())
 		}
 		progress(u)
 		select {
@@ -368,19 +368,7 @@ func (r Runner) Run(ctx context.Context, j downloads.Job, progress func(download
 	}
 	dest := filepath.Join(j.Dir, fsx.SafeName(j.Title.Main))
 	got.File, got.Subs = filepath.Join(dest, name+".mp4"), filepath.Join(dest, name+".vtt")
-	return got, errors.Join(os.MkdirAll(dest, 0o755), os.Rename(video, got.File), os.Rename(text, got.Subs))
-}
-
-// lines reads ffmpeg's progress, which is a name=value a line.
-type lines func(name, value string)
-
-func (f lines) Write(p []byte) (int, error) {
-	for l := range strings.Lines(string(p)) { // it writes whole blocks
-		if name, value, ok := strings.Cut(strings.TrimSpace(l), "="); ok {
-			f(name, value)
-		}
-	}
-	return len(p), nil
+	return got, errors.Join(os.MkdirAll(dest, 0o755), host.Replace(video, got.File), host.Replace(text, got.Subs))
 }
 
 func writeVTT(t model.CueTrack) []byte {

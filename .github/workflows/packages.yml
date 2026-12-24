@@ -1,10 +1,12 @@
 name: packages
 
+# Builds every package, then uses them on a real Windows and a real Linux. No Mac: those minutes cost ten
+# times as much, and `make dmg` works on any Mac.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [packaging/**, .github/workflows/packages.yml, Makefile]
+    paths: [packaging/**, cmd/**, internal/**, web/**, go.mod, go.sum, Makefile, .github/workflows/packages.yml]
 
 concurrency:
   group: packages-${{ github.ref }}
@@ -13,55 +15,83 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  APT: sudo apt-get -qy -o Acquire::Retries=3 -o Acquire::http::Timeout=20
+
 jobs:
-  first:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
-        with: { go-version-file: go.mod, cache: false }
-      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends nsis gcc-mingw-w64-x86-64 squashfs-tools
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: tools
+        run: $APT update && $APT install --no-install-recommends nsis gcc-mingw-w64-x86-64 squashfs-tools ffmpeg
       - id: ffmpeg
         uses: actions/cache/restore@v5
         with: { path: dist/parts/ffmpeg, key: "ffmpeg-${{ hashFiles('packaging/ffmpeg/build.sh') }}" }
-      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+      - name: ffmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
           for t in linux-amd64 windows-amd64; do packaging/ffmpeg/build.sh $t dist/parts/ffmpeg/$t; done
-          ls -lR dist/parts/ffmpeg
+          file dist/parts/ffmpeg/linux-amd64/ffmpeg
+          x86_64-w64-mingw32-objdump -p dist/parts/ffmpeg/windows-amd64/ffmpeg.exe | grep 'DLL Name'
       - if: steps.ffmpeg.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with: { path: dist/parts/ffmpeg, key: "ffmpeg-${{ hashFiles('packaging/ffmpeg/build.sh') }}" }
       - uses: actions/upload-artifact@v5
-        with: { name: ffmpeg, path: dist/parts/ffmpeg, retention-days: 7 }
-      - run: |
-          set -x
-          go run ./packaging/pack parts dist/parts
-          go run ./packaging/draw dist/parts/art
-          mkdir -p dist/stage/tools dist/try
-          printf 'package main\nfunc main() {}\n' > /tmp/main.go
-          GOOS=windows go build -o dist/stage/Serifu.exe /tmp/main.go
-          cp packaging/licences/start.txt dist/stage/Licences.txt
-          cp dist/parts/ani-cli dist/parts/busybox.exe dist/parts/ffmpeg/windows-amd64/ffmpeg.exe dist/stage/tools/
-          for d in 96 144 192; do
-            makensis -V2 -WX -DDPI=$d -DVERSION=0.4.0 -DSTAGE=$PWD/dist/stage -DART=$PWD/dist/parts/art -DWEBVIEW=$PWD/dist/parts/webview2.exe -DOUT=$PWD/dist/try/setup-$d.exe packaging/windows/installer.nsi
-          done
-          ls -l dist/try
+        with: { name: ffmpeg, path: dist/parts/ffmpeg, retention-days: 30 }
+      - name: page
+        run: make web
+      - name: packages
+        run: make packages
       - uses: actions/upload-artifact@v5
-        with: { name: try, path: "dist/try/*", retention-days: 3 }
-  look:
-    needs: first
+        with: { name: packages, path: dist/packages, retention-days: 30 }
+      - name: test kit
+        run: packaging/test/kit.sh dist/kit
+      - uses: actions/upload-artifact@v5
+        with: { name: kit, path: dist/kit, retention-days: 3 }
+
+  windows-tests:
+    needs: build
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
       - uses: actions/download-artifact@v5
-        with: { name: try, path: try }
-      - shell: pwsh
-        env: { SHOTS: shots }
+        with: { name: kit, path: kit }
+      - name: go test
+        shell: pwsh
         run: |
-          foreach ($d in 96, 144, 192) { & packaging/test/look.ps1 (Resolve-Path "try/setup-$d.exe") "at-$d"; if ($LASTEXITCODE) { exit 1 } }
-          (Get-AuthenticodeSignature try/setup-96.exe).Status
+          $env:SERIFU_BUSYBOX = (Resolve-Path kit/rig/tools/busybox.exe).Path
+          $env:SERIFU_FFMPEG = (Resolve-Path kit/rig/tools/ffmpeg.exe).Path
+          go test -v ./... > test.log 2>&1
+          $bad = $LASTEXITCODE
+          Select-String -Path test.log -Pattern '^\s*--- (FAIL|SKIP)|^(FAIL|panic|ok)\b|build failed' | ForEach-Object { $_.Line }
+          exit $bad
       - if: always()
         uses: actions/upload-artifact@v5
-        with: { name: shots, path: shots, retention-days: 3 }
+        with: { name: windows-tests, path: test.log, retention-days: 3 }
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v5
+        with: { name: kit, path: kit }
+      - name: window
+        shell: pwsh
+        env: { SHOTS: "${{ github.workspace }}\\shots" }
+        run: packaging/test/windows.ps1 window kit
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: shots-windows, path: shots, retention-days: 7 }

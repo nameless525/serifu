@@ -4,6 +4,8 @@ package host
 
 import (
 	"errors"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,6 +74,12 @@ func Alive(pid int) bool {
 
 // Running says whether a program with this name is running.
 func Running(program string) bool { return exec.Command("pgrep", "-x", program).Run() == nil }
+
+// Socket is where a program that is given a private directory of its own should listen.
+func Socket(dir string) string { return filepath.Join(dir, "s") }
+
+// Dial connects to a Socket.
+func Dial(socket string) (io.ReadWriteCloser, error) { return net.Dial("unix", socket) }
 
 // Free is the room that is left on the disk with dir, in bytes.
 func Free(dir string) (int64, error) {

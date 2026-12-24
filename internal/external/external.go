@@ -5,16 +5,16 @@ package external
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/server"
 )
@@ -38,9 +38,9 @@ func (p Players) Play(e server.External) error {
 	if err != nil {
 		return err
 	}
-	socket := filepath.Join(dir, "s")
-	cmd := exec.Command(path, arguments(e, socket, running("IINA"))...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // the player outlives Serifu
+	socket := host.Socket(dir)
+	cmd := exec.Command(path, arguments(e, socket, e.Player == "iina" && host.Running("IINA"))...)
+	host.Detach(cmd) // the player outlives Serifu
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(dir)
 		return model.Err("no_player", name+" can't be started.", err.Error())
@@ -65,8 +65,6 @@ func (p Players) Play(e server.External) error {
 	}()
 	return nil
 }
-
-func running(app string) bool { return exec.Command("pgrep", "-xq", app).Run() == nil }
 
 // arguments mirrors play_episode in ani-cli 5.2.4, plus where to start and the control socket.
 func arguments(e server.External, socket string, iinaOpen bool) []string {
@@ -133,10 +131,10 @@ func (w *watcher) tell(state string) {
 
 // follow reads mpv's JSON socket until the player goes away.
 func (w *watcher) follow(socket string, exited <-chan struct{}) {
-	var c net.Conn
+	var c io.ReadWriteCloser
 	for i := 0; c == nil; i++ {
 		var err error
-		if c, err = net.Dial("unix", socket); err == nil {
+		if c, err = host.Dial(socket); err == nil {
 			break
 		}
 		select {
@@ -152,7 +150,9 @@ func (w *watcher) follow(socket string, exited <-chan struct{}) {
 	defer c.Close()
 	go func() { // IINA's launcher may exit while the window lives on, so give the socket a moment
 		<-exited
-		c.SetReadDeadline(time.Now().Add(12 * time.Hour))
+		if c, ok := c.(net.Conn); ok {
+			c.SetReadDeadline(time.Now().Add(12 * time.Hour))
+		}
 	}()
 	for i, p := range []string{"time-pos", "duration", "pause"} {
 		cmd, _ := json.Marshal(map[string]any{"command": []any{"observe_property", i + 1, p}})

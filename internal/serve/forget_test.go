@@ -124,6 +124,19 @@ func TestForgetLeavesWhatIsNotOurs(t *testing.T) {
 	}
 }
 
+func TestForgetNamesAFolderItCantRead(t *testing.T) {
+	if host.OS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder that can't be read")
+	}
+	state, _ := lived(t)
+	dir := filepath.Join(state, "meta")
+	os.Chmod(dir, 0)
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	if err := Forget(state, true, false); err == nil || !strings.Contains(err.Error(), "meta") {
+		t.Errorf("it says %v", err)
+	}
+}
+
 func TestForgetNeedsTheLibrary(t *testing.T) {
 	state, films := lived(t)
 	f, err := os.OpenFile(filepath.Join(state, lockFile), os.O_RDWR, 0)

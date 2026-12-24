@@ -2,6 +2,9 @@ package host
 
 import (
 	"cmp"
+	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -51,6 +54,8 @@ var (
 	lockFileEx               = kernel32.NewProc("LockFileEx")
 	ntResumeProcess          = ntdll.NewProc("NtResumeProcess")
 	shellExecute             = shell32.NewProc("ShellExecuteW")
+	getKnownFolderPath       = shell32.NewProc("SHGetKnownFolderPath")
+	coTaskMemFree            = ole32.NewProc("CoTaskMemFree")
 	coInitializeEx           = ole32.NewProc("CoInitializeEx")
 	coUninitialize           = ole32.NewProc("CoUninitialize")
 )
@@ -188,6 +193,12 @@ func Running(program string) bool {
 	}
 	return false
 }
+
+// Socket is a pipe with the name of the directory, which nobody can guess.
+func Socket(dir string) string { return `\\.\pipe\` + filepath.Base(dir) }
+
+// Dial opens the pipe. It can't be written to while something waits to read from it.
+func Dial(socket string) (io.ReadWriteCloser, error) { return os.OpenFile(socket, os.O_RDWR, 0) }
 
 // ---- files
 
@@ -334,4 +345,32 @@ func Std() {
 			*files[i] = os.NewFile(uintptr(h), (*files[i]).Name())
 		}
 	}
+}
+
+// Chooser is nil: the window asks for folders itself.
+func Chooser() func(ctx context.Context, dir string) (string, error) { return nil }
+
+// toldDir asks where the folder has gone, because OneDrive likes to take them.
+func toldDir(d userDir, _ string) string {
+	id, err := hex.DecodeString(d.windows)
+	if err != nil || len(id) != 16 {
+		return ""
+	}
+	binary.LittleEndian.PutUint32(id, binary.BigEndian.Uint32(id)) // as in a GUID, where the first three numbers are turned round
+	binary.LittleEndian.PutUint16(id[4:], binary.BigEndian.Uint16(id[4:]))
+	binary.LittleEndian.PutUint16(id[6:], binary.BigEndian.Uint16(id[6:]))
+	var p *uint16
+	hr, _, _ := getKnownFolderPath.Call(uintptr(unsafe.Pointer(&id[0])), 0, 0, uintptr(unsafe.Pointer(&p)))
+	defer coTaskMemFree.Call(uintptr(unsafe.Pointer(p)))
+	if int32(hr) < 0 || p == nil {
+		return ""
+	}
+	return syscall.UTF16ToString(unsafe.Slice(p, length(p)))
+}
+
+func length(p *uint16) (n int) {
+	for *(*uint16)(unsafe.Add(unsafe.Pointer(p), 2*n)) != 0 {
+		n++
+	}
+	return n
 }

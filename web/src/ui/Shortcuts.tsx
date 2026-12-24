@@ -10,7 +10,7 @@ const tab: [string, string][] = alone || os === "mac" ? [] : [[cmd(","), "Settin
 /** Two spaces stand between keys that are pressed one or the other. */
 const groups: [string, [string, string][]][] = [
   ["Anywhere", [["/", "Search titles"], ['"', "Find a spoken line"], [alone ? `${cmdK}  ${cmd("F")}` : cmdK, "Search, also in the player"], ["←  ↑  ↓  →", "Move across pictures and rows"], ["Enter", "Open"], ...tab, ["?", "This list"], ["Esc", "Close"]]],
-  ["While watching", [["Space", "Play or pause"], ["←  →", "Back or ahead 5 seconds"], ["Shift ←  Shift →", "Previous or next line"], ["R", "Hear that line again"], ["N", "Jump to the next line"], ["T", "Script"], ["C", "Subtitles"], ["F", "Full screen"], ["S", "Save the frame"], ["D", "Download this episode"], ["Enter", "Skip the opening, or play the next one"], ["Shift N", "Next episode"]]],
+  ["While watching", [["Space", "Play or pause"], ["←  →", "Back or ahead 5 seconds"], ["Shift ←  Shift →", "Previous or next line"], ["R", "Repeat the last line"], ["N", "Jump to the next line"], ["T", "Script"], ["C", "Subtitles"], ["F", "Full screen"], ["S", "Save the frame"], ["D", "Download this episode"], ["Enter", "Skip the opening, or play the next one"], ["Shift N", "Next episode"]]],
   ...(alone ? [["In the app", MENU_KEYS.filter(([k]) => k !== cmd("F") && k !== cmd("/"))] as [string, [string, string][]]] : []),
 ];
 export default function Shortcuts(props: { onClose: () => void }) {

@@ -30,15 +30,15 @@ public static class Win {
 
 $Shots = if ($env:SHOTS) { $env:SHOTS } else { Join-Path $PWD 'shots' }
 New-Item -ItemType Directory -Force $Shots | Out-Null
-$script:Count = 0
 
+# Everything that takes pictures counts the ones that are there, so they sort by time.
 function Shot($name) {
-	$script:Count++
+	$n = @(Get-ChildItem $Shots -Filter *.png).Count + 1
 	$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
 	$m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
 	$g = [System.Drawing.Graphics]::FromImage($m)
 	$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-	$m.Save((Join-Path $Shots ('{0:d2}-{1}.png' -f $script:Count, $name)))
+	$m.Save((Join-Path $Shots ('{0:d2}-{1}.png' -f $n, $name)))
 	$g.Dispose(); $m.Dispose()
 }
 

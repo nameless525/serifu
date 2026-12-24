@@ -230,7 +230,7 @@ func TestOnlyRegularFilesOfTheQueueAreOpened(t *testing.T) {
 func TestOneFileHasOneOwner(t *testing.T) {
 	dir := t.TempDir()
 	file, path := put(t, dir+"/Show/1.mp4"), filepath.Join(t.TempDir(), "downloads.json")
-	os.WriteFile(path, []byte(`[{"id":1,"ep":"1","mode":"dub","state":"done","at":20,"file":"`+file+`"},{"id":1,"ep":"1","mode":"sub","state":"done","at":10,"file":"`+file+`"}]`), 0o600)
+	os.WriteFile(path, []byte(`[{"id":1,"ep":"1","mode":"dub","state":"done","at":20,"file":"`+filepath.ToSlash(file)+`"},{"id":1,"ep":"1","mode":"sub","state":"done","at":10,"file":"`+filepath.ToSlash(file)+`"}]`), 0o600)
 	for _, d := range Open(path, &fake{}, t.TempDir).List() {
 		if d.Missing != (d.Mode == model.Sub) {
 			t.Errorf("%+v", d)

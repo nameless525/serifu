@@ -1,10 +1,20 @@
 package demo
 
 import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
 	"strings"
 	"testing"
+	"time"
 
+	"serifu/internal/downloads"
+	"serifu/internal/fetch/fetchtest"
 	"serifu/internal/model"
+	"serifu/internal/relay"
 	"serifu/internal/store"
 	"serifu/internal/subs"
 )
@@ -64,5 +74,42 @@ func TestSeed(t *testing.T) {
 	}
 	if lib.Ribbon(subs.Key{ID: 154587, Ep: "14"}) == nil {
 		t.Error("the paused episode has no ribbon")
+	}
+}
+
+func TestDownloadingAFilm(t *testing.T) {
+	pieces := fetchtest.Pieces(20)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var n int
+		if _, err := fmt.Sscanf(path.Base(r.URL.Path), "%d.ts", &n); err == nil {
+			w.Write(pieces[n])
+			return
+		}
+		list := "#EXTM3U\n"
+		for i := range pieces {
+			list += fmt.Sprintf("#EXTINF:2,\n%d.ts\n", i)
+		}
+		io.WriteString(w, list+"#EXT-X-ENDLIST\n")
+	}))
+	defer s.Close()
+	was := films
+	defer func() { films = was }()
+	films = []film{{s.URL + "/a/master.m3u8", "small/list.m3u8", 20}}
+
+	ffmpeg, dir, pct := fetchtest.FFmpeg(t), t.TempDir(), 0.0
+	r := Runner{FFmpeg: func() string { return ffmpeg }, client: relay.Client(relay.Transport(true)), pace: time.Millisecond}
+	got, err := r.Run(t.Context(), downloads.Job{Dir: dir, Download: model.Download{ID: 1, Ep: "2", Mode: model.Sub, Key: "k", Title: model.Title{Main: "A show"}}}, func(u downloads.Update) {
+		if u.Pct != nil {
+			pct = *u.Pct
+		}
+	})
+	if err != nil || got.Film == nil || got.Film.Seconds < 19.5 || pct != 99 {
+		t.Fatalf("%+v, %v, %v%%", got, err, pct)
+	}
+	if text, err := os.ReadFile(got.Subs); err != nil || !strings.HasPrefix(string(text), "WEBVTT") {
+		t.Error(err)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 1 {
+		t.Error("left behind", left)
 	}
 }

@@ -1,18 +1,24 @@
 package anicli
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"serifu/internal/downloads"
+	"serifu/internal/fetch/fetchtest"
 	"serifu/internal/model"
+	"serifu/internal/relay"
 	"serifu/internal/store"
 )
 
@@ -67,26 +73,86 @@ func TestLeavingAServer(t *testing.T) {
 	}
 }
 
+func init() { fetchClient = relay.Client(relay.Transport(true)) } // in the stand-ins too
+
+// filmServer has a film of ten seconds whose first picture is number first.
+type filmServer struct {
+	*httptest.Server
+	first  int
+	refuse func(piece int) bool // is asked before piece number so and so, counted from 1
+
+	mu     sync.Mutex
+	asked  int
+	busy   int
+	most   int
+	agents map[string]bool
+}
+
+func (s *filmServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, ".m3u8") {
+		list := "#EXTM3U\n"
+		for i := range 25 {
+			list += fmt.Sprintf("#EXTINF:0.4,\n/%d.ts\n", i)
+		}
+		io.WriteString(w, list+"#EXT-X-ENDLIST\n")
+		return
+	}
+	s.mu.Lock()
+	s.asked++
+	s.busy++
+	s.most = max(s.most, s.busy)
+	s.agents[r.UserAgent()+" "+r.Referer()] = true
+	refused := s.refuse != nil && s.refuse(s.asked)
+	s.mu.Unlock()
+	time.Sleep(3 * time.Millisecond)
+	s.mu.Lock()
+	s.busy--
+	s.mu.Unlock()
+	if refused {
+		http.Error(w, "too many", http.StatusForbidden)
+		return
+	}
+	i, _ := strconv.Atoi(strings.TrimSuffix(r.URL.Path[1:], ".ts"))
+	w.Write(fetchtest.TS(s.first+i*4, s.first+i*4+4, fetchtest.Early+float64(i)*0.4, true, true))
+}
+
+// from says whose film a file is: the server's whose pictures it has, all of them.
+func from(t *testing.T, file string, servers ...*filmServer) int {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n, s := range servers {
+		whole := true
+		for i := range 100 {
+			whole = whole && bytes.Contains(data, bytes.Repeat(fetchtest.Mark(s.first+i), 90))
+		}
+		if whole {
+			return n
+		}
+	}
+	return -1
+}
+
 // Two servers and a source. ani-cli takes the first server that answers it, as 5.2.4 does.
-func servers(t *testing.T) (script string, asked func() string) {
-	page := func(body string) *httptest.Server {
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, body) }))
+func servers(t *testing.T) (script string, a, b *filmServer) {
+	serve := func(first int) *filmServer {
+		s := &filmServer{first: first, agents: map[string]bool{}}
+		s.Server = httptest.NewServer(s)
 		t.Cleanup(s.Close)
 		return s
 	}
-	site, a, b := page("the page"), page("#EXTM3U\nv.m3u8\n"), page("#EXTM3U\nv.m3u8\n")
-	log := filepath.Join(t.TempDir(), "asked")
-	t.Setenv("ASKED", log)
-	return "agent=x\ncurl -s " + site.URL + "/watch >/dev/null || exit 1\n" +
-			"for s in " + a.URL + " " + b.URL + "; do curl -s $s/i.m3u8 >/dev/null && link=$s/i.m3u8 && break; done\n" +
-			"[ -n \"$link\" ] || { echo 'No sources found for sub!' >&2; exit 1; }\n" +
-			"[ \"$link\" = " + a.URL + "/i.m3u8 ] && n=first || n=second\nexport n\n" +
-			"yt-dlp --referer http://r.example/ $link --fragment-retries infinite -N 16 && printf $n >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"\n" + answer,
-		func() string { data, _ := os.ReadFile(log); return strings.TrimSpace(string(data)) }
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "the page") }))
+	t.Cleanup(site.Close)
+	a, b = serve(0), serve(1000)
+	return "agent=\"Mozilla/5.0 of the script\"\ncurl -s " + site.URL + "/watch >/dev/null || exit 1\n" +
+		"for s in " + a.URL + " " + b.URL + "; do curl -s $s/i.m3u8 >/dev/null && link=$s/i.m3u8 && break; done\n" +
+		"[ -n \"$link\" ] || { echo 'No sources found for sub!' >&2; exit 1; }\n" +
+		"[ $s = " + b.URL + " ] && second=1\n" +
+		"yt-dlp --ffmpeg-location \"$(command -v ffmpeg)\" --referer http://r.example/ \"$link\" --no-skip-unavailable-fragments --fragment-retries infinite -N 16 " +
+		"-P \"$ANI_CLI_DOWNLOAD_DIR\" -P \"temp:$ANI_CLI_TMP_DIR\" -o 'X Episode 1.mp4' || { sleep 5; printf 'a film with holes' >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"; }\n" + answer, a, b
 }
-
-const refusing = `printf '[download] 9.0%% of 1MiB at 1MiB/s ETA 00:10 (frag 31/313)\n'
-	for i in 1 2 3 4; do sleep .1; echo '[download] Got error: HTTP Error 403: Forbidden. Retrying fragment 32 (1/12)...'; done; `
 
 func impatient(t *testing.T) {
 	was := patience
@@ -94,48 +160,106 @@ func impatient(t *testing.T) {
 	t.Cleanup(func() { patience = was })
 }
 
-func TestAnotherServerTakesOver(t *testing.T) {
-	impatient(t)
-	withFetcher(t, `echo "$n $*" | sed 's/http[^ ]*//g; s/--.*-N/-N/' >>"$ASKED"; [ $n = second ] && exit 0; `+refusing+`sleep 20; exit 1`)
-	script, asked := servers(t)
+func download(t *testing.T, script, dir string, progress func(downloads.Update)) (downloads.Saved, error) {
+	t.Helper()
+	ffmpeg := fetchtest.FFmpeg(t)
 	d, _ := another(t, script)
 	d.Store.LearnPick(1, store.Pick{Query: "X", Title: "X"})
-	began := time.Now()
-	got, err := (&Downloader{Driver: d}).Run(t.Context(), downloadJob(t.TempDir(), 1, "1", "X"), func(downloads.Update) {})
-	if err != nil || time.Since(began) > 10*time.Second {
-		t.Fatal(err, time.Since(began), asked())
+	return (&Downloader{Driver: d, FFmpeg: func() string { return ffmpeg }}).Run(t.Context(), downloadJob(dir, 1, "1", "X"), progress)
+}
+
+func TestFetchingAFilm(t *testing.T) {
+	script, a, b := servers(t)
+	pct := 0.0
+	got, err := download(t, script, t.TempDir(), func(u downloads.Update) {
+		if u.Pct != nil {
+			pct = *u.Pct
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(got.File); string(data) != "second" {
-		t.Errorf("%q, after asking %q", data, asked())
+	if from(t, got.File, a, b) != 0 || pct != 100 || got.Film == nil || got.Film.Height != 16 || a.asked != 25 {
+		t.Errorf("%+v at %v%% after %d requests", got, pct, a.asked)
+	}
+	if want := "Mozilla/5.0 of the script http://r.example/"; !a.agents[want] || len(a.agents) != 1 {
+		t.Errorf("%v", a.agents)
+	}
+}
+
+// ani-cli gives ffmpeg the addresses when the sound is separate, or when there is no yt-dlp.
+func TestFetchingForFFmpeg(t *testing.T) {
+	script, a, b := servers(t)
+	i, j := strings.Index(script, "yt-dlp "), strings.Index(script, "-o 'X")
+	k := strings.Index(script[j:], "||") + j
+	script = script[:i] + `ffmpeg -hide_banner -h demuxer=hls 2>/dev/null | grep -q extension_picky && picky="-extension_picky 0"
+		ffmpeg $picky -referer http://r.example/ -headers "" -loglevel error -stats -i "$link" $picky -referer http://r.example/ -headers "" -i "$link" -c copy "$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4" ` + script[k:]
+	got, err := download(t, script, t.TempDir(), func(downloads.Update) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from(t, got.File, a, b) != 0 || a.asked != 50 {
+		t.Errorf("%+v after %d requests", got, a.asked)
+	}
+}
+
+func TestAnotherServerTakesOver(t *testing.T) {
+	impatient(t)
+	script, a, b := servers(t)
+	a.refuse = func(n int) bool { return n > 12 }
+	began := time.Now()
+	got, err := download(t, script, t.TempDir(), func(downloads.Update) {})
+	if err != nil || time.Since(began) > 10*time.Second {
+		t.Fatal(err, time.Since(began))
+	}
+	if from(t, got.File, a, b) != 1 || a.asked > 12+8+4 {
+		t.Errorf("not the film of the second server, after asking the first %d times", a.asked)
 	}
 }
 
 // Whoever asks for a small file does not want a large one from elsewhere.
 func TestWaitingForTheChosenQuality(t *testing.T) {
 	impatient(t)
-	withFetcher(t, `echo "$n" >>"$ASKED"; case "$*" in *"-N 2 "*) exit 0 ;; esac; `+refusing+`sleep 20; exit 1`)
-	script, asked := servers(t)
-	d, _ := another(t, strings.Replace(script, "export n\n", "export n\n[ $n = second ] && printf '480 not found, defaulting to best\\n' >&2 && sleep 1\n", 1))
-	d.Store.LearnPick(1, store.Pick{Query: "X", Title: "X"})
-	got, err := (&Downloader{Driver: d}).Run(t.Context(), downloadJob(t.TempDir(), 1, "1", "X"), func(downloads.Update) {})
-	if data, _ := os.ReadFile(got.File); err != nil || string(data) != "first" || strings.ReplaceAll(asked(), "\n", " ") != "first first" {
-		t.Errorf("%v, %q, after asking %q", err, data, asked())
+	script, a, b := servers(t)
+	refused := 0
+	a.refuse = func(n int) bool {
+		if n > 12 && refused < 9 {
+			refused++
+			return true
+		}
+		if n > 12 && a.busy > calmly {
+			t.Errorf("%d at once", a.busy)
+		}
+		return false
+	}
+	script = strings.Replace(script, "second=1\n", "printf '480 not found, defaulting to best\\n' >&2 && sleep 1\n", 1)
+	got, err := download(t, script, t.TempDir(), func(downloads.Update) {})
+	if err != nil || from(t, got.File, a, b) != 0 || b.asked != 0 {
+		t.Errorf("%v, after asking the second %d times", err, b.asked)
 	}
 }
 
 func TestWaitingWhenNobodyElseHasIt(t *testing.T) {
 	impatient(t)
-	withFetcher(t, `echo "$n" >>"$ASKED"; case "$*" in *"-N 2 "*) `+refusing+`exit 0 ;; esac; `+refusing+`sleep 20; exit 1`)
-	script, asked := servers(t)
-	d, _ := another(t, script)
-	d.Store.LearnPick(1, store.Pick{Query: "X", Title: "X"})
-	held := false
-	got, err := (&Downloader{Driver: d}).Run(t.Context(), downloadJob(t.TempDir(), 1, "1", "X"), func(u downloads.Update) { held = held || u.Held })
-	if err != nil {
-		t.Fatal(err, asked())
+	script, a, b := servers(t)
+	left, back := false, 0
+	a.refuse = func(n int) bool {
+		if left {
+			back++
+			return back > 5 && back < 8
+		}
+		return n > 12
 	}
-	if data, _ := os.ReadFile(got.File); string(data) != "first" || !held || strings.ReplaceAll(asked(), "\n", " ") != "first second first" {
-		t.Errorf("%q, held %v, after asking %q", data, held, asked())
+	b.refuse = func(int) bool {
+		a.mu.Lock()
+		left = true
+		a.mu.Unlock()
+		return true
+	}
+	held := false
+	got, err := download(t, script, t.TempDir(), func(u downloads.Update) { held = held || u.Held })
+	if err != nil || from(t, got.File, a, b) != 0 || !held || b.asked == 0 {
+		t.Errorf("%v, held %v, after asking the second %d times", err, held, b.asked)
 	}
 }
 
@@ -167,43 +291,43 @@ func TestSubtitlesFromAnotherServer(t *testing.T) {
 	}
 }
 
-// A yt-dlp of the test's own, first in PATH.
-func withFetcher(t *testing.T, script string) {
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, fetchName), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-}
-
-func TestMannersComeLast(t *testing.T) {
-	withFetcher(t, `echo "$@"; command -v yt-dlp`)
-	d, _ := another(t, "yt-dlp 'a link' --fragment-retries infinite -N 16 >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"\n"+answer)
-	d.Store.LearnPick(1, store.Pick{Query: "X", Title: "X"})
-	got, err := (&Downloader{Driver: d}).Run(t.Context(), downloadJob(t.TempDir(), 1, "1", "X"), func(downloads.Update) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, _ := os.ReadFile(got.File)
-	said, path, _ := strings.Cut(string(data), "\n")
-	if said != "a link --fragment-retries infinite -N 16 "+strings.Join(manners(false), " ") {
-		t.Errorf("yt-dlp was asked for %q", said)
-	}
-	if strings.Contains(path, "serifu-run-") {
-		t.Error("yt-dlp still finds us under its own name")
-	}
-}
-
+// What no server can send must neither come from ffmpeg nor leave anything.
 func TestGivingUpLeavesNothing(t *testing.T) {
-	withFetcher(t, `echo "ERROR: [download] Got error: HTTP Error 429: Too Many Requests. Giving up after 12 retries" >&2; exit 1`)
-	d, _ := another(t, "yt-dlp x || { sleep 5; printf 'a film with holes' >\"$ANI_CLI_DOWNLOAD_DIR/X Episode 1.mp4\"; }\n"+answer)
-	d.Store.LearnPick(1, store.Pick{Query: "X", Title: "X"})
+	script, a, _ := servers(t)
+	list := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"x\"\n#EXTINF:4,\nx.ts\n#EXT-X-ENDLIST\n")
+	}))
+	defer list.Close()
+	i := strings.Index(script, "curl")
+	j := strings.Index(script, "yt-dlp ")
 	dir, began := t.TempDir(), time.Now()
-	got, err := (&Downloader{Driver: d}).Run(t.Context(), downloadJob(dir, 1, "1", "X"), func(downloads.Update) {})
-	if err != errRefused || time.Since(began) > 4*time.Second {
+	got, err := download(t, script[:i]+"link="+list.URL+"/i.m3u8\n"+script[j:], dir, func(downloads.Update) {})
+	if err == nil || !strings.Contains(err.Error(), "copy protected") || time.Since(began) > 4*time.Second || a.asked > 0 {
 		t.Errorf("%+v, %v after %v", got, err, time.Since(began))
 	}
 	if left, _ := os.ReadDir(dir); len(left) > 0 {
 		t.Errorf("left behind %v", left)
+	}
+}
+
+func TestWhatEndsADownload(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		calm bool
+		want string
+	}{
+		{"ERROR: [download] Got error: HTTP Error 429: Too Many Requests. Giving up after 12 retries", true, errRefused.Message},
+		{"ERROR: [download] Got error: the connection broke. Giving up after 12 retries", false, errLeave.Error()},
+		{"ERROR: [download] Got error: the connection broke. Giving up after 12 retries", true, errStopped.Message},
+		{"ERROR: [serifu] This is protected.", true, "This is protected."},
+		{"ERROR: [serifu] This is protected.", false, errLeave.Error()},
+		{"ERROR: [disk] no space left on device", false, "The video can't be saved."},
+	} {
+		quits := 0
+		f := &follower{calm: c.calm, progress: func(downloads.Update) {}, quit: func() { quits++ }, now: time.Now}
+		f.line(c.line)
+		if _, err := f.end(); err == nil || !strings.Contains(err.Error(), c.want) || quits != 1 {
+			t.Errorf("%q: %v", c.line, err)
+		}
 	}
 }

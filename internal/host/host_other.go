@@ -3,8 +3,12 @@
 package host
 
 import (
+	"context"
+	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -25,4 +29,40 @@ func reveal(file string) error {
 		}
 	}
 	return open(filepath.Dir(file))
+}
+
+// Chooser asks for a folder with what the desktop has for that, and gives "" when nobody chose one. It is
+// nil where there is nothing.
+func Chooser() func(ctx context.Context, dir string) (string, error) {
+	program := Find("zenity", SearchDirs())
+	args := func(dir string) []string {
+		return []string{"--file-selection", "--directory", "--title=Where new downloads go", "--filename=" + dir + "/"}
+	}
+	if kde := Find("kdialog", SearchDirs()); kde != "" && (program == "" || strings.Contains(os.Getenv("XDG_CURRENT_DESKTOP"), "KDE")) {
+		program, args = kde, func(dir string) []string { return []string{"--getexistingdirectory", dir} }
+	}
+	if program == "" {
+		return nil
+	}
+	return func(ctx context.Context, dir string) (string, error) {
+		if !filepath.IsAbs(dir) {
+			dir, _ = os.UserHomeDir()
+		}
+		out, err := exec.CommandContext(ctx, program, args(filepath.Clean(dir))...).Output()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 { // closed without an answer
+			return "", nil
+		}
+		return strings.TrimRight(string(out), "\n"), err
+	}
+}
+
+// toldDir reads what the desktop calls the folder, which is in the person's own language.
+func toldDir(d userDir, home string) string {
+	config, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	list, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
+	return xdgDir(string(list), d.xdg, home)
 }

@@ -206,7 +206,7 @@ export interface Download {
 export interface DownloadSpace { dir: string; free: number; used: number }
 
 export interface Tool {
-  id: "ani-cli" | "mpv" | "iina" | "vlc" | "syncplay" | "ffmpeg" | "yt-dlp" | "curl-impersonate";
+  id: "ani-cli" | "mpv" | "iina" | "vlc" | "syncplay" | "ffmpeg" | "curl-impersonate";
   name: string;
   found: boolean;
   path?: string;
@@ -217,6 +217,8 @@ export interface Tool {
   install?: string;
   /** True for ani-cli when Serifu can fetch or update its own copy (POST /api/ani-cli/install). */
   managed?: boolean;
+  /** It came with Serifu, so there is nothing to install. */
+  bundled?: boolean;
 }
 export interface Doctor { ready: boolean; tools: Tool[]; checkedAt: number }
 
@@ -249,11 +251,20 @@ export interface Settings {
   /** What a download takes when it isn't told. */
   downloadQuality: "best" | "1080" | "720" | "480";
   aniCliPath: string; // "" = find it
+  keepAniCli?: boolean; // Serifu keeps its own copy of ani-cli up to date, once a day at most; missing = true
   syncHistory: boolean; // share ani-cli's own history file
 }
 
 /** Inlined as <script id="boot" type="application/json"> so the first paint needs no request. */
-export interface Boot { version: string; demo: boolean; settings: Settings; doctor: Doctor; home?: Home }
+export interface Boot {
+  version: string; demo: boolean; settings: Settings; doctor: Doctor; home?: Home;
+  /**
+   * Only in a window of ours that can't do these itself (Linux). POST /api/pictures?name=Show%205.png with the
+   * bytes of a PNG saves it in Pictures/Serifu and answers { file }. With `folder`, POST /api/folder { dir }
+   * asks for a folder and answers { dir }, "" when nobody chose one.
+   */
+  window?: { folder: boolean };
+}
 
 /** GET /api/events (SSE, one JSON object per `data:` line). */
 export type ServerEvent =

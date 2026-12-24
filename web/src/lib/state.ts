@@ -17,7 +17,7 @@ export const defaults: Settings = {
   autoNext: true, autoSkip: { op: false, ed: false, recap: false, filler: false },
   hideSpoilers: true, episodeLabels: false, prefetch: true, speed: 1, nightAudio: false,
   subs: { shown: true, size: 1, color: "yellow", font: "fansub", lift: 6, delay: 0, signs: true },
-  downloadDir: "", downloadQuality: "best", aniCliPath: "", syncHistory: true,
+  downloadDir: "", downloadQuality: "best", aniCliPath: "", keepAniCli: true, syncHistory: true,
 };
 
 /* ---------- settings ---------- */

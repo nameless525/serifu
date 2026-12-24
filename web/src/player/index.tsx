@@ -2,7 +2,8 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { holdPlayer, inApp, tell } from "../lib/app";
 import { back } from "../lib/router";
-import { setSettings, settings } from "../lib/state";
+import { api } from "../lib/api";
+import { boot, setSettings, settings } from "../lib/state";
 import type { Mode } from "../lib/types";
 import { PlayIcon } from "../ui/icons";
 import { Bar, Top } from "./Bar";
@@ -101,7 +102,8 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
     if (p.phase() !== "ready") return;
     const name = `${p.title()}${p.film() ? "" : ` ${props.ep}`} ${p.where().replace(/:/g, "-")}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
     try {
-      download(await frameWithLines(p.video, () => ({ spoken: p.lines(), signs: p.signs() }), settings().subs), `${name}.png`);
+      const png = await frameWithLines(p.video, () => ({ spoken: p.lines(), signs: p.signs() }), settings().subs);
+      if (boot?.window) await api.savePicture(`${name}.png`, png); else download(png, `${name}.png`);
       p.say(inApp ? "Frame saved to Pictures, in Serifu." : "Frame saved to your downloads.");
     } catch { p.say("That frame couldn’t be saved. Try again while it plays."); }
   }
