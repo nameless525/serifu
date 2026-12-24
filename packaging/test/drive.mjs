@@ -143,8 +143,8 @@ const does = {
     await key("Enter");
     await at(`/title/${id}`);
   },
-  // With mistakes, and without AniList: whoever runs this has seen to it that it can't be reached. Serifu has
-  // to know these shows itself, and nobody has opened them here.
+  // Shows that nobody has opened here, with mistakes. That this works without the internet is up to
+  // TestFindWithoutAniList.
   async typos() {
     const queries = { "cowbiy bebpo": 1, "cowboybebop": 1, "fulmetal alchemist brotherhod": 5114, "frieren beyond jorneys end": 154587, "vinlandsaga": 101348 };
     await key("k", CTRL);

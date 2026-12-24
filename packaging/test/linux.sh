@@ -123,13 +123,7 @@ sudo cp "$rig/tools/ani-cli" $app/tools/ani-cli
 source_on
 start rig env SERIFU_RIG=1 SERIFU_RIG_PORT=9333 serifu
 until_ 20 page
-drive welcome home search show play full download
-step "mistakes in a search, without AniList"
-sudo cp /etc/hosts "$shots/logs/hosts"
-echo "127.0.0.1 graphql.anilist.co" | sudo tee -a /etc/hosts >/dev/null
-sleep 6 # so long a name is remembered
-drive typos
-sudo cp "$shots/logs/hosts" /etc/hosts
+drive welcome home search show play full download typos
 step "the source is gone"
 kill $source
 drive offline

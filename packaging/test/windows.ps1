@@ -88,14 +88,7 @@ function Use-Serifu($exe) {
 		Write-Host "   $(Order "frame $Shots\player-frame.png") $(Order 'bar')"
 	}
 	Drive full download
-	Step 'without AniList' {
-		$script:names = "$env:windir\System32\drivers\etc\hosts"
-		Copy-Item $names "$env:TEMP\hosts-before"
-		Add-Content $names "`r`n127.0.0.1 graphql.anilist.co"
-		ipconfig /flushdns | Out-Null
-	}
 	Drive typos
-	Step 'AniList is back' { Copy-Item "$env:TEMP\hosts-before" $names -Force; ipconfig /flushdns | Out-Null }
 	Step 'the frame of the window' {
 		Write-Host "   $(Order 'bar')"
 		Write-Host "   $(Order "frame $Shots\frame.png") $(Order "print $Shots\print.png")"
