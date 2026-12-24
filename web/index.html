@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#11171b">
+<title>Serifu</title>
+<link rel="preload" href="/fonts/encode-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div id="app"></div>
+<script id="boot" type="application/json">null</script>
+<script>
+/* Theme and room colour before the first paint, so nothing flashes. */
+(function(d,b,t,c){try{b=JSON.parse(document.getElementById("boot").textContent)}catch(e){}
+t=b?b.settings.theme:localStorage.getItem("serifu.theme")||"system";
+if(t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches))d.dataset.theme="light";
+c=b&&b.home&&location.pathname==="/"&&b.home.resume[0]&&b.home.resume[0].card.color;
+if(c){d.style.setProperty("--hue",c.hue);d.style.setProperty("--tint",c.tint)}})(document.documentElement)
+</script>
+<script type="module" src="/src/index.tsx"></script>
+</body>
+</html>

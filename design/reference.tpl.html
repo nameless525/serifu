@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Serifu design reference</title>
+<style>%%CSS%%</style>
+<style>
+/* ---------- base ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:400 var(--t-md)/1.5 var(--ui);transition:--hue var(--slow) linear,--tint var(--slow) linear;-webkit-font-smoothing:antialiased}
+body{margin:0;padding-left:var(--spine)}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+img{display:block;width:100%;object-fit:cover}
+h1,h2{margin:0;text-wrap:balance}
+time,.num{font-variant-numeric:tabular-nums}
+
+/* ---------- signature 1: 「 」 the thing in focus is quoted ---------- */
+.q{position:relative}
+.q::before,.q::after{content:"";position:absolute;width:20px;height:20px;border:3px solid var(--voice);opacity:0;transition:transform var(--fast) var(--ease),opacity var(--fast);pointer-events:none;z-index:2}
+.q::before{top:-8px;left:-8px;border-right:0;border-bottom:0;transform:translate(8px,8px)}
+.q::after{bottom:-8px;right:-8px;border-left:0;border-top:0;transform:translate(-8px,-8px)}
+.q:hover::before,.q:hover::after,:hover>.q::before,:hover>.q::after,.q:focus-visible::before,.q:focus-visible::after,.q.on::before,.q.on::after{opacity:1;transform:none}
+:focus-visible{outline:none}
+
+/* ---------- signature 2: the voice. Always outlined, so legible on anything ---------- */
+.say{font-family:var(--say);font-weight:700;color:var(--voice);paint-order:stroke fill;-webkit-text-stroke:.19em var(--voice-edge);line-height:1.22;letter-spacing:.002em;text-align:center;text-wrap:balance}
+
+/* ---------- spine ---------- */
+.spine{position:fixed;inset:0 auto 0 0;width:var(--spine);background:var(--bg-up);display:flex;flex-direction:column;align-items:center;z-index:20;transition:opacity var(--slow)}
+.mark{width:28px;height:34px;position:relative;margin:22px 0 26px}
+.mark::before,.mark::after{content:"";position:absolute;width:13px;height:19px;border:4px solid var(--voice)}
+.mark::before{top:0;left:0;border-right:0;border-bottom:0}
+.mark::after{bottom:0;right:0;border-left:0;border-top:0}
+.spine a{writing-mode:vertical-rl;padding:16px 0;width:100%;display:flex;align-items:center;font-stretch:88%;font-weight:560;font-size:.9375rem;color:var(--ink-3);line-height:var(--spine);justify-content:center;transition:color var(--fast)}
+.spine a:hover{color:var(--ink)}
+.spine a[aria-current]{color:var(--ink);font-weight:700}
+.spine .end{margin-top:auto;margin-bottom:14px}
+
+/* ---------- paused player (home hero) ---------- */
+.paused{position:relative}
+.still{position:relative;height:min(56vh,620px);min-height:340px;overflow:hidden;background:var(--bg-up)}
+.still img{height:100%;object-position:50% 25%}
+.still::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,oklch(from var(--bg) l c h/.42) 0,transparent 26%,transparent 62%,oklch(from var(--bg) l c h/.55) 100%)}
+.still .say{position:absolute;inset:auto 12% 26px;z-index:1;font-size:clamp(1.35rem,2.5vw,2.25rem)}
+.tate{position:absolute;top:26px;right:var(--gutter);z-index:1;writing-mode:vertical-rl;font:600 clamp(1.5rem,2.6vw,2.4rem)/1.15 var(--ja);letter-spacing:.06em;color:#fff;text-shadow:0 0 18px rgb(0 0 0/.55);max-height:82%}
+.find{position:absolute;top:22px;left:var(--gutter);z-index:2;display:flex;gap:10px;align-items:center;height:38px;padding:0 12px;border-radius:var(--r-ctl);background:oklch(from var(--bg) l c h/.78);color:var(--ink-2);font-size:var(--t-sm);width:min(340px,60vw)}
+.find kbd{margin-left:auto}
+kbd{font:560 .75rem/1 var(--ui);color:var(--ink-3)}
+.line{display:block;position:relative;height:60px;background:var(--bg)}
+.line canvas{width:100%;height:60px;display:block}
+.deck{display:grid;grid-template-columns:auto 1fr auto;gap:var(--s5);align-items:center;padding:6px var(--gutter) var(--s6)}
+.deck h1{font-size:var(--t-2xl);font-stretch:76%;font-weight:720;line-height:1.02;letter-spacing:-.012em}
+.deck p{margin:6px 0 0;color:var(--ink-2)}
+.go{display:inline-flex;align-items:center;gap:12px;height:54px;padding:0 22px 0 18px;border-radius:var(--r-ctl);background:var(--ink);color:var(--bg);font-weight:680;font-size:1.0625rem;white-space:nowrap;transition:background var(--fast)}
+.go:hover{background:var(--voice);color:#111}
+.go svg{width:18px;height:18px;fill:currentColor}
+.go span{font-weight:480;opacity:.72}
+.next{color:var(--ink-3);font-size:var(--t-sm);text-align:right;line-height:1.45}
+.next b{display:block;color:var(--ink-2);font-weight:560}
+
+/* ---------- sections ---------- */
+main section{padding:0 var(--gutter);margin-bottom:var(--s7);content-visibility:auto;contain-intrinsic-size:auto 320px}
+.head{display:flex;align-items:baseline;gap:var(--s4);margin-bottom:var(--s4)}
+.head h2{font-size:var(--t-lg);font-weight:660;font-stretch:90%}
+.head a,.head small{margin-left:auto;color:var(--ink-3);font-size:var(--t-sm)}
+.strips{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--s5)}
+.strip b,.poster b{display:block;font-weight:600;font-stretch:92%;line-height:1.25;margin-top:10px}
+.strip>span:last-child,.poster>span{display:block;color:var(--ink-3);font-size:var(--t-sm)}
+.frame{display:block}
+.frame img{aspect-ratio:16/9;border-radius:var(--r-img) var(--r-img) 0 0}
+.frame .rb{display:block;width:100%;height:22px;background:var(--bg-up);border-radius:0 0 var(--r-img) var(--r-img)}
+.posters{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:var(--s5) var(--s4)}
+.poster img{aspect-ratio:2/3;border-radius:var(--r-img)}
+.poster b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.875rem}
+.poster>span{display:flex;justify-content:space-between}.poster i{font-style:normal;font-variant-numeric:tabular-nums}
+
+/* today */
+.today{display:grid;grid-template-columns:repeat(5,1fr);border-top:2px solid var(--edge);position:relative}
+.air{padding:14px 14px 4px 0;display:grid;grid-template-columns:46px 1fr;gap:4px 12px;position:relative}
+.air time{grid-column:1/-1;font-size:1.5rem;font-weight:640;font-stretch:80%;line-height:1.1}
+.air img{aspect-ratio:2/3;border-radius:var(--r-img)}
+.air span{font-size:var(--t-sm);color:var(--ink-3);line-height:1.4}
+.air b{display:block;color:var(--ink);font-weight:600;font-stretch:90%;font-size:.875rem;line-height:1.25}
+.air em{display:block;font-style:normal;color:var(--ink-2)}
+.air.past em{color:var(--now)}
+.nowmark{position:absolute;top:-6px;left:37.5%;width:2px;height:22px;background:var(--now)}
+
+/* tonight */
+.tonight{display:grid;gap:14px}
+.ask{font-size:var(--t-xl);font-stretch:80%;font-weight:640;letter-spacing:-.01em;line-height:1.2}
+.ask u{text-decoration:none;border-bottom:3px solid var(--now);padding-bottom:1px}
+.fit{display:flex;gap:3px;height:64px}
+.fit div{background:var(--bg-over);padding:10px 12px;font-size:var(--t-sm);color:var(--ink-3);overflow:hidden;white-space:nowrap;border-radius:var(--r-img)}
+.fit b{display:block;color:var(--ink);font-weight:600;font-stretch:90%;text-overflow:ellipsis;overflow:hidden}
+.fit .rest{background:none;border:1px dashed var(--edge)}
+
+/* ---------- media ---------- */
+.top{position:relative;padding:clamp(120px,24vh,230px) var(--gutter) var(--s6)}
+.top>img{position:absolute;inset:0;height:72%;object-position:50% 30%;mask-image:linear-gradient(#000 30%,transparent)}
+.mhead{position:relative;display:grid;grid-template-columns:208px minmax(0,1fr) auto;gap:var(--s6);align-items:end}
+.mhead>img{aspect-ratio:2/3;border-radius:var(--r-img)}
+.mhead h1{font-size:clamp(2.4rem,1.2rem + 3.6vw,4.6rem);font-stretch:75%;font-weight:760;line-height:.98;letter-spacing:-.018em}
+.facts{color:var(--ink-2);margin:10px 0 20px}
+.mhead .tate{position:static;color:var(--ink);text-shadow:none;max-height:310px;align-self:end}
+.acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{height:54px;padding:0 18px;border-radius:var(--r-ctl);background:var(--bg-over);font-weight:560;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{background:var(--edge)}
+.seg{display:inline-flex;background:var(--bg-over);border-radius:var(--r-ctl);padding:4px;height:54px}
+.seg button{padding:0 16px;border-radius:4px;color:var(--ink-3);font-weight:560}.seg .on{background:var(--bg);color:var(--ink)}
+.syn{max-width:68ch;color:var(--ink-2);margin:0 0 var(--s6)}
+.ep{display:grid;grid-template-columns:44px 132px minmax(180px,1.1fr) minmax(160px,1.4fr) 60px;gap:var(--s4);align-items:center;padding:10px 0;border-top:1px solid var(--edge)}
+.ep .n{font-size:1.75rem;font-stretch:75%;font-weight:640;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-3)}
+.ep .frame img{border-radius:var(--r-img)}
+.ep b{display:block;font-weight:600;line-height:1.3}.ep .tx span,.ep .len{color:var(--ink-3);font-size:var(--t-sm)}
+.ep .rb{width:100%;height:26px}.ep.done img{opacity:.5}.ep.cur .n{color:var(--now)}.ep .len{text-align:right}
+
+/* ---------- player ---------- */
+.player{position:fixed;inset:0;background:#000;color:#fff;display:grid;grid-template-columns:minmax(0,1fr) 340px;z-index:30}
+.scr{position:relative;overflow:hidden}
+.scr>img{position:absolute;inset:0;height:100%}
+.scr::after{content:"";position:absolute;inset:auto 0 0;height:46%;background:linear-gradient(transparent,rgb(0 0 0/.82))}
+.scr .say{position:absolute;inset:auto 10% 178px;z-index:1;font-size:clamp(1.5rem,2.7vw,2.6rem)}
+.bar{position:absolute;inset:auto 0 0;z-index:2;padding:0 28px 22px}
+.bar .meta{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}.bar .meta b{font-weight:640;font-stretch:86%;font-size:1.0625rem}.bar .meta span{color:rgb(255 255 255/.72);font-size:var(--t-sm)}
+.bar .meta .num{margin-left:auto}
+.bar canvas{width:100%;height:46px;display:block}
+.ctl{display:flex;align-items:center;gap:6px;margin-top:10px}
+.ctl button{height:40px;min-width:40px;padding:0 10px;border-radius:var(--r-ctl);display:inline-grid;place-items:center;font-size:var(--t-sm);font-weight:560;color:rgb(255 255 255/.88)}
+.ctl button:hover{background:rgb(255 255 255/.14)}.ctl svg{width:21px;height:21px;fill:currentColor}.ctl .sp{margin-left:auto}
+.skip{position:absolute;right:28px;bottom:178px;z-index:3;height:44px;padding:0 18px;border-radius:var(--r-ctl);background:#fff;color:#111;font-weight:640}
+.script{background:var(--bg);overflow:auto;padding:0 0 40px;color:var(--ink)}
+.script header{position:sticky;top:0;background:var(--bg);padding:18px 20px 12px;display:flex;align-items:center;gap:10px}
+.script h2{font-size:var(--t-lg);font-weight:660;font-stretch:90%}
+.script input{all:unset;box-sizing:border-box;width:100%;height:38px;background:var(--bg-up);border-radius:var(--r-ctl);padding:0 12px;font-size:var(--t-sm);color:var(--ink)}
+.cue{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:7px 20px;color:var(--ink-3);width:100%;text-align:left;line-height:1.4}
+.cue time{font-size:var(--t-xs);padding-top:3px}.cue:hover{background:var(--bg-up);color:var(--ink)}
+.cue.past{color:var(--ink-2)}.cue.now{color:var(--voice);font:700 1.0625rem/1.35 var(--say);background:var(--bg-up)}
+.gap{padding:10px 20px 10px 76px;color:var(--ink-3);font-size:var(--t-xs)}
+
+/* view switch for this reference only */
+.v{display:none}.v.show{display:block}.player.show{display:grid}
+@media(max-width:760px){
+ body{padding:0 0 64px}.spine{inset:auto 0 0;width:auto;height:60px;flex-direction:row;justify-content:space-around}.mark,.spine .end{display:none}.spine a{writing-mode:horizontal-tb;width:auto;line-height:1;padding:0 10px;margin:0}
+ .deck{grid-template-columns:1fr}.next{display:none}.go{justify-content:center}.deck .tt{order:-1}.today{display:flex;overflow-x:auto}.air{flex:0 0 172px}
+ .mhead{grid-template-columns:104px 1fr;gap:16px}.mhead .tate{display:none}.ep{grid-template-columns:34px 1fr 52px}.ep .frame,.ep .rb{display:none}.player{grid-template-columns:1fr}.script{display:none}.tate{font-size:1.25rem}
+}
+</style>
+<nav class="spine"><span class="mark"></span><a href="#home" aria-current="page">Home</a><a href="#home">Browse</a><a href="#home">Week</a><a href="#media">Library</a><a href="#home" class="end">Settings</a></nav>
+
+<main class="v" id="home">
+  <div class="paused">
+    <div class="still"><img src="%%HERO%%" alt=""><button class="find">Search titles, or type &quot; to find a line<kbd>⌘K</kbd></button><div class="tate">鋼の錬金術師</div><div class="say">If we leave the lamp on,<br>she’ll know we meant to come back.</div></div>
+    <a class="line" href="#player"><canvas class="rb big" data-seed="41" data-pos=".53" height="60"></canvas></a>
+    <div class="deck"><a class="go" href="#player"><svg viewBox="0 0 18 18"><path d="M3 1.5v15l13-7.5z"/></svg>Resume <span class="num">12:41</span></a><div class="tt"><h1>Fullmetal Alchemist: Brotherhood</h1><p>Episode 14, What the River Kept. You stopped here last night.</p></div><div class="next"><b>Episode 15 is ready</b>11 min left in this one</div></div>
+  </div>
+  <section><div class="head"><h2>Keep watching</h2></div><div class="strips">%%STRIPS%%</div></section>
+  <section><div class="head"><h2>Out today</h2><a href="#home">Whole week</a></div><div class="today"><span class="nowmark"></span>%%AIR%%</div></section>
+  <section class="tonight"><div class="ask">I have <u>1 h 30</u> tonight. That’s four episodes, done by <u>22:47</u>.</div><div class="fit"><div style="flex:11"><b>Fullmetal Alchemist</b>14, from 12:41</div><div style="flex:22"><b>Fullmetal Alchemist</b>15</div><div style="flex:22"><b>JUJUTSU KAISEN</b>5, from 14:30</div><div style="flex:21"><b>One-Punch Man</b>3</div><div class="rest" style="flex:9">9 min spare</div></div></section>
+  <section><div class="head"><h2>Popular this season</h2><a href="#home">See all</a></div><div class="posters">%%POSTERS%%</div></section>
+</main>
+
+<main class="v" id="media">
+  <div class="top"><img src="%%HERO%%" alt=""><div class="mhead"><img src="%%FMA%%" alt=""><div><h1>Fullmetal Alchemist: Brotherhood</h1><p class="facts">2009, 64 episodes, 24 min each. Action, Adventure, Drama. 90% on AniList.</p><div class="acts"><a class="go" href="#player"><svg viewBox="0 0 18 18"><path d="M3 1.5v15l13-7.5z"/></svg>Resume episode 14</a><div class="seg"><button class="on">Sub</button><button>Dub</button></div><button class="btn">Watching</button><button class="btn">Download</button><button class="btn">Open in mpv</button></div></div><div class="tate">鋼の錬金術師</div></div></div>
+  <section><p class="syn">Two brothers search for a way to restore what they lost after an attempt to bring their mother back goes wrong. The search takes them further into their country’s history than anyone wanted them to look.</p><div class="head"><h2>Episodes</h2><small>13 of 64 watched</small></div>%%EPS%%</section>
+</main>
+
+<div class="v player" id="player">
+  <div class="scr"><img src="%%HERO%%" alt=""><div class="say">If we leave the lamp on,<br>she’ll know we meant to come back.</div><button class="skip">Skip opening</button>
+    <div class="bar"><div class="meta"><b>Fullmetal Alchemist: Brotherhood</b><span>Episode 14, What the River Kept</span><span class="num">12:41 / 24:10</span></div><canvas class="rb big" data-seed="41" data-pos=".53" data-op="1" height="46"></canvas>
+      <div class="ctl"><button aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><button aria-label="Next"><svg viewBox="0 0 24 24"><path d="M5 4v16l11-8zM17 4h3v16h-3z"/></svg></button><button>Volume</button><button class="sp">Sub</button><button>1080p</button><button>1×</button><button>Night audio</button><button>Script</button><button>Fullscreen</button></div></div></div>
+  <aside class="script"><header><h2>Script</h2></header><div style="padding:0 20px 10px"><input placeholder="Find a line in this episode"></div><div id="cues"></div></aside>
+</div>
+
+<script>
+const rnd=s=>()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9|0)>>>0)/4294967296;
+// signature 3: the ribbon. One bar per spoken line: width is how long it lasts, height is how fast it's said.
+function cues(seed,len=1450){const r=rnd(seed*7919+13),o=[];let t=95+r()*10;while(t<len-95){const burst=3+r()*13|0;for(let i=0;i<burst&&t<len-95;i++){const d=1.1+r()*3.4;o.push([t,t+d,.28+r()*.72]);t+=d+.15+r()*1.1}t+=r()<.22?25+r()*60:3+r()*13}return o}
+function ribbon(cv){const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio,2),c=cv.getContext('2d');cv.width=w*d;cv.height=h*d;c.scale(d,d);const L=1450,p=+cv.dataset.pos||0,cs=getComputedStyle(cv),big=cv.classList.contains('big'),g=n=>cs.getPropertyValue(n);
+ const on=big&&cv.closest('.player')?'rgb(255 255 255/.92)':g('--show'),off=big&&cv.closest('.player')?'rgb(255 255 255/.34)':g('--show-dim'),base=big?h-7:h-3,max=base-3;
+ for(const[a,b,k]of cues(+cv.dataset.seed||1)){const x=a/L*w,bw=Math.max(1,(b-a)/L*w-.6),bh=Math.max(2,k*max);c.fillStyle=a/L<p?on:off;c.fillRect(x,base-bh,bw,bh)}
+ c.fillStyle=off;c.fillRect(0,base+1,w,2);c.fillStyle=on;c.fillRect(0,base+1,w*p,2);
+ if(big){c.fillStyle=off;for(const[a,b]of[[3,93],[1355,1445]])for(let x=a/L*w;x<b/L*w;x+=5)c.fillRect(x,base-9,1.5,8)}
+ if(p&&p<1){c.fillStyle=g('--now');c.fillRect(p*w-1,0,big?3:2,h)}}
+const lines=['You kept the receipt?','I keep everything. You know that.','Then you know what day it was.','A Thursday. It rained until four.','…','She asked about you.','What did you say?','That you were late, not gone.','That’s generous.','It’s accurate.','If we leave the lamp on, she’ll know we meant to come back.','And if the oil runs out?','Then we’d better be quick.','You always say that.','I’m usually right.'];
+document.getElementById('cues').innerHTML=lines.map((l,i)=>{const t=700+i*6;return(i==5?'<div class="gap">42 seconds without dialogue</div>':'')+`<button class="cue ${i<10?'past':i==10?'now':''}"><time>${t/60|0}:${String(t%60).padStart(2,0)}</time><span>${l}</span></button>`}).join('');
+function show(){const id=(location.hash||'#home').slice(1);document.querySelectorAll('.v').forEach(e=>e.classList.toggle('show',e.id==id));scrollTo(0,0);const s=new URLSearchParams(location.search);document.documentElement.style.setProperty('--hue',s.get('hue')||82);if(s.get('theme'))document.documentElement.dataset.theme=s.get('theme');requestAnimationFrame(()=>document.querySelectorAll('.v.show .rb').forEach(ribbon))}
+addEventListener('hashchange',show);addEventListener('resize',show);show();
+</script>
+</html>

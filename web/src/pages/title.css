@@ -1,0 +1,154 @@
+/* ---------- the top: the show's art, and on it what it is and what to do ---------- */
+.title .hero { position: relative; display: flex; align-items: end; min-height: clamp(400px, 58vh, 580px); padding: calc(var(--bar) + var(--s6)) var(--gutter) var(--s5); background: var(--bg); overflow: hidden; }
+.title .art, .title .art::after { position: absolute; inset: 0; }
+.title .art { overflow: hidden; background: oklch(from var(--show-dim) l c h/.4); }
+.title .art img { position: absolute; }
+/* A small picture out of focus, then made large: blurring it at full size is slow. */
+.title .wash { top: -10%; left: -4%; width: 27%; height: 30%; object-position: 50% 30%; transform: scale(4); transform-origin: 0 0; filter: blur(9px) brightness(.55) saturate(1.15); }
+.title .banner { inset: 0; height: 100%; object-position: 50% 30%; opacity: 0; transition: opacity 240ms; }
+.title .banner.arrived { opacity: 1; }
+.title .art::after { content: ""; background:
+  linear-gradient(rgb(0 0 0/.36), transparent 110px),
+  linear-gradient(to top, var(--bg), oklch(from var(--bg) l c h/.82) 22%, oklch(from var(--bg) l c h/.42) 52%, transparent 82%),
+  linear-gradient(to right, oklch(from var(--bg) l c h/.66), transparent 62%); }
+
+.title .mhead { position: relative; flex: 1; min-width: 0; display: grid; grid-template: 1fr auto / 190px minmax(0, 1fr); column-gap: var(--s6); }
+.title .mhead > .pic { grid-area: 1 / 1 / 3; align-self: end; box-shadow: var(--lift); }
+.title .names { align-self: end; min-width: 0; }
+.title h1 { font-size: clamp(2.5rem, 1.3rem + 2.9vw, 4.25rem); font-stretch: 75%; font-weight: 740; line-height: 1; letter-spacing: -.016em; overflow-wrap: anywhere; max-width: 22ch; }
+.title h1.long { font-size: clamp(2rem, 1.2rem + 1.9vw, 3.1rem); line-height: 1.04; max-width: 30ch; }
+.title h1.longer { font-size: clamp(1.5rem, 1rem + 1.2vw, 2.125rem); line-height: 1.1; max-width: 48ch; }
+.title .ja { margin-top: 10px; font: 600 1.25rem/1.3 var(--ja); letter-spacing: .05em; color: var(--ink-2); }
+.title .facts { margin-top: 12px; font-size: 1rem; font-weight: 540; }
+.title .facts > span { white-space: nowrap; }
+.title .facts i { font-style: normal; }
+.title .facts > span + span::before { content: "·"; margin: 0 .55em; color: var(--ink-3); }
+.title .acts { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.title .acts .go b { font-weight: inherit; }
+.title .acts .tool { height: 46px; min-width: 46px; width: auto; color: var(--ink); }
+.title .acts .tool.rated { padding: 0 12px; }
+.title .acts > .bone { width: min(460px, 100%); height: 46px; border-radius: var(--r-ctl); }
+.title .waitfor { height: 46px; display: grid; align-items: center; margin-right: 10px; font-weight: 580; }
+
+/* ---------- about ---------- */
+.title .about { display: grid; grid-template-columns: minmax(0, 68ch) minmax(280px, 1fr); gap: var(--s5) clamp(36px, 6vw, 110px); padding-top: var(--s5); }
+.title .syn { color: var(--ink-2); text-wrap: pretty; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.title .syn.all { display: block; white-space: pre-line; }
+.title .syn + .text { margin-top: 8px; font-weight: 560; }
+.title dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--s4) var(--s5); align-content: start; }
+.title dt { color: var(--ink-3); font-size: var(--t-sm); }
+.title dd { margin: 1px 0 0; text-wrap: pretty; }
+.title dd .text:not(:hover) { text-decoration-color: transparent; }
+/* Lines of text that aren't here yet: as high as the lines. */
+.title .strokes { display: grid; gap: 8.5px; align-content: start; }
+.title .about > .strokes { min-height: 143px; padding-top: 4px; }
+.title .wait dl .bone { margin: 4px 0 7px; }
+
+/* ---------- episodes ---------- */
+.title .episodes .head { align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4); min-height: 40px; }
+.title .far { margin: 0; display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: var(--t-sm); }
+.title .far .prog { width: 110px; }
+.title .ways { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.title .ways .field { width: 132px; height: 36px; padding: 0 12px; font-size: var(--t-sm); }
+.title .episodes .chips { margin-bottom: var(--s4); }
+
+/* The surface under the pointer stands out by 8 px, so the pictures keep the edge of the page. */
+.title .eps { --pic: 150px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 2px var(--s4); margin: 0 -8px; }
+.title .ep { display: flex; align-items: center; min-width: 0; padding-right: 6px; border-radius: var(--r-ctl); transition: background var(--fast); }
+.title .ep .body { flex: 1; min-width: 0; display: grid; grid-template-columns: var(--pic) minmax(0, 1fr); gap: 14px; align-items: center; padding: 8px 6px 8px 8px; border-radius: var(--r-ctl); }
+.title .ep > .tool { color: var(--ink-3); }
+.title .ep > .tool[aria-expanded="true"], .title .ep > .tool:hover { color: var(--ink); }
+@media (hover: hover) {
+  .title .ep:not(.soon):hover { background: var(--bg-up); }
+  .title .ep:hover > .tool { color: var(--ink-2); }
+  .title .ep > .tool:hover { color: var(--ink); }
+}
+.title .ep:focus-within { background: var(--bg-up); }
+.title .ep .q::before, .title .ep .q::after { width: 15px; height: 15px; }
+.title .ep .q::before { top: -5px; left: -5px; }
+.title .ep .q::after { bottom: -5px; right: -5px; }
+.title .n { position: absolute; left: 6px; bottom: 6px; min-width: 22px; padding: 0 6px; border-radius: 4px; background: rgb(0 0 0/.74); color: #fff; font-size: var(--t-sm); font-weight: 640; line-height: 20px; text-align: center; }
+.title .ep .prog { position: absolute; inset: auto 6px 6px; background: rgb(255 255 255/.34); }
+.title .ep .q:has(.prog) .n { bottom: 15px; }
+/* No picture, or one that is covered: the number is the picture. */
+.title .tile { display: grid; place-items: center; aspect-ratio: 16/9; border-radius: var(--r-img); background: oklch(from var(--show-dim) l c h/.3); color: var(--ink-2); font-size: 2.375rem; font-stretch: 75%; font-weight: 680; line-height: 1; }
+.title .bone.tile { background: var(--bg-up); }
+.title .tx { min-width: 0; }
+.title .ep b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 620; line-height: 1.3; }
+.title .ep b:has(~ .what) { -webkit-line-clamp: 1; }
+.title .st { display: flex; align-items: center; gap: 5px; color: var(--ink-2); font-size: var(--t-sm); }
+.title .st .i { width: 14px; height: 14px; stroke-width: 2.4; }
+.title .st em { font-style: normal; font-weight: 640; color: var(--ink); }
+.title .what { margin-top: 3px; color: var(--ink-3); font-size: var(--t-sm); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.title .ep.done :is(.pic img, .tile) { opacity: .5; }
+.title .ep.done:hover .pic img { opacity: .8; }
+.title .ep.done b { color: var(--ink-2); }
+.title .ep.done .st { color: var(--ink-3); }
+.title .ep.soon b { color: var(--ink-2); }
+/* A show without any pictures: smaller numbers, and as there are no pictures, what is off screen can be skipped (see base.css). */
+.title .plain { --pic: 72px; }
+.title .plain .tile { aspect-ratio: auto; height: 44px; font-size: 1.5rem; }
+.title .plain .ep { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.title .plain .q::before, .title .plain .q::after { width: 11px; height: 11px; }
+
+.title .order { min-height: 200px; }
+.title .order.none { display: none; }
+
+@media (max-width: 960px) {
+  .title .acts { gap: 8px; }
+  .title .acts .word.list { display: none; }
+  .title .acts .btn:has(.list) { width: 46px; padding: 0; }
+  .title .acts .btn:has(.list) .i { margin: 0; }
+  .title .acts .btn { padding: 0 13px; }
+  .title .acts .go { padding: 0 15px 0 13px; }
+  .title .acts .seg button { padding: 0 12px; }
+  .title .acts .tool { min-width: 42px; }
+  .title .acts .tool.rated { padding: 0 8px; }
+  .title .far .prog { display: none; }
+}
+@media (max-width: 860px) {
+  .title .acts .word { display: none; }
+}
+@media (max-width: 900px) {
+  .title .about { grid-template-columns: minmax(0, 1fr); }
+  .title .about > div { max-width: 68ch; }
+  .title dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .title .mhead { grid-template-columns: 132px minmax(0, 1fr); column-gap: var(--s5); }
+}
+@media (max-width: 760px) {
+  .title .hero { min-height: 0; padding: 200px var(--gutter) var(--s4); }
+  /* The art keeps to the top here: a banner as tall as all of this would be mush. */
+  .title .art { height: 330px; bottom: auto; }
+  .title .mhead { grid-template: auto auto / 92px minmax(0, 1fr); column-gap: 14px; }
+  .title .mhead > .pic { grid-row: 1; }
+  .title h1 { font-size: 2.125rem; }
+  .title h1.long { font-size: 1.625rem; }
+  .title h1.longer { font-size: 1.25rem; }
+  .title .ja { margin-top: 6px; font-size: 1rem; }
+  .title .facts { margin-top: 8px; font-size: var(--t-sm); line-height: 1.45; }
+  .title .facts i { display: none; }
+  .title .acts { grid-column: 1/-1; gap: 8px; margin-top: 18px; }
+  .title .acts .go { flex: 1 0 100%; }
+  .title .acts .btn { width: 48px; padding: 0; }
+  .title .acts .btn :is(.i, .dm) { margin: 0; }
+  .title .acts .seg { margin-right: auto; }
+  .title .acts .seg button { padding: 0 13px; }
+  .title .acts > .bone { width: 100%; height: 100px; }
+  /* Genres and dates take two lines here. */
+  .title .wait dl .bone:last-child { margin-bottom: 25px; }
+  .title .far .prog { display: block; }
+  .title .ways { flex: 1 0 100%; flex-wrap: wrap; }
+  .title .ways .btn { height: 44px; }
+  .title .ways form { order: 1; flex: 1 0 100%; }
+  .title .ways .field { width: 100%; height: 44px; font-size: 16px; }
+  .title .ways .tool { margin-left: auto; }
+  .title .eps { --pic: 112px; gap: 0; }
+  .title .ep { padding-right: 0; }
+  .title .ep .body { gap: 12px; padding-right: 2px; }
+  .title .ep > .tool:last-child { width: 36px; }
+  .title .ep b { font-size: .9375rem; -webkit-line-clamp: 2 !important; }
+  .title .ep .what { display: none; }
+  .title .tile { font-size: 1.875rem; }
+  .title .plain { --pic: 60px; }
+  .title .plain .tile { font-size: 1.25rem; }
+}

@@ -1,0 +1,41 @@
+.quick { margin: 0 var(--gutter); }
+.topmark { display: block; height: 1px; }
+.browse > .filters { display: flex; align-items: start; gap: 10px var(--s5); margin: 0; padding-block: var(--s4); background: var(--bg); }
+.genres { flex: 1; min-width: 0; }
+.browse .chips > .set-on { background: var(--ink); color: var(--bg); }
+.filters .moreg, .filters .clear { background: none; color: var(--ink-3); }
+.filters :is(.moreg, .clear):hover { color: var(--ink); background: var(--bg-up); }
+.filters .clear { padding-inline: 8px; }
+/* Its place is kept, so the line doesn't move when the first filter is set. */
+.filters .clear.off { visibility: hidden; }
+.browse > .results { padding-top: var(--s2); transition: opacity var(--fast) 120ms; }
+.results.old { opacity: .45; }
+.browse .end { height: 1px; margin-bottom: calc(var(--s5) - 1px); }
+
+/* One line high: it stays under the bar. */
+@media (min-width: 1180px) {
+  .genres { flex-wrap: nowrap; }
+  .filters.open .genres { flex-wrap: wrap; }
+  .browse .picks { flex: none; }
+  .browse > .filters:not(.open) { position: sticky; top: var(--bar); z-index: 10; }
+}
+@media (min-width: 761px) and (max-width: 1179px) {
+  .browse > .filters { flex-direction: column; }
+  .genres { width: 100%; }
+  .filters .clear { order: 1; }
+}
+.filters::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--edge); opacity: 0; transition: opacity var(--fast); }
+.filters.stuck:not(.open)::after { opacity: .6; }
+@media (max-width: 760px) {
+  .quick { margin-inline: 0; }
+  .quick.tabs { padding-inline: var(--gutter); }
+  .browse > .filters { position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 10; gap: 8px; padding-block: 12px; overflow-x: auto; scrollbar-width: none; }
+  .filters .chips { display: contents; }
+  /* What is chosen comes first, then the picks: nobody looks for them behind the genres. */
+  .filters .chips > * { height: 38px; flex: none; order: 1; }
+  .filters .picks > * { order: 0; }
+  .filters .chips > [aria-pressed="true"] { order: -1; }
+  .filters .chips > .clear { order: -2; padding-left: 0; }
+  .filters .clear.off { display: none; }
+}
+.browse .quoted { scroll-margin-top: 140px; } /* clear of the bar that stays */

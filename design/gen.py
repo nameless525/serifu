@@ -1,0 +1,16 @@
+"""Builds design/reference.html, the static visual reference for Serifu."""
+import json,random,pathlib
+random.seed(7)
+A='https://s4.anilist.co/file/anilistcdn/media/anime/'
+P=[('Attack on Titan','cover/large/bx16498-buvcRTBx4NSm.jpg',85,25,'#f1a143'),('Demon Slayer: Kimetsu no Yaiba','cover/large/bx101922-WBsBl0ClmgYL.jpg',82,26,'#f1c9ae'),('JUJUTSU KAISEN','cover/large/bx113415-LHBAeoZDIsnF.jpg',84,24,'#e45d5d'),('Death Note','cover/large/bx1535-kUgkcrfOrkUM.jpg',84,37,'#888'),('My Hero Academia','cover/large/bx21459-nYh85uj2Fuwr.jpg',77,13,'#f1d643'),('Hunter x Hunter (2011)','cover/large/bx11061-y5gsT1hoHuHw.png',89,148,'#f1d65d'),('One-Punch Man','cover/large/bx21087-B5DHjqZ3kW4b.jpg',82,12,'#e4ae5d'),('ONE PIECE','cover/large/bx21-ELSYx3yMPcKM.jpg',87,1155,'#e49335'),('Tokyo Ghoul','cover/medium/b20605-k665mVkSug8D.jpg',76,12,'#ff6b35')]
+B={'fma':A+'banner/5114-q0V5URebphSG.jpg','aot':A+'banner/16498-8jpFCOcDmneX.jpg','jjk':A+'banner/113415-jQBSkxWAAk83.jpg','hxh':A+'banner/11061-8WkkTZ6duKpq.jpg','opm':A+'banner/21087-sHb9zUZFsHe1.jpg'}
+FMA=A+'cover/large/bx5114-nSWCgQlmOMtj.jpg'
+def poster(p): return f'<a class="poster q" href="#media"><img src="{A+p[1]}" alt="" style="background:{p[4]}"><b>{p[0]}</b><span>{p[3]} episodes<i>{p[2]}%</i></span></a>'
+def strip(t,e,left,img,pos): return f'<a class="strip" href="#player"><span class="frame q"><img src="{img}" alt=""><canvas class="rb" data-seed="{len(t)}" data-pos="{pos}" height="22"></canvas></span><b>{t}</b><span>Episode {e}, {left} min left</span></a>'
+air=[('15:00','ONE PIECE','Episode 1155','out',P[7]),('17:30','JUJUTSU KAISEN','Episode 9','out',P[2]),('19:00','One-Punch Man','Episode 11','in 40 min',P[6]),('22:30','My Hero Academia','Episode 6','in 4 h 10',P[4]),('00:30','Tokyo Ghoul','Episode 3','in 6 h 10',P[8])]
+airing=''.join(f'<a class="air {"past" if s=="out" else ""} q" href="#media"><time>{t}</time><img src="{A+p[1]}" alt=""><span><b>{n}</b>{e}<em>{"Ready to watch" if s=="out" else s}</em></span></a>' for t,n,e,s,p in air)
+eps=''.join(f'''<a class="ep {'done' if i<14 else 'cur' if i==14 else ''}" href="#player"><span class="n">{i}</span><span class="frame q"><img src="{list(B.values())[i%5]}" alt=""></span><span class="tx"><b>{t}</b><span>{d}</span></span><canvas class="rb" data-seed="{i*3}" data-pos="{1 if i<14 else .53 if i==14 else 0}" height="26"></canvas><span class="len">24 min</span></a>''' for i,t,d in [(12,'The Long Way Down','Watched Tuesday'),(13,'A Door Left Open','Watched Tuesday'),(14,'What the River Kept','11 min left'),(15,'Episode 15','Title hidden until you watch'),(16,'Episode 16','Filler. Skipped when playing in order')])
+css=open('../web/src/styles/tokens.css').read().replace('/fonts/','../web/public/fonts/')
+html=pathlib.Path('reference.tpl.html').read_text()
+for k,v in {'%%CSS%%':css,'%%B%%':json.dumps(B),'%%HERO%%':B['fma'],'%%FMA%%':FMA,'%%POSTERS%%':''.join(map(poster,P[:9])),'%%STRIPS%%':strip('JUJUTSU KAISEN',5,9,B['jjk'],.62)+strip('Hunter x Hunter (2011)',88,17,B['hxh'],.27)+strip('One-Punch Man',3,21,B['opm'],.12)+strip('Attack on Titan',22,4,B['aot'],.83),'%%AIR%%':airing,'%%EPS%%':eps}.items(): html=html.replace(k,v)
+pathlib.Path('reference.html').write_text(html)

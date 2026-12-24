@@ -1,0 +1,29 @@
+/* Signatures 2 and 3: the voice and the ribbon. Imported by ui/Say and ui/Ribbon. */
+
+.voice {
+  display: block;
+  font-family: var(--say);
+  font-weight: 700;
+  color: var(--voice);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.19em var(--voice-edge);
+  stroke-linejoin: round;
+  line-height: 1.22;
+  letter-spacing: 0.002em;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.voice-hero { font-size: clamp(1.35rem, 2.5vw, 2.25rem); }
+.voice-player { font-size: inherit; }
+.voice-inline { font-size: 1.0625rem; line-height: 1.35; text-align: inherit; text-wrap: pretty; }
+.voice i { font-style: italic; }
+
+/* Set --ribbon-h on any parent to change the height. */
+.ribbon { display: block; width: 100%; height: var(--ribbon-h, 60px); contain: strict; pointer-events: none; }
+.ribbon-small { height: var(--ribbon-h, 22px); }
+.ribbon canvas { display: block; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .ribbon-in canvas { animation: ribbon-in 900ms var(--ease) both; }
+}
+@keyframes ribbon-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }

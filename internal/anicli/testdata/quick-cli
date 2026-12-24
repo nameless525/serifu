@@ -1,0 +1,65 @@
+#!/bin/sh
+# Another stand-in for ani-cli, for how it uses curl: three pages from its source, then one playlist
+# after another. The curl it finds is testdata/bin/curl_two, which never touches the network.
+version_number="9.8.7"
+agent="FakeBrowser/1.0"
+site="https://site.example"
+
+die() {
+    printf '\33[2K\r\033[1;31m%s\033[0m\n' "$*" >&2
+    exit 1
+}
+dep_ch_failover() {
+    for p in $(printf '%s' "$1" | tr ',' ' '); do
+        command -v "$p" >/dev/null 2>&1 && printf '%s' "$p" && return 0
+    done
+    return 1
+}
+curl_exe=$(dep_ch_failover "curl_one,curl_two,curl") || die "Program curl not found"
+
+ask() { # address and options of curl
+    out="$($curl_exe -sL -A "$agent" --max-time 10 -w ' %{http_code}' "$@")" || die "Connection error: could not fetch $1"
+    case "${out##* }" in
+        2??) printf '%s' "${out% *}" ;;
+        *) die "Request failed: HTTP ${out##* } from $1" ;;
+    esac
+}
+
+mode=sub download=0 query=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dub) mode=dub ;;
+        -d) download=1 ;;
+        -q) shift ;;
+        *) query="$query$1" ;;
+    esac
+    shift
+done
+
+list=$(ask "$site/search" --get --data-urlencode "q=$query") || exit 1
+[ -n "$list" ] || die "No results found!"
+n=$(printf '%s\n' "$list" | nl -w 2 | sed 's/^ *//' | cut -f 1,3 | tr '\t' ' ' | dmenu -l 20 -p "Select anime: " | cut -d ' ' -f 1)
+[ -n "$n" ] || die "Invalid anime selection"
+id=$(printf '%s\n' "$list" | sed -n "${n}p" | cut -f 1)
+title=$(printf '%s\n' "$list" | sed -n "${n}p" | cut -f 2)
+page=$(ask "$site/show/$id?ep=1") || exit 1
+ep=$(printf '%s\n' "$page" | sed -n 's/^ep //p' | dmenu -l 20 -p "Select episode: ")
+[ -n "$ep" ] || die "Invalid episode selection"
+page=$(ask "$site/show/$id?ep=$ep") || exit 1
+
+links=$(printf '%s\n' "$page" | sed -n 's/^server //p' | while read -r name url sub; do
+    text=$(ask -H "Origin: https://refer.example" -H "Referer: https://refer.example/" "$url" 2>/dev/null) || continue
+    [ "${text#*#EXTM3U}" != "$text" ] || continue
+    heights=$(printf '%s\n' "$text" | sed -n 's/^#EXT-X-STREAM-INF:.*x\([0-9]*\)$/\1p/p')
+    for h in ${heights:-default}; do
+        [ "$h" = default ] && u="$url" || u="${url%.m3u8}/$h.m3u8"
+        printf '%s %s >%s|https://refer.example/|https://refer.example|1||%s\n' "$h" "$name" "$u" "$sub"
+    done
+done)
+[ -n "$links" ] || die "No sources found for $mode!"
+if [ "$download" = 1 ]; then
+    printf '%s\n' "$links" >"$ANI_CLI_DOWNLOAD_DIR/$title Episode $ep.mp4"
+else
+    printf 'All links:\n%s\nSelected link:\n' "$links"
+fi
+printf '%s\tal:%s\t%s\n' "$ep" "$id" "$title" >>"$ANI_CLI_HIST_DIR/ani-hsts"

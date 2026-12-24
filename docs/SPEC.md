@@ -1,0 +1,348 @@
+# Serifu
+
+A local front end for [ani-cli](https://github.com/pystardust/ani-cli). *Serifu* (台詞) means a character's spoken lines.
+
+**The idea.** Every other front end treats an episode as a picture with a play button. Serifu reads the subtitles, so it knows what is said and when. That one fact drives the scrubber, search, resume and the look.
+
+**Files of record.** `web/src/lib/types.ts` is the API. `web/src/styles/tokens.css` is the palette and scale. `design/reference.html` (open `#home`, `#media`, `#player`; add `?theme=light` or `?hue=200`) is the look. If this document disagrees with those, they win. Do not edit them without saying so in your report.
+
+## 1. Shape
+
+```
+browser (Solid, embedded in the binary)
+   │  same origin, 127.0.0.1:4649
+Go server (one static binary, standard library only)
+   ├─ anicli     runs the user's ani-cli and reads what it finds
+   ├─ relay      streams video from the server ani-cli found, with the headers ani-cli says to send
+   ├─ subs       parses VTT/ASS/SRT into cues, ribbons and the line index
+   ├─ meta       AniList, ani.zip, AniSkip, Jikan, all disk-cached
+   ├─ store      library, progress, settings, saved lines
+   ├─ external   mpv, IINA, VLC, Syncplay
+   ├─ downloads  a queue over `ani-cli -d`
+   └─ demo       the whole app with openly licensed films, no ani-cli needed
+```
+
+**ani-cli is the only thing that finds video.** Serifu contains no scraper and no source hostnames. When a source changes, updating ani-cli fixes Serifu.
+
+## 2. Driving ani-cli (verified against 5.2.4)
+
+Run it with stdin closed and:
+
+| env | value | why |
+|---|---|---|
+| `ANI_CLI_PLAYER` | `debug` | prints links instead of playing |
+| `ANI_CLI_MENU` | path of our bridge | ani-cli calls `bridge "<prompt>"` with the choices on stdin and reads the pick from stdout |
+| `ANI_CLI_HIST_DIR` | a fresh private dir per run | keeps the user's history clean, and tells us the AniList id it really picked |
+| `ANI_CLI_LOG` | `0` | nothing in the system log |
+| `TERM` | `xterm` | it calls `tput` |
+
+- The bridge is our own binary reached by a symlink (`argv[0]` = `serifu-menu`). With no tty, ani-cli prefers `dmenu` then `rofi` if they exist, so put symlinks with those two names in a private dir at the front of `PATH`; all three names behave the same. Prompts arrive as any argument.
+- `Select anime: ` gives lines `N title` (index and title only, no id). Pick the exact normalised match on any known title or synonym, else the closest. `Select episode: ` gives one number per line: record the whole list, return the wanted one. If it is not there return nothing; ani-cli exits 1 and we still have the list. Any other prompt returns `quit`.
+- Lists with one line skip the menu entirely. Handle that for single results and films.
+- So **one run yields everything**: candidates, episode list, links and the confirmed id. Never run it twice for one play.
+- After a run the private `ani-hsts` holds `ep⇥al:<anilistId>⇥title`. If the id is not the one asked for, retry with the next candidate (max 3) and remember the winning choice on disk so later runs get it right the first time.
+- Output, after ANSI codes: `All links:` then one line per quality and server, `1080p SERVER NAME >url|referer|origin|hls(1/0)|audioUrl|subtitleUrl`, then `Selected link:` and so on. Server names can contain spaces. The quality can be `default`. Audio and subtitle can be empty.
+- Failures are the last coloured line: map `No results found!`, `No sources found for`, `Episode not released`, `Episodes not released yet!`, `Invalid episode selection`, `Blocked by cloudflare`, `Connection error` to `ApiError` codes.
+- A run takes 2 to 10 s because it asks every server in turn. At most two at once; one for the person always goes ahead of a prefetch; identical runs share one process; a superseded prefetch is killed (whole process group). Timeout 45 s. Keep results 30 min in memory.
+
+**Prefetch is what makes it feel instant.** The server prefetches the top resume item at start. The client asks for: the next unwatched episode after 400 ms on a title page, and the following episode at 50% of the current one. Nothing on hover. Off when `settings.prefetch` is false.
+
+## 3. Relay
+
+- `src` for a server is `/relay/{sid}/{server}/master.m3u8`: a master playlist we write, holding every quality of that server as a variant and the separate audio track as an `EXT-X-MEDIA` group. No external URL ever reaches the page.
+- Child playlists are fetched and rewritten so every URI (segments, `EXT-X-KEY`, `EXT-X-MAP`, nested playlists) becomes `/relay/{sid}/u/{token}`. Tokens are unforgeable (HMAC with a per-process key), so the relay is never an open proxy.
+- The dialer refuses loopback, private, link-local and multicast addresses after DNS resolution, on every hop including redirects. Demo and tests may opt out explicitly.
+- Segments are often labelled `image/jpeg` or `text/html`. Ignore that label and send the right type by content (0x47 → `video/mp2t`, `ftyp`/`styp`/`moof` → `video/mp4`, `#EXTM3U` → playlist). Pass `Range`, `Content-Length`, `Content-Range` through. Stream with pooled buffers, never buffer a segment whole. One tuned `http.Transport` with keep-alive and HTTP/2. Cancel upstream as soon as the client goes.
+- **Race.** Once links arrive, probe servers in parallel (child playlist, then the first 128 KB of one segment, 2.5 s limit). Return from `/api/play` as soon as the first healthy server has answered plus at most 150 ms for others; sort by `ms`. Finish the rest in the background.
+- Server closed to the world: bind 127.0.0.1 only; reject any `Host` that is not 127.0.0.1/localhost with our port; reject writes whose `Origin` or `Sec-Fetch-Site` is not same-origin.
+
+## 4. Reading subtitles
+
+Parse once when first needed (also during prefetch), then keep `CueTrack`, `RibbonData` and a lowercase text block on disk per title, episode and language.
+- **Spoken or not.** ASS: style names matching sign/title/op/ed/song/karaoke/note, or lines with `\pos`, `\move`, `\k`, or drawing mode are `signs`. VTT: cues with `line:` in the top third are `top`, and music marks (♪) are `signs`. Strip all tags and override blocks; keep italics as `i`; `\an7-9` is `top`; merge exact duplicates and back-to-back repeats.
+- **Ribbon.** 480 buckets; value is characters per second in that bucket, scaled so the episode's 95th percentile is 9.
+- **Finding a line.** Case, accent and punctuation insensitive; all words must appear, in order scores higher, exact phrase highest; then recency. Under 20 ms for 1,000 episodes: keep the normalised text in memory and scan it.
+
+## 5. State
+
+`os.UserConfigDir()/serifu/` (override with `--state`): `library.json`, `settings.json`, `saved.json`, `picks.json` written atomically and debounced; `cues/`, `stills/`, `meta/` caches. A corrupt file is set aside as `.bad`, never fatal.
+- An episode is done at 90% or when the ending starts with less than 3 min after it. Finishing the last episode moves the title to `completed`; starting any moves it to `watching`.
+- **Shared history with ani-cli.** With `syncHistory`, read `${ANI_CLI_HIST_DIR:-${XDG_STATE_HOME:-~/.local/state}/ani-cli}/ani-hsts` at start and whenever it changes, taking entries newer than ours; when an episode is finished here, write it there in ani-cli's own format (drop the old line for that id, append the new one, temp file then rename). Never lose lines we don't understand. Never create the directory if ani-cli has not.
+
+## 6. HTTP
+
+Reads are `GET`, writes are `POST`/`PUT`/`DELETE` with JSON. Errors are `ApiError`.
+
+| | |
+|---|---|
+| `GET /api/home` | `Home` |
+| `GET /api/search?q&genre&year&season&format&status&sort&page` | `SearchResult`. `sort`: `match` `trending` `popular` `score` `newest`. `genre` repeats |
+| `GET /api/media/{id}` | `Media` |
+| `GET /api/media/{id}/chain` | `ChainItem[]` |
+| `GET /api/week?from=<unix>` | `Airing[]`, seven days |
+| `POST /api/play` | `PlayRequest` → `Session` |
+| `POST /api/prefetch` | `PlayRequest` → 202 |
+| `GET /api/cues/{sid}` | `CueTrack` |
+| `GET /api/skips?id&ep&len` | `Skip[]` (empty when unknown) |
+| `POST /api/progress` | `ProgressReport` → 204. Accepts `text/plain` for `sendBeacon` |
+| `POST /api/mark` | `{id, ep, done}`; also `{id, upTo}` |
+| `PUT /api/still/{id}/{ep}` | JPEG body, 800 KB at most → 204 |
+| `GET /stills/{id}-{ep}.jpg` | the captured frame |
+| `GET /api/library` | `{items: Card[], history: Resume[]}` |
+| `PUT /api/library/{id}` · `DELETE` | `{status?, score?}` → `Entry` |
+| `POST /api/library/import` | `{user}` → `{added, updated}` from a public AniList list |
+| `GET /api/quotes?q&limit` | `Quote[]` |
+| `GET /api/saved` · `POST` · `DELETE /api/saved?key=` | `Quote[]` · `{id, ep, s}` → `Quote` |
+| `GET /api/downloads` · `POST` · `DELETE /{key}` · `POST /{key}/retry` · `POST /{key}/reveal` | `Download[]` · `{id, eps[], mode, quality}` |
+| `POST /api/external` | `{id, ep, mode, player, pos}` → 202 |
+| `GET /api/settings` · `PUT` | `Settings` (PUT takes a deep partial) |
+| `GET /api/doctor` | re-checks, `Doctor` |
+| `POST /api/ani-cli/install` | fetches the official script from the ani-cli repository into our state dir (or updates that copy). Only on an explicit click |
+| `GET /api/events` | SSE of `ServerEvent` |
+| `GET /api/boot` | `Boot`, for development when the page comes from Vite |
+| `GET /api/health` | `{app:"serifu", version}` |
+
+Every external API is best effort with a 4 s limit: AniList is required for browsing (its limit is 30-90 requests a minute, so batch, cache and honour `Retry-After`), ani.zip gives episode titles and stills, AniSkip gives openings and endings, Jikan gives filler flags and is often down. Serve stale cache at once and refresh behind it (home 10 min, search 1 h, media 6 h or 1 h while airing, chain 7 d, skips 30 d). Nothing about the user is ever sent out; the User-Agent is `Serifu/<version>`.
+
+**Colour.** From AniList's cover colour: convert to OKLCH; `hue` is H, `tint` is `clamp(C / 0.12, 0, 1)`; no colour gives `{215, 0.4}`.
+
+## 7. What people can do
+
+**Home** is the show you were watching, paused: the captured frame, and on it the last line you heard, the name, Resume, *Episodes* and download, with the ribbon along the foot. Clicking anywhere on the frame resumes. Below: *Keep watching*; *Out today* in local time with a now-marker; *Tonight*; *Popular this season*, *Trending*. With nothing to resume, the top trending show takes the stage and the subtitle says `Nothing paused yet. Pick something.`
+
+**Tonight.** "I have 1 h 30 tonight. That's four episodes, done by 22:47." Drag either underlined value or use arrow keys. It fills the time from what you're watching, continuing episodes first, one show at a time in rotation, minus skipped openings and endings and adjusted for speed. *Start* plays them in order.
+
+**Search** (⌘K, `/`) shows titles as you type, with commands after them. Starting with a quote mark searches lines from everything you've watched and jumps to that second.
+
+**Title page.** Resume or play, sub/dub, download, list status, score; open in another player, trailer and AniList behind "…". Episodes with stills and progress, in as many columns as fit, each with its own download button. Over 50 episodes: groups of 100 plus a jump-to box. *Watch order* shows the franchise. **Nothing is given away by default.** *Hide spoilers* (on) covers titles, stills and descriptions of episodes not yet started, and script and scrubber lines past the furthest point reached. *Episode labels* (off) is the only thing that shows filler and recap marks.
+
+**Player.** See section 9.
+
+**Browse** (filters live in the URL), **Week** (seven columns, *only mine*), **Library** (watching, planned, paused, completed, dropped, history, saved lines; AniList import), **Downloads** (what is under way, what is here by show, space; section 14), **Settings** (playback, subtitles with a live preview, downloads, ani-cli and tools, data).
+
+**First run.** If ani-cli is missing, everything except playing works, and Play opens one clear panel: *Get ani-cli* (one click, our own copy) or the Homebrew command to copy.
+
+## 8. Look and words
+
+A quiet dark room with one bright thing in it. The pictures and what is playing carry the colour; everything else stays out of the way, lines up, and is easy to hit. (`design/reference.html` shows the first look. Where it differs, this section wins.)
+
+**Signatures**, used only for what they mean:
+1. **「 」** Corner brackets mark the picture in focus: hover, keyboard focus, current selection, and the logo. Plain controls get a 2 px `--now` outline.
+2. **Voice.** `--say`, bold, yellow, black edge. Only for spoken lines, and the few times the app itself speaks: empty states and first run.
+3. **Ribbon.** Dialogue over time: in the player's scrubber, and under the paused episode on Home. Never drawn empty. Small progress is a plain line (`.prog`) in `--show`.
+4. **Mincho** native titles, system fonts. Down the side of the big picture on Home when there is room (over 1100 px), across under the name on a title page. Left out when it isn't in Japanese or only repeats the name.
+5. **The room takes the show's colour.** Surfaces are nearly neutral; `--show` is the full colour, for progress, the current tab and downloads under way. Both ease over 420 ms.
+
+Yellow means *spoken* or *now*. Nothing else is yellow.
+
+**Layout.**
+- *Rail*, 84 px, on the left: an icon over a word for Home, Browse, Week, Library, Downloads, and Settings at the foot. The current one stands on a raised square. Downloads shows the ring of what is under way. On a phone it is a bar of five along the bottom, and Settings is in the top bar.
+- *Top bar*, 56 px, fixed: back and forward (in the app only), then search. Clear over a picture until the page is scrolled, then solid. No content is ever under the search field at rest except a picture.
+- *Page head*: the name of the page in `--t-2xl`, with its controls on the same line at the right.
+- Content uses the width. Text columns stop at 68 characters, but something useful stands beside them.
+- Spacing comes in `--s1` to `--s8`. Things that belong together are 8 to 16 px apart, sections 56.
+- One primary button per view (`.go`). The next in weight are `.btn`, and what can be said with a known sign is a `.tool` (icon, 40 px, with a title and a label).
+
+**Parts** (all in `base.css` and `ui/`; pages arrange them and add as little as they can): `.go`, `.btn`, `.btn.small`, `.tool`, `.seg`, `.pick`, `.field`, `.tabs`, `.chips`, `.panel`, `.prog`, `.night`, `Menu`, `Dialog` with `.sheet`, `Pic`, `Poster`, `FrameCard`, `DownloadButton`, `Empty`, `Failed`.
+
+**Rules.** Text on a picture sits on a scrim in a `.night` block, so it is light in both themes. No other gradients, no glass. A shadow (`--lift`) only under what floats: menus, sheets, toasts. No pill badges, no icons beside headings, no eyebrow labels, no all caps. Body text is `--ink` or `--ink-2`; `--ink-3` is for what can be missed. Nothing under 12 px. Low-resolution art is never blown up past twice its size: it is shown small on a dark blur of itself. Shelves show whole rows only.
+
+**Motion** says what changed and is over quickly. Presses answer at once (`:active` settles by 2%). Hover and menus under 150 ms, view transitions for poster to title page and picture to player, the download ring fills smoothly, one ribbon draw-in on load. All of it off with `prefers-reduced-motion`.
+
+**Words**: sentence case, short, plain, active. Buttons say what happens (`Skip opening`, `Resume 12:41`). Times are local and relative when near ("in 40 min", "last night"). Errors say what happened and what to do, with a button that does it. No em dashes, no exclamation marks, no "Oops". Nothing that spoils: no filler or recap captions unless `episodeLabels` is on.
+
+Works from 360 px to 2560 px, dark and light, by mouse, touch, or keyboard alone. Real links for navigation, real buttons for actions, labelled controls, a live region for player messages, 4.5:1 text contrast, touch targets of 44 px on phones.
+
+## 9. Player
+
+- hls.js (full build, loaded only here), native HLS where MSE is missing, plain `<video>` for files. Player settings: `maxBufferLength` 60, `backBufferLength` 60, start at the preferred quality. Change server or sub/dub in place, keeping the time. On a fatal error try the next server without being asked and say so in one line; when all fail re-ask with `fresh`; then show the error with *Try again* and *Open in mpv*.
+- **Paints before the stream exists.** Shows a picture that gives nothing away, the ribbon and the last line at once while ani-cli looks, with an honest status ("Asking ani-cli for servers, 3 s").
+- **Scrubber.** The ribbon at full detail (each bar is one line: width is duration, height is speed of speech), openings and endings as ticks, buffered range on the baseline. Hovering shows the time and *the line spoken there*, up to the furthest point reached. Drag, click, arrow keys. Drawn to canvas once per size; playing only moves a clip and the playhead (transform, no redraw).
+- **Script** panel: every line up to the furthest point reached, the current one in the voice, follows along until you scroll, click to jump, filter, save a line. Notes gaps over 30 s ("42 seconds without dialogue").
+- Subtitles drawn by us so they can be styled, moved, delayed and selected; they rise when controls show.
+- **Hear it again** (`R`): jump to the start of the current or previous line. `Shift+←/→` steps line by line.
+- **Skip talk-free stretches?** No. But `N` jumps to the next line when nobody is speaking.
+- Skip opening/ending/recap button, or automatic. End card at the ending: next episode with a 10 s countdown ring, already prefetched; skips filler when set, without saying so.
+- **Night audio**: Web Audio compressor so speech is clear and explosions aren't. Created on first use only.
+- Speed 0.5-3 (pitch kept), picture in picture, fullscreen, capture frame (`S`, with subtitles drawn in), volume with boost to 150%, sleep after this episode, open here in mpv/IINA/VLC.
+- Media Session metadata and handlers. Screen stays awake while playing. Controls hide after 2.5 s without input.
+- On pause and on leaving, store a frame (JPEG, 1280 wide, q 0.82, off the main thread) and the last line, so Home shows it.
+- Keys: `Space/K` play, `J/L` 10 s, `←/→` 5 s, `Shift+←/→` line, `R` again, `↑/↓` volume, `M` mute, `F` fullscreen, `P` picture in picture, `C` subtitles, `T` script, `S` capture, `A` night audio, `Shift+N/B` next/previous episode, `N` next line, `,/.` frame, `</>` speed, `0-9` position, `?` list, `Esc` back.
+
+## 10. Speed budgets (checked by `make check`)
+
+| | |
+|---|---|
+| First JS (gzip) | ≤ 38 KB, player and hls.js apart |
+| Player JS (gzip) | ≤ 29 KB, and hls.js ≤ 132 KB |
+| CSS (gzip) | ≤ 14 KB on any page (the first sheet plus that page's own) |
+| Fonts | one file, 44 KB |
+| Home, local, warm | first contentful paint < 250 ms, no request needed before it |
+| Route change | < 100 ms with data prefetched |
+| Playing | no long tasks over 50 ms, no React-style rerenders on `timeupdate` |
+| Server | start < 60 ms, idle < 40 MB, cached API p50 < 2 ms |
+| Prefetched play → first frame | < 1 s |
+
+How: data inlined in the page; `.br` and `.gz` made at build time and embedded; hashed files cached for good; routes split and loaded when their link is touched; `content-visibility` on long lists; images with fixed ratio, lazy, `srcset`, cover colour behind; no layout reads in scroll or time handlers.
+
+## 11. Ownership
+
+| who | files |
+|---|---|
+| Backend | everything outside `web/`, `design/`, `docs/`, plus `web/embed.go`, `Makefile`, `README.md` |
+| App | `web/` except the next row. Owns `package.json`, Vite config, router, stores, shared UI, pages |
+| Player | `web/src/player/**`, `web/src/ui/Ribbon.tsx`, `web/src/ui/Say.tsx`, `web/src/lib/cues.ts` |
+
+Shared component contracts:
+
+```ts
+// ui/Ribbon.tsx: canvas, resizes itself, redraws on theme or hue change, draws once when it scrolls near
+<Ribbon data={RibbonData | undefined} pos={0..1} size="big" | "small" animate?={boolean} />
+// ui/Say.tsx: the voice
+<Say text={string} size?="hero" | "player" | "inline" />
+// player/index.tsx: default export, lazy route /watch/:id/:ep?mode&t&queue
+export default function PlayerPage(props: { id: number; ep: string; mode?: Mode; t?: number; queue?: string }): JSX.Element
+// lib/router.ts (App): navigate(path, {replace?, transition?}), back(), <A href>, useRoute()
+// lib/api.ts (App): api.play(req, signal), api.prefetch, api.cues(url), api.skips, api.progress, api.beacon, api.still, api.save, api.external … throws ApiFailure {code, message, hint}
+// lib/state.ts (App): settings(), setSettings(deepPartial), doctor(), on(eventType, fn), setRoom(color), toast(text, action?)
+```
+
+Stack: solid-js 1.9 (not 2.x: `vite-plugin-solid` needs 1.x), Vite 8, TypeScript, hls.js. No other runtime packages in `web/`, none at all in Go. Ports: app 4649, Backend tests 4651, App 4652 with Vite 4653, Player 4654 with Vite 4655.
+
+## 12. The Mac app
+
+`Serifu.app` is a small Swift program (`app/`) with one window, a system WebKit view and the same Go server inside (`Contents/Helpers/serifu`). No Electron, no browser tab, no terminal. `make app` builds `dist/Serifu.app` for this Mac, signed ad hoc. macOS 14 and later. The command line version stays and shares the same library.
+
+**Starting.** Window and server start at the same time. The window shows at once in the colour the page last had, never white. Target: under 500 ms from click to Home, warm.
+
+**Server flag `--app`** (only the app uses it). Prints one line of JSON on stdout, then nothing more: `{"url":"http://127.0.0.1:4649","joined":false,"version":"0.2.0"}` or `{"error":"..."}` with exit 1. Never opens a browser. Stops as if by SIGTERM when stdin ends, so it can't outlive the app.
+- Port 4649, so that what the page keeps in the web view stays. If something else has it, any free port.
+- One library, one server: the `lock` file holds the port of the copy that owns it. A second copy, app or command line, finds the first by it, checks `/api/health`, and joins (`joined: true`, exits 0) instead of failing. A copy with another version is not joined: `{"error":"older","url":...,"version":...}`, and the app says that Serifu is still running in a terminal, with *Try again*.
+
+**Page and window.** The app sets `<html data-app="mac">` before the page's own scripts run and adds `window.webkit.messageHandlers.serifu`.
+
+| page → app `postMessage(...)` | |
+|---|---|
+| `{type:"drag"}` | mouse went down on empty space at the top: move the window |
+| `{type:"zoom"}` | double click there: what the system does for title bars |
+| `{type:"room", bg:"#0f1a12", dark:true}` | background and appearance, once settled |
+| `{type:"player", open, playing, controls}` | for menus, and the traffic lights hide with the player's controls |
+| `{type:"badge", n}` | running downloads, on the Dock icon; 0 clears |
+| `{type:"folder", dir}` | choose a folder; the answer is the event `serifu:folder` (section 14) |
+
+App → page: `window.dispatchEvent(new CustomEvent("serifu:do", {detail: name}))` with `search home browse week library downloads settings back forward reload play next-episode previous-episode back-10 forward-10 next-line previous-line again script subtitles night-audio pip save-picture download louder quieter mute shortcuts`. Before quitting: `await window.serifuLeave?.()`, half a second at most, which saves the place.
+
+**The top left 80 x 56 px belongs to the traffic lights**, centred on the top bar (y = 28, the first one's left edge at 14), except in full screen (`data-app="mac-full"`). The logo gives way to them; on narrow windows the search moves right. What is empty in the top 56 px drags the window on every page.
+
+**Native things.** Menus with the usual keys (⌘, settings, ⌘F and ⌘K search, ⌘1-5 pages, ⌘[ ⌘] back and forward, ⌃⌘F full screen, ⌘M, ⌘W, ⌘Q) and a Playback menu that is only enabled in the player; the player's single-letter keys are shown there but handled by the page. Media keys and Now Playing through Media Session. Pictures saved with `S` go to `~/Pictures/Serifu`. Links to other sites open in the person's browser. Closing the window quits; with downloads running it asks first. A crashed web view reloads, a crashed server restarts, both without a word if they recover.
+
+## 13. Finding an episode, quickly
+
+Measured on ani-cli 5.2.4: 7.0 s, 11 requests one after another. Search 0.5 s, the show's page for its episode list 0.7 s, the episode's page 0.5 s, then every server's playlist in turn, 4 to 5 s. Serifu then fetched the same playlists again, all at once.
+
+ani-cli keeps doing all the finding and all the reading of its source. Serifu only stands where `curl` is: ani-cli picks the first of `curl_firefox135`, ... it finds on PATH, and each run already has a private directory at the front of it. There our binary answers under every curl name the script mentions:
+
+1. **The site** (the host of the run's first request) goes to the real curl, unchanged. Answers to the search (7 days) and the episode list (7 days for a finished show, 3 hours for one that airs) are kept in `pages/` in the state directory, so a known show skips both. The episode's own page is never reused.
+2. **The servers** (every other host) are not fetched. ani-cli gets a stand-in playlist and passes on the address with its headers and subtitles, as it does for any playlist without variants. The relay tries each as soon as ani-cli names it, all at once, and reads heights and variants from the real playlists. After the first good one the others get 50 ms more when a person waits, 400 ms when nobody does.
+3. **It has to fail safe.** If a quick run gives nothing that plays, the same search runs again plainly, without the stand-in, before anyone sees an error. If plain works where quick did not, quick is off for that ani-cli version for a day. `SERIFU_PLAIN=1` turns it off. Nothing in the code names a source, a host or a page format.
+
+Reached on real lookups: known show 1.7-1.9 s, new show 2.7-3.0 s, looked up ahead 0.1 s, from click to the first video. What is left is the source's own answer, about 0.5 s a page, and ani-cli's shell work. 1 request for a known show and 3 for a new one, where ani-cli alone makes 11.
+
+At start the two likeliest next episodes are looked up, the second only if its show is known. The library is saved within 0.4 s of a change; with more than 1,000 shows a position may wait 25 s, because each save writes everything.
+
+## 14. Downloads
+
+A downloaded episode is an episode: it plays in Serifu, with its subtitles, script and place, and needs neither ani-cli nor the internet.
+
+**One press.** `DownloadButton` (one component, everywhere) stands on every episode, on the title page, in the player and on Home. A press queues that episode in the page's language (sub or dub) and in `settings.downloadQuality`, with no dialog. It then shows its own state in place:
+
+| state | looks | a press |
+|---|---|---|
+| none | arrow onto a line | queues it |
+| queued | the arrow in a dotted ring | opens a menu: Stop |
+| finding | a ring that turns | the same |
+| downloading | a ring that fills, the arrow inside | the same, with percent, speed and time left |
+| held | the ring stands still | the same, saying "Waiting for the server" |
+| done | a tick on a line | menu: Play, Show in Finder, Delete the file |
+| failed | an exclamation mark in `--bad` | tries again; the reason is its title |
+
+*Download…* on the title page opens the sheet for several at once.
+
+**Server.**
+- `POST /api/downloads` without `quality` takes `settings.downloadQuality` (default `best`).
+- `POST /api/play`: when that episode and language is downloaded and its file is there, the session comes back at once with one server, `{name:"file", label:"This Mac" or "This computer", kind:"mp4", local:true, ok:true, ms:0, src:"/api/file/<key>"}`, and no ani-cli runs. `fresh: true` goes past it to the internet. Prefetching such an episode does nothing. Opening one in mpv, IINA or VLC hands over the file.
+- `GET /api/file/{key}`: the video, with ranges. Only files the queue wrote, by key, never by path.
+- Subtitles: when a download finishes they are read out of it and kept like any others, so the ribbon, the script and line search know the episode. If a session's cues are missing they are read from the file then.
+- `DELETE /api/downloads/{key}?file=1` deletes the file as well. It only ever removes a regular file that this queue wrote and that is still inside the folder it was written to, then the show's folder if that is empty.
+- `GET /api/downloads/space` → `{dir, free, used}` in bytes; `used` counts the files in the list. `POST /api/downloads-folder/open` opens the folder.
+- `missing: true` on a finished one whose file is gone.
+- `speed` and `eta` are words ("24 MB/s", "3 min"), made in `internal/downloads/words.go`.
+- **Subtitles.** A subbed episode that came without a subtitle track gets the file of another server, next to the video under the same name.
+- **Manners.** ani-cli takes the first server listed, has yt-dlp ask for 16 pieces at once, and repeats every refused one at once, for ever. Some servers allow about 30 pieces a minute and then answer 403, later 429. Serifu stands in as `yt-dlp` (`internal/anicli/manners.go`): 8 at once, waits that double up to 30 s, 12 tries. When a server refuses and nothing new has come for 3 s, the download leaves it: ani-cli runs again, and our curl makes that server look dead, so ani-cli picks the next one with its own subtitles. After three, or when no other has the episode in the chosen quality, it stays with one, 2 at once, and shows `held: true` while it waits. When yt-dlp gives up, the download fails and says why; it must not fall through to ffmpeg, which leaves out the pieces it can't get.
+
+**App.** *Playback > Download Episode* (`D`, does `download`), *Go > Downloads* (⌘5, does `downloads`). The page may post `{type:"folder", dir}`; the app shows an open panel for a folder and answers with the event `serifu:folder`, `detail` the path, or nothing when cancelled.
+
+## 15. Windows, Linux, and packages that stand alone
+
+Someone gets one file in a chat, opens it, and watches. Nothing else has to be installed, no terminal, no questions about tools. Every package is **under 10 MB**, so it can be sent anywhere.
+
+| file in `dist/packages/` | holds |
+|---|---|
+| `Serifu for Windows.zip` | `Serifu Setup.exe` and `How to install.txt` |
+| `Serifu for Mac.dmg` | `Serifu.app` (Apple silicon and Intel), a link to Applications, `How to install.txt` |
+| `Serifu for Linux.AppImage` | runs as it is |
+| `serifu_<version>_amd64.deb` | for Debian, Ubuntu and Mint |
+
+**Inside each one:** the program with the page in it, `ani-cli` (the official script, fetched when the package is made and never kept in this repository), and a small `ffmpeg` built from source with only what is used (LGPL, no network, no encoders but subtitles). Windows also has `busybox.exe` as the shell for ani-cli. yt-dlp is not needed any more: Serifu fetches videos itself. Licences and where to get the sources go in `Licences.txt`.
+
+**`internal/host`** is the only Go package that knows which system it is on (besides build tags in the two `cmd`s). Standard library only.
+
+```go
+func ToolDirs() []string                 // bundled tools, next to the program: tools/ on Windows and Linux, ../Helpers and ../Resources/tools in Serifu.app. Only ones that exist
+func Quiet(cmd *exec.Cmd)                // no console window on Windows. Every exec in Serifu goes through this or Group
+func Group(cmd *exec.Cmd)                // Quiet, and stopping it (Cancel) stops everything it started: a process group, or a job object
+func EndGroup(cmd *exec.Cmd)             // stops what is left of it after Wait
+func Detach(cmd *exec.Cmd)               // outlives Serifu
+func Open(target string) error           // an http(s) address in the browser, or a folder in the file manager
+func Reveal(file string) error           // the file manager with the file marked
+func Free(dir string) (int64, error)     // bytes
+func Lock(f *os.File) (got bool, err error) // without waiting; let go when f closes
+func Running(program string) bool
+func LibraryDir() (string, error)        // Mac: Application Support/serifu. Windows: %LocalAppData%\Serifu. Linux: $XDG_CONFIG_HOME/serifu
+```
+
+**`internal/serve`** is the whole server without a window; `cmd/serifu` (terminal, and inside Serifu.app) and `cmd/serifu-app` (the window on Windows and Linux) both use it.
+
+```go
+func Bridge()                            // first thing in every main: when ani-cli started this process as a stand-in, does that and exits
+type Config struct {
+	Port, DevPort  int                   // Port 0 means the usual one
+	AnyPort        bool                  // take any free port when Port is taken
+	State, AniCli  string                // "" means the usual place
+	Demo           bool
+	Fault, Version string
+}
+type Older struct{ URL, Version string } // an error: a copy with another version has the library
+func Start(ctx context.Context, c Config) (*Server, error) // returns as soon as the page can be opened
+func (s *Server) URL() string
+func (s *Server) Joined() bool           // another copy has the library, and this is its page
+func (s *Server) Downloading() int       // how many are under way or waiting
+func (s *Server) Viewers() int           // pages that listen to /api/events
+func (s *Server) Wait() error            // until ctx is done and all is saved
+```
+
+**ani-cli anywhere.** The stand-ins (section 7) are links to our own program: symbolic ones, or hard links on Windows, or copies where those fail. Names are compared without `.exe`. Windows runs the script with the bundled `busybox sh`. When there is no real `curl`, Serifu answers for that too, in Go. The bundled ani-cli is used unless the system's or our own newer copy is newer; when the one in use is ours, a newer official one is fetched at most once a day in the background, checked as section 7 says, and used from the next lookup on (*Settings > Keep ani-cli up to date*, on by default).
+
+**Fetching videos** (`internal/fetch`). Serifu stands in as `yt-dlp` on every system and does the work itself: playlists with variants, byte ranges, `EXT-X-MAP`, AES-128, separate audio, and plain files. 8 pieces at once (2 when calm), waits that double up to 30 s, 12 tries. It prints what yt-dlp would, so the queue follows it the same way, and then has ffmpeg copy the result into an mp4. It never leaves out a piece: all of it or an error. It also stands in as `ffmpeg` when ani-cli gives that a web address. The relay's rules on addresses hold here too.
+
+**The window on Windows** (`cmd/serifu-app`, WebView2 through `github.com/wailsapp/go-webview2`, no cgo). One process, no console. Shows at once in the last colour, never white. `<html data-app="win">` before the page's scripts, and `window.webkit.messageHandlers.serifu` as on the Mac, so the page is the same. The system's own title bar in the page's colour (`room`), light or dark. Keeps its size and place, on screens that still exist. F11 and the player's button for full screen. No browser keys, status bar, autofill or developer tools. A second start brings the first window forward. Closing quits; with downloads running it asks first. Running downloads show on the taskbar. Links to other sites open in the browser. Media keys work. Without the WebView2 runtime it says so and offers to get it.
+
+**The window on Linux.** Serifu starts its server and opens the page as an app window of the Chromium-like browser it finds (Chrome, Chromium, Brave, Edge, Vivaldi, also as Flatpak or Snap), with a profile of its own, and quits when that window closes. Without one it uses the default browser, and quits a minute after the last page is closed, unless something is downloading.
+
+**Keys** (`web/src/lib/platform.ts` has the words that differ). Where there are no menus the page handles them: Ctrl+K and Ctrl+F search, Ctrl+1 to 5 pages, Ctrl+, settings, Alt+← → back and forward, F11 full screen, Ctrl+R reload, Ctrl+/ shortcuts.
+
+**The Windows installer** (NSIS, `packaging/windows`). For this person only, so no administrator question. One page with one button, a progress bar, then *Open Serifu*. Installs to `%LocalAppData%\Programs\Serifu`, adds a Start menu entry and a desktop shortcut, closes a running Serifu first, and installs the WebView2 runtime when it is missing. Installing over an older version keeps the library. The uninstaller is in Settings > Apps and asks whether to keep the library and downloads (default: keep). `/S` does it silently.
+
+**Not signed.** Nobody here has a paid certificate, so Windows says "Windows protected your PC" (*More info*, *Run anyway*) and macOS wants *Open Anyway* in Privacy & Security, once. `How to install.txt` says so in four lines. Nothing in Serifu tries to get around these.
+
+**Built and tested** by `.github/workflows/packages.yml` on real Windows and Linux, against a made-up source on the same machine: never the real one.

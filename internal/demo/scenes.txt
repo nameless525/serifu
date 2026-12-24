@@ -1,0 +1,293 @@
+# Original dialogue for demo mode. Not taken from any show or film.
+# "== name pace" starts a scene. "~" is italic, "[...]" is a sign, "+ n" is n seconds of silence.
+
+== lighthouse 0.9
+[Harbour Office, closed until spring]
+You kept the lamp lit.
+Somebody had to. The boats don't stop because you did.
+I didn't stop. I went inland.
+That's what stopping looks like from out here.
++ 4
+Is the kettle still broken?
+It whistles. It just whistles at the wrong time.
+Then it fits right in.
++ 6
+How many came back?
+Nine. We lost the Marigold's anchor, but not the Marigold.
+Nine out of nine, then.
+Nine out of nine. Eat something, you look like driftwood.
++ 9
+~I had practised an apology for four hundred miles.
+~She never asked for it.
+Hold this rope.
+Like that?
+No. Like you mean to stay.
+
+== kitchen 1.5
+Who put the flour on the top shelf?
+You did!
+I'm a metre and a half tall, why would I do that?
+You said it was to stop me making pancakes.
+And did it work?
+Smell the air, Captain.
+Oh no. Oh no, what's burning?
+That's not burning, that's caramel.
+Caramel isn't black, Teo!
+It's very confident caramel.
+Open the window! Open the other window!
+There's a pigeon in the other window!
+Then introduce yourself and move it!
+Good morning, sir. I'm afraid there's been an incident.
+Is he leaving?
+He's eating the pancake.
+At least somebody likes it.
++ 5
+Same time tomorrow?
+Bring a fire blanket.
+
+== train 0.8
+[Next stop: Alder Bridge]
+Is this seat taken?
+It's been taken by my umbrella, but it's willing to move.
+Thank you. And thank the umbrella.
++ 7
+Long way to go?
+Last stop.
+Nobody goes to the last stop.
+That's why I like it. You can hear the engine cool down.
++ 12
+I used to draw this valley when I was small.
+From up on the ridge?
+From memory. I'd never been here.
+Then how did you know it had a river?
+Every valley I ever drew had a river. One of them had to be right.
++ 15
+~The rain began on the left side of the train only.
+~For a minute we were travelling along the edge of the weather.
+
+== race 1.8
+Left! Go left!
+There is no left!
+Then make one!
+You realise this cart has no brakes?
+You realise that's why we're winning?
+Goose! There's a goose!
+I see the goose!
+Does the goose see us?
+It does now!
+Hold on to something that isn't me!
+You're the only thing here!
+Bridge in three, two...
+That was not a bridge!
+It was a bridge in spirit!
+Did we win?
+We won, we lost a wheel, and we have a goose.
++ 6
+Put your hand up if you're alive.
+The goose has its wing up.
+Good enough.
+
+== workshop 0.9
+The spring goes in last.
+Why last?
+Because once it's in, the clock starts arguing with you.
++ 5
+My grandfather built this one for a man who was always late.
+Did it help?
+No. But he was late on time after that. Every day, eleven minutes exactly.
+Can you fix it?
+I can fix what's broken. I can't fix what's stubborn.
+Which is it?
+Hand me the small tweezers and we'll ask.
++ 18
+There. Hear that?
+I don't hear anything.
+Put your ear on the wood.
++ 8
+Oh.
+~It was the smallest sound I had ever been trusted with.
+Don't tell it I said so, but I think it missed us.
+
+== argument 1.4
+You read it.
+It was open on the table.
+It was in an envelope, in a drawer, under the table!
+So you admit it was near the table.
+This isn't funny, Ilse.
+I know it isn't. I'm being funny because it isn't.
+When were you going to tell me?
+When I had decided.
+And have you?
+I decided nine times. I ran out of fingers.
+They want you there by autumn.
+They want someone there by autumn. I'm only the name on the letter.
+You've wanted that since we were eleven.
+At eleven I also wanted to marry a horse.
+Go.
+What?
+I said go. Be furious at me from there, if you need to.
++ 10
+You're supposed to ask me to stay.
+I know what I'm supposed to do.
+
+== rooftop 0.7
+You can see the old observatory from here.
+Where?
+Past the water tower. The round roof with the tree growing out of it.
++ 11
+Do you think anyone still looks through the telescope?
+The tree does.
++ 20
+When I was away I kept counting the lights in the building opposite.
+How many were there?
+Forty-one. Every night, forty-one. Then one night, forty.
+What did you do?
+I went over and knocked.
+And?
+The bulb had gone. We drank tea in the dark and he told me about his bees.
++ 14
+~Some nights the city breathes in and forgets to breathe out.
+You're cold.
+I'm fine.
+You're cold, and you're fine. Take the scarf.
+
+== briefing 1.3
+Right, listen. Four of us, one door, no key.
+Five of us.
+The cat isn't on the payroll.
+The cat found the door.
+Fine. Five of us, one door, no key.
+What's behind it?
+Records. Two hundred years of who owned the river.
+Nobody owns a river.
+Exactly. And somewhere in there is the page that says so.
+What about the guard?
+Mister Pell goes home at six and falls asleep on the tram by ten past.
+You followed him?
+I carried his shopping. He's a lovely man.
+So we go at seven.
+We go at seven, we're out by eight, and nobody breaks anything.
+Why is everyone looking at me?
++ 4
+Because of the vase.
+That vase was already sad.
+
+== hospital 0.8
+[Ward 3, quiet please]
+You've got visitors' hours written on your hand.
+I kept forgetting them.
+They're the same every day.
+I kept forgetting which day.
++ 8
+Did you water the plants?
+I watered the plants. I also watered the plastic one.
+Good. It shouldn't feel left out.
++ 13
+The doctor says a week.
+A week until what?
+Until I'm allowed stairs.
+You live on the ground floor.
+I have ambitions.
++ 9
+~He fell asleep in the middle of my sentence.
+~I finished it anyway. It was a good sentence.
+
+== storm 1.6
+Get the shutters!
+Which ones?
+All of them! Start with the ones that are trying to leave!
+The gate's gone!
+Gone where?
+East!
+Where's Noor?
+She went back for the radio!
+Of course she did. Noor! Leave it!
+I've got it! I've got it and it's working!
+What does it say?
+It says there's a storm!
+Inside! Everybody inside, now!
+Is the dog in?
+The dog's been in since Tuesday. The dog knew.
++ 7
+Listen.
+It's stopping.
+No. It's thinking.
++ 5
+Candles. Then count heads.
+Seven. Eight, with the dog.
+
+== lesson 1.1
+Again.
+I've done it fifty times.
+You've done it once, fifty times. Do it a second time.
+What does that even mean?
+It means you're repeating your first mistake very neatly.
++ 4
+Watch my feet, not the blade.
+Your feet aren't doing anything.
+Good. When will yours start?
++ 10
+Who taught you?
+A woman who fished with one hand and never once told me I was right.
+Did that bother you?
+For eleven years.
+And then?
+Then she nodded. I had to go and sit behind a tree.
++ 6
+Fine. Again.
+There. What did you feel?
+Nothing.
+Now you're holding it properly.
+
+== market 1.3
+[Night Market, tonight only]
+Three for two! Lanterns, three for two!
+How much for one?
+One is extremely expensive. Three is a bargain.
+What would I do with three lanterns?
+Get lost in three directions.
+You're very good at this.
+I've sold nothing all evening.
+Then why are you smiling?
+Because you've been standing here for ten minutes, and people think there's a queue.
++ 5
+Oh, look. There is a queue.
+I should charge you for that.
+Take a lantern. The blue one always finds its way back.
++ 12
+Does it really?
+Bring it back tomorrow and we'll see.
+~I still have the ticket. I never did find that street again.
+
+== radio 1.0
+This is Harrow Point, does anyone read me?
++ 9
+This is Harrow Point. It's day thirty and we're out of jam.
+We read you, Harrow Point. Say again about the jam?
+Oh, thank goodness. It's gone. It was a slow and terrible business.
+Are you all right up there?
+There's two of us, and we've started naming the clouds.
+Any news?
+The big one is called Gerald. He's been here since morning.
+Harrow Point, the plane leaves at first light.
+With jam?
+With jam. And your mother's letters. All sixteen.
++ 16
+Harrow Point? Still there?
+Still here. Just give us a minute.
++ 8
+Take your time. We've got all night.
+
+== letter 0.8
+~Dear Anselm. The garden has decided to be enormous this year.
+~Your beans have reached the bedroom window and I've stopped arguing with them.
+~The boy next door asked if you were real. I told him mostly.
++ 7
+~I mended the blue cup. You can see the crack, but it holds.
+~People keep telling me that's a metaphor. It's a cup.
++ 11
+~Come home when the work is done. Come home when it isn't.
+~The key is where it always was, and so am I.
++ 5
+Is that all she wrote?
+There's a bean in the envelope.

@@ -1,0 +1,90 @@
+/* Serifu design tokens. Owned by design: change values here, never inline.
+   The room takes the colour of the show: every surface is a fixed lightness
+   carrying the current title's hue. JS only ever sets --hue and --tint. */
+
+@font-face {
+  font-family: "Encode Sans";
+  src: url("/fonts/encode-sans.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+@property --hue { syntax: "<number>"; inherits: true; initial-value: 215; }
+@property --tint { syntax: "<number>"; inherits: true; initial-value: 1; }
+
+:root {
+  color-scheme: dark;
+  --hue: 215;   /* oklch hue of the show in focus */
+  --tint: 1;    /* 0 for greyscale covers, 1 for saturated ones */
+
+  /* Fansub yellow. Means "spoken" or "now", nothing else. */
+  --voice: #ffe14d;
+  --voice-edge: #0c0c0c;
+
+  --ui: "Encode Sans", system-ui, sans-serif;
+  --say: "Trebuchet MS", "Fira Sans", "Encode Sans", sans-serif;
+  --ja: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif;
+
+  --t-xs: 0.75rem;    /* 12 captions, never smaller */
+  --t-sm: 0.8125rem;  /* 13 metadata */
+  --t-md: 0.9375rem;  /* 15 body */
+  --t-lg: 1.3125rem;  /* 21 section heads */
+  --t-xl: 1.75rem;    /* 28 */
+  --t-2xl: clamp(1.9rem, 1.2rem + 1.9vw, 3rem); /* name of a page */
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 36px; --s7: 56px; --s8: 88px;
+  --r-img: 6px;   /* pictures */
+  --r-ctl: 9px;   /* things you press */
+  --r-box: 14px;  /* sheets, menus' big sisters */
+  --spine: 84px;  /* lib/layout.ts knows it too */
+  --bar: 56px;    /* the bar along the top, and the strip that moves the Mac window */
+  --gutter: clamp(16px, 2.6vw, 40px);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fast: 140ms;
+  --slow: 420ms;
+}
+
+:root { --show-lit: oklch(0.80 calc(0.130 * var(--tint)) var(--hue)); } /* --show on a picture, in either theme */
+
+/* .night: words on a picture stay light in the light theme too. */
+:root, .night {
+  /* Near black with a breath of the show in it. The colour itself is for what is live: --show. */
+  --bg:      oklch(0.168 calc(0.010 * var(--tint)) var(--hue));
+  --bg-up:   oklch(0.208 calc(0.012 * var(--tint)) var(--hue));
+  --bg-over: oklch(0.258 calc(0.014 * var(--tint)) var(--hue));
+  --edge:    oklch(0.325 calc(0.015 * var(--tint)) var(--hue));
+  --ink:     oklch(0.97  calc(0.005 * var(--tint)) var(--hue));
+  --ink-2:   oklch(0.82  calc(0.010 * var(--tint)) var(--hue));
+  --ink-3:   oklch(0.69  calc(0.013 * var(--tint)) var(--hue));
+  --show:    oklch(0.80  calc(0.130 * var(--tint)) var(--hue));
+  --show-dim:oklch(0.47  calc(0.085 * var(--tint)) var(--hue));
+  --now: var(--voice);
+  --now-ink: var(--now);  /* small words in the colour of now */
+  --bad: oklch(0.74 0.15 25);
+  --good: oklch(0.80 0.12 155);
+  /* Only what floats over the page casts a shadow. */
+  --lift: 0 0 0 1px var(--edge), 0 18px 50px -8px rgb(0 0 0/.6), 0 4px 14px rgb(0 0 0/.3);
+}
+.night { color-scheme: dark; color: var(--ink); }
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg:      oklch(0.975 calc(0.004 * var(--tint)) var(--hue));
+  --bg-up:   oklch(1 0 0);
+  --bg-over: oklch(0.935 calc(0.008 * var(--tint)) var(--hue));
+  --edge:    oklch(0.875 calc(0.010 * var(--tint)) var(--hue));
+  --ink:     oklch(0.21  calc(0.014 * var(--tint)) var(--hue));
+  --ink-2:   oklch(0.39  calc(0.016 * var(--tint)) var(--hue));
+  --ink-3:   oklch(0.51  calc(0.016 * var(--tint)) var(--hue));
+  --show:    oklch(0.55  calc(0.140 * var(--tint)) var(--hue));
+  --show-dim:oklch(0.80  calc(0.070 * var(--tint)) var(--hue));
+  --lift: 0 0 0 1px var(--edge), 0 18px 50px -8px rgb(0 0 0/.24), 0 4px 14px rgb(0 0 0/.08);
+  --now: oklch(0.62 0.16 65);
+  --now-ink: oklch(0.5 0.125 65);
+  --bad: oklch(0.53 0.19 25);
+  --good: oklch(0.50 0.13 155);
+}
+
+@media (max-width: 760px) { :root { --spine: 0px; } }

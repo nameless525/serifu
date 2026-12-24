@@ -1,0 +1,50 @@
+.turn { display: flex; align-items: center; gap: 2px; }
+.turn span { min-width: 168px; text-align: center; color: var(--ink-2); font-weight: 560; white-space: nowrap; }
+.turn .btn { order: -1; margin-right: 8px; }
+.week .side { gap: var(--s4); }
+
+/* Seven columns. Today's stands on a surface of its own. */
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0 6px; margin-inline: -11px; }
+.day { min-width: 0; padding: 0 0 8px; border-radius: var(--r-box); scroll-margin-top: var(--bar); }
+.day.is { background: var(--bg-up); }
+.day h2 { position: sticky; top: var(--bar); z-index: 3; padding: 12px 8px 10px 11px; border-radius: var(--r-box) var(--r-box) 0 0; background: var(--bg); font-size: 1.125rem; font-stretch: 86%; font-weight: 640; line-height: 1.25; color: var(--ink-2); }
+.day.is h2 { background: var(--bg-up); color: var(--ink); font-weight: 720; }
+.day h2 span { display: block; font-size: var(--t-sm); font-weight: 440; font-stretch: 100%; color: var(--ink-3); }
+.day.is h2 span { color: var(--ink-2); }
+.day > p { padding: 8px 11px; color: var(--ink-3); font-size: var(--t-sm); }
+.day ol { display: grid; gap: 4px; }
+.day .air { --pw: 46px; gap: 10px; padding: 7px 6px 7px 11px; align-items: start; }
+.day .air b { font-size: var(--t-sm); font-stretch: 86%; }
+.day .air .what > span:last-child { font-size: var(--t-xs); }
+.day .air.mine { background: var(--bg-up); }
+.day.is .air.mine, .day .air:hover { background: var(--bg-over); }
+/* What has been is quieter, but never too faint to read. */
+.day .air.past:not(.mine) :is(b, time) { color: var(--ink-3); }
+.day .air.past:not(.mine, :hover) .pic { opacity: .62; }
+.nowline { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 11px; color: var(--now-ink); font-size: var(--t-xs); font-weight: 640; font-variant-numeric: tabular-nums; }
+.nowline::after { content: ""; flex: 1; height: 2px; background: var(--now); }
+
+/* The days one under the other, each with its own row of cards. */
+@media (max-width: 1100px) {
+  .days { grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin: 0; }
+  .day { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 var(--s4); padding: 0; border-top: 1px solid var(--edge); border-radius: 0; }
+  .day.is { border: 0; border-radius: var(--r-box); padding: 0 8px 8px 12px; margin-inline: -12px -8px; }
+  .day h2 { align-self: start; padding-left: 0; }
+  .day ol { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); padding-top: 8px; }
+  .nowline { grid-column: 1/-1; }
+  .day > p { padding: 15px 11px; }
+}
+@media (max-width: 760px) {
+  .week .pagehead .side { display: contents; }
+  .week .seg { margin-left: auto; }
+  .turn { order: 1; flex-basis: 100%; margin-left: -12px; }
+  .turn span { min-width: 0; padding: 0 4px; font-size: .875rem; }
+  .turn .btn { order: 0; margin: 0 0 0 auto; }
+  .days { gap: 0; margin-inline: calc(-1 * var(--gutter)); }
+  .day, .day.is { display: block; margin: 0; padding: 0 0 var(--s3); border: 0; border-radius: 0; }
+  .day h2, .day.is h2 { top: calc(var(--bar) + env(safe-area-inset-top)); display: flex; align-items: baseline; justify-content: space-between; padding: 11px var(--gutter) 9px; border-bottom: 1px solid var(--edge); border-radius: 0; }
+  .day ol { grid-template-columns: minmax(0, 1fr); padding: 6px calc(var(--gutter) - 11px) 0; }
+  .day > p { padding: 10px var(--gutter); }
+  .day .air b { font-size: var(--t-md); -webkit-line-clamp: 2; }
+  .day .air .what > span:last-child { font-size: var(--t-sm); }
+}

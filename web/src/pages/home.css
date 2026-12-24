@@ -1,0 +1,146 @@
+/* ---------- the stage: a picture with everything on it ---------- */
+.paused { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: clamp(440px, 68vh, 720px); margin-bottom: var(--s6); overflow: hidden; background: var(--bg); }
+.paused.bare { height: 400px; }
+.still { position: absolute; inset: 0; overflow: hidden; background: oklch(0.3 calc(0.05 * var(--t, 0)) var(--h, 0)); }
+/* Above 56 px the picture is the title bar of the Mac window, whatever lies in it. */
+.still > * { pointer-events: none; }
+.still > img, .still > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; }
+.still > canvas { z-index: 1; }
+.still > .blur { inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); filter: blur(28px) brightness(.6); }
+/* The dark comes up from the ground and out of the corner the words stand in. */
+.still::after { content: ""; position: absolute; inset: 0; z-index: 1; background:
+  linear-gradient(to top, var(--bg), oklch(from var(--bg) l c h/.78) 16%, oklch(from var(--bg) l c h/.3) 46%, transparent 72%),
+  radial-gradient(90% 130% at 0 100%, oklch(from var(--bg) l c h/.88), oklch(from var(--bg) l c h/.55) 45%, transparent 78%),
+  linear-gradient(to bottom, oklch(from var(--bg) l c h/.72), oklch(from var(--bg) l c h/.4) 56px, transparent 130px); }
+.sharp { position: absolute; z-index: 2; right: calc(var(--gutter) + 2vw); top: calc(var(--bar) + 12px); bottom: 72px; display: grid; align-items: center; }
+.sharp .pic { height: min(100%, 450px); box-shadow: var(--lift); }
+.sharp.wide { width: min(42%, 620px); }
+.sharp.wide .pic { height: auto; }
+.sharp ~ .tate { display: none; }
+.tate { display: none; }
+@media (min-width: 1101px) {
+  /* Its own shade, so it can be read on a white picture. */
+  .tate { display: block; position: absolute; z-index: 2; inset: 0 0 0 auto; width: 340px; padding: calc(var(--bar) + 20px) var(--gutter) 90px 0; writing-mode: vertical-rl; background: linear-gradient(to left, oklch(from var(--bg) l c h/.8), oklch(from var(--bg) l c h/.62) 28%, oklch(from var(--bg) l c h/.2) 66%, transparent); font: 600 clamp(1.6rem, 2.3vw, 2.4rem)/1.2 var(--ja); letter-spacing: .06em; color: var(--ink); overflow: hidden; }
+}
+.lead { position: relative; z-index: 2; padding: 0 var(--gutter) 28px; max-width: min(860px, 78%); pointer-events: none; }
+.lead :is(a, button) { pointer-events: auto; }
+.lined .lead { padding-bottom: 84px; }
+.lead .voice { width: fit-content; max-width: 24ch; margin: 0 0 14px -.12em; padding: .1em .12em; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lead .voice.long { max-width: 40ch; font-size: clamp(1.2rem, 1.9vw, 1.7rem); }
+.lead h1 { font-size: clamp(2.4rem, 1.3rem + 3.1vw, 4.4rem); font-stretch: 76%; font-weight: 740; line-height: 1; letter-spacing: -.016em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; overflow-wrap: anywhere; }
+.lead h1.long { font-size: clamp(1.7rem, 1.1rem + 1.8vw, 2.9rem); line-height: 1.06; }
+.lead h1 a:hover { text-decoration: underline; text-decoration-thickness: .045em; text-underline-offset: .12em; }
+.lead p { margin-top: 12px; color: var(--ink-2); max-width: 68ch; text-wrap: balance; }
+.lead .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.home .go.plain { padding-left: 20px; }
+/* On a picture a button is a lighter pane, or it would sink into the dark. */
+.lead .btn { background: oklch(from var(--ink) l c h/.15); }
+.lead .btn:hover:not(:disabled) { background: oklch(from var(--ink) l c h/.26); }
+.home .btn.sq { width: 46px; padding: 0; }
+.home .btn.sq .dm { margin: 0; }
+.ask-list span { color: var(--ink-2); font-weight: 480; }
+.paused > .ribbon, .paused > .prog { position: absolute; inset: auto 0 0; z-index: 2; pointer-events: none; }
+.paused > .prog { border-radius: 0; }
+
+/* The bar is clear up here, so its signs are light in the light theme too. */
+
+/* On the way into the player and out of it the words are a layer of their own, or the moving picture would cover them. */
+:root:is([data-moving="enter"], [data-moving="leave"]) .paused:has(> .still[style*="carried"]) .lead { view-transition-name: lead; }
+:root:is([data-moving="enter"], [data-moving="leave"]) .paused:has(> .still[style*="carried"]) .voice { view-transition-name: said; }
+::view-transition-old(lead), ::view-transition-new(lead) { animation-duration: 160ms; }
+
+/* ---------- one release, here and in the week ---------- */
+.air { position: relative; display: grid; grid-template-columns: var(--pw, 58px) minmax(0, 1fr); gap: 12px; align-items: center; height: 100%; padding: 8px 12px 8px 11px; border-radius: var(--r-ctl); overflow: hidden; color: var(--ink-3); font-size: var(--t-sm); line-height: 1.35; transition: background var(--fast); }
+.air:hover { background: var(--bg-over); }
+.air:focus-visible { outline-offset: -2px; }
+.air .pic { border-radius: 4px; }
+.air .at { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.air time { font-size: var(--t-md); font-weight: 640; font-stretch: 88%; color: var(--ink-2); white-space: nowrap; }
+.air em { font-style: normal; color: var(--ink-2); }
+.air b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--ink-2); font-weight: 560; font-stretch: 90%; font-size: .875rem; line-height: 1.25; margin: 1px 0 2px; overflow-wrap: anywhere; text-wrap: balance; }
+/* On the list: at full strength, with the show's colour down its edge. */
+.air.mine::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--show); }
+.air.mine :is(b, time) { color: var(--ink); }
+.air.mine b { font-weight: 680; }
+
+/* ---------- out today ---------- */
+.headlinks { display: flex; align-items: center; gap: 2px; }
+.headlinks .tool { height: 36px; margin-block: -8px; }
+.headlinks a { margin-left: 12px; }
+.today { container-type: inline-size; }
+.day-strip { --w: calc((100cqw - 12px * (var(--cols) - 1) - var(--apart, 0px)) / var(--cols)); display: flex; gap: 36px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; position: relative; }
+.day-strip > div { flex: none; display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+.day-strip h3 { position: sticky; left: 0; width: fit-content; font-size: var(--t-sm); font-weight: 620; color: var(--ink-2); }
+.since h3 { color: var(--now-ink); }
+.day-strip ol { display: grid; grid-auto-flow: column; grid-auto-columns: max(236px, var(--w)); gap: 12px; }
+.since .air { background: var(--bg-up); }
+.since .air:hover { background: var(--bg-over); }
+/* Not here yet: an outline of the same card. */
+.later .air { box-shadow: inset 0 0 0 1px var(--edge); }
+
+/* ---------- tonight ---------- */
+.tonight { display: grid; gap: var(--s5); position: relative; }
+.askrow { display: flex; align-items: center; gap: var(--s5); }
+.askrow > :last-child { margin-left: auto; flex: none; }
+.ask { font-size: var(--t-xl); font-stretch: 80%; font-weight: 640; letter-spacing: -.01em; line-height: 1.4; }
+.drag { position: relative; display: inline-block; padding: 0 22px; margin: 0 1px; line-height: 1.25; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; border-radius: 7px; background: var(--bg-over); transition: background var(--fast); }
+.drag:hover, .drag.held { background: var(--edge); }
+.drag::before, .drag::after { content: ""; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--show); border-width: 2px 0 0 2px; opacity: .7; transition: transform var(--fast) var(--ease), opacity var(--fast); }
+.drag::before { left: 10px; transform: rotate(-45deg); }
+.drag::after { right: 10px; transform: rotate(135deg); }
+.drag:is(:hover, :focus-visible, .held)::before { opacity: 1; transform: translateX(-3px) rotate(-45deg); }
+.drag:is(:hover, :focus-visible, .held)::after { opacity: 1; transform: translateX(3px) rotate(135deg); }
+/* The evening from left to right, every minute as wide as the next. */
+.fit { display: flex; gap: 3px; }
+.fit li { container-type: inline-size; flex: 0 1 0; min-width: 0; }
+.fit li > :first-child { display: flex; align-items: center; gap: 12px; height: 76px; padding: 8px; border-radius: var(--r-img); overflow: hidden; }
+.fit a { background: oklch(0.36 calc(0.075 * var(--t, 0)) var(--h, 0)); color: var(--ink); transition: background var(--fast); }
+.fit a:hover { background: oklch(0.43 calc(0.085 * var(--t, 0)) var(--h, 0)); }
+.fit a:focus-visible { outline-offset: -2px; }
+.fit .pic { width: 40px; flex: none; border-radius: 4px; }
+.fit .what { min-width: 0; font-size: var(--t-sm); line-height: 1.35; }
+.fit .what > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fit b { font-weight: 640; font-stretch: 90%; font-size: .875rem; }
+.fit .what > span { color: var(--ink-2); }
+.fit i { font-style: normal; }
+.fit time { display: block; margin-top: 6px; font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; }
+.fit .rest > :first-child { border: 1px dashed var(--edge); color: var(--ink-3); font-size: var(--t-sm); padding: 0 14px; white-space: nowrap; }
+/* Narrower and narrower: the name goes, then the number. .fitread says the rest. */
+@container (max-width: 150px) { .fit .what b, .fit .what i { display: none; } .fit li > :first-child { justify-content: center; } .fit .what > span { font-size: var(--t-md); font-weight: 640; } }
+@container (max-width: 92px) { .fit .rest i { display: none; } .fit .pic { display: none; } }
+@container (max-width: 52px) { .fit time { visibility: hidden; } }
+@container (max-width: 24px) { .fit .what { display: none; } }
+.fitread { position: absolute; top: calc(100% - var(--s5) - 18px); left: calc(var(--s5) + var(--at) * (100% - 2 * var(--s5))); transform: translateX(calc(var(--at) * -100%)); z-index: 3; max-width: 100%; padding: 9px 12px; border-radius: var(--r-ctl); background: var(--bg-over); box-shadow: var(--lift); color: var(--ink-2); font-size: var(--t-sm); line-height: 1.35; pointer-events: none; }
+.fitread b { display: block; color: var(--ink); font-weight: 600; font-stretch: 90%; }
+
+@media (max-width: 760px) {
+  .paused { height: clamp(420px, 62vh, 620px); margin-bottom: var(--s5); }
+  .paused > .ribbon { --ribbon-h: 40px; }
+  .lead { max-width: none; padding-bottom: 20px; }
+  .lined .lead { padding-bottom: 54px; }
+  .lead .voice { margin-bottom: 10px; }
+  .lead p { margin-top: 8px; font-size: .875rem; line-height: 1.4; }
+  .lead .acts { margin-top: 16px; flex-wrap: nowrap; }
+  .lead .go { flex: 1; }
+  .lead .w { display: none; }
+  .btn:has(.w) { width: 46px; padding: 0; }
+  .btn:has(.w) .i { margin: 0; }
+  .lead .acts:has(.ask-list) { display: grid; }
+  .sharp { left: 0; right: 0; top: calc(var(--bar) + env(safe-area-inset-top) + 8px); bottom: auto; height: 34%; justify-content: center; }
+  .sharp .pic { height: 100%; }
+  .day-strip { margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  .headlinks .tool { display: none; }
+  .tonight { padding: var(--s4); }
+  .askrow { display: grid; gap: var(--s4); }
+  .askrow > :last-child { margin: 0; height: 46px; }
+  .ask { font-size: 1.5rem; line-height: 1.55; }
+  .fit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .fit li { container-type: normal; position: relative; }
+  .fit li > :first-child { height: 60px; padding: 6px 64px 6px 6px; }
+  .fit li > :first-child .pic { width: 32px; }
+  .fit time { position: absolute; right: 12px; top: 50%; margin: 0; translate: 0 -50%; font-size: var(--t-sm); color: oklch(0.9 0 0); }
+  .fit .rest > :first-child { height: 40px; }
+  .fit .rest time { display: none; }
+  /* A list here, with room for every name. */
+  .fitread { display: none; }
+}

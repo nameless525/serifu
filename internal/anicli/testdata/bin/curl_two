@@ -1,0 +1,31 @@
+#!/bin/sh
+# What curl would say, for quick-cli. $CURL_LOG gets a line for each request. $CURL_SAYS changes the answers.
+for a in "$@"; do
+    case "$a" in
+        https://*) url="$a" ;;
+        q=*) url="$url?$a" ;;
+    esac
+done
+printf '%s\n' "$url" >>"$CURL_LOG"
+count=$(grep -c . "$CURL_LOG")
+case "$CURL_SAYS:$url" in
+    hang:*)
+        sleep 300 &
+        echo $! >"$CURL_LOG.pid"
+        wait
+        ;;
+    moved:*show/*) printf 'gone 404' && exit 0 ;;
+    empty:*show/*"ep=2") printf 'ep 1\nep 2\n 200' && exit 0 ;;
+    *search*) printf '7\tLantern Road II\n8\tLantern Road\n9\tStone Boat\n 200' ;;
+    *show/*)
+        printf 'ep 1\nep 2\nep 2.5\n'
+        # the addresses change with every answer, as real ones do
+        for s in "Big One" "Two"; do
+            printf 'server %s https://%s.example/%s/%s.m3u8?token=1 https://subs.example/s.vtt\n' "$(printf '%s' "$s" | tr -d ' ')" "$(printf '%s' "$s" | tr -d ' ' | tr '[:upper:]' '[:lower:]')" "$count" "${url##*=}"
+        done
+        printf ' 200'
+        ;;
+    *two.example*) printf 'no 403' ;;
+    *.m3u8*) printf '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1280x720\na\n#EXT-X-STREAM-INF:RESOLUTION=640x360\nb\n 200' ;;
+    *) echo "strange request $*" >&2 && exit 6 ;;
+esac

@@ -1,0 +1,101 @@
+#!/bin/sh
+# A stand-in for ani-cli in tests. It speaks the same menu protocol, prints the same shapes and
+# fails with the same words, but it never touches the network and every address in it is made up.
+version_number="9.8.7"
+agent="FakeBrowser/1.0"
+
+here=$(dirname "$0")
+hist="$ANI_CLI_HIST_DIR/ani-hsts"
+[ -n "$FAKE_LOG" ] && printf '%s\n' "$*" >>"$FAKE_LOG"
+
+die() {
+    printf '\33[2K\r\033[1;31m%s\033[0m\n' "$*" >&2
+    exit 1
+}
+info() { printf '\33[2K\r\033[1;34m%s\033[0m\n' "$*"; }
+
+menu="$ANI_CLI_MENU"
+if [ ! -t 0 ]; then # like the real one: these win when there is no terminal
+    command -v dmenu >/dev/null && menu=dmenu
+    command -v rofi >/dev/null && menu=rofi
+fi
+ask() { # choices on stdin
+    case "$menu" in
+        rofi) rofi -sort -dmenu -i -p "$1" ;;
+        dmenu) dmenu -l 20 -p "$1" ;;
+        *) "$menu" "$1" ;;
+    esac
+}
+
+mode=sub download=0 quality=best query=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dub) mode=dub ;;
+        -d) download=1 ;;
+        -q) quality="$2" && shift ;;
+        -*) die "unexpected option $1" ;;
+        *) query="$query$1" ;;
+    esac
+    shift
+done
+info "Checking dependencies..."
+
+case "$query" in
+    offline) die "Connection error: could not fetch https://source.example/search (no HTTP response; curl exit 6)" ;;
+    blocked) die "Blocked by cloudflare. Try installing curl-impersonate" ;;
+    broken) die "Request failed: HTTP 500 from https://source.example/search" ;;
+    noffmpeg) die "ffmpeg not found" ;;
+    garbled) die "sed: 1: \"s/https://source.example/x\": bad flag" ;;
+    hang)
+        sleep 300 &
+        echo $! >"$FAKE_LOG.pid"
+        wait
+        ;;
+esac
+
+# shows.tsv: query, AniList id, title, episodes
+list=$(awk -F'\t' -v q="$query" '$1 == q { print $2 "\t" $3 "\t" $4 }' "$here/shows.tsv")
+[ -z "$list" ] && die "No results found!"
+if [ "$(printf '%s\n' "$list" | wc -l)" -eq 1 ]; then
+    row="$list"
+else
+    n=$(printf '%s\n' "$list" | awk -F'\t' '{ print NR " " $2 }' | ask "Select anime: " | cut -d ' ' -f 1)
+    [ -z "$n" ] && die "Invalid anime selection"
+    row=$(printf '%s\n' "$list" | sed -n "${n}p")
+fi
+id=$(printf '%s' "$row" | cut -f 1)
+title=$(printf '%s' "$row" | cut -f 2)
+eps=$(printf '%s' "$row" | cut -f 3 | tr ' ' '\n')
+[ "$eps" = "none" ] && die "Episodes not released yet!"
+if [ "$(printf '%s\n' "$eps" | wc -l)" -eq 1 ]; then
+    ep="$eps"
+else
+    ep=$(printf '%s\n' "$eps" | ask "Select episode: ")
+fi
+[ -z "$ep" ] && die "Invalid episode selection"
+[ "$title" = "Silent Show" ] && die "No sources found for $mode!"
+info "links fetched"
+
+if [ "$download" = 1 ]; then
+    [ "$title" = "Slow Show" ] && {
+        sleep 300 &
+        echo $! >"$FAKE_LOG.pid"
+        printf '\r[download]   1.0%% of ~ 300.00MiB at    1.00MiB/s ETA 05:00 (frag 1/300)'
+        wait
+    }
+    printf '[download] Destination: %s\n' "$ANI_CLI_TMP_DIR/x"
+    printf '\r[download]  12.3%% of ~ 300.00MiB at    5.20MiB/s ETA 00:51 (frag 40/300)'
+    printf '\r[download] 100%% of  300.00MiB in 00:00:58 at 5.10MiB/s\n'
+    printf 'video %s' "$quality" >"$ANI_CLI_DOWNLOAD_DIR/$title Episode $ep.mp4"
+    printf 'WEBVTT\n' >"$ANI_CLI_DOWNLOAD_DIR/$title Episode $ep.vtt"
+else
+    [ "$ANI_CLI_PLAYER" = debug ] || die "wrong player"
+    h='https://refer.example/|https://refer.example'
+    printf 'All links:\n'
+    printf '1080p Some Server 2 >https://one.example/%s/%s/%s/1080.m3u8?a=1&b=2|%s|1|https://one.example/audio.m3u8|https://one.example/s.vtt\n' "$id" "$mode" "$ep" "$h"
+    printf '720p Some Server 2 >https://one.example/%s/%s/%s/720.m3u8|%s|1|https://one.example/audio.m3u8|https://one.example/s.vtt\n' "$id" "$mode" "$ep" "$h"
+    printf 'default Plain >https://two.example/%s.m3u8|||1||\n' "$ep"
+    printf '480p File-Host >https://three.example/%s.mp4|https://refer.example/||0||\n' "$ep"
+    printf 'Selected link:\nhttps://one.example/x\nAudio:\n\nSubtitles:\n\n'
+fi
+printf '%s\tal:%s\t%s\n' "$ep" "$id" "$title" >>"$hist"

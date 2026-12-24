@@ -1,0 +1,19 @@
+{
+  "name": "Serifu",
+  "short_name": "Serifu",
+  "description": "Watch with ani-cli, and find every line that was said.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#11171b",
+  "theme_color": "#11171b",
+  "icons": [
+    { "src": "/icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Library", "url": "/library" },
+    { "name": "This week", "url": "/week" }
+  ]
+}
