@@ -173,6 +173,7 @@ Works from 360 px to 2560 px, dark and light, by mouse, touch, or keyboard alone
 - Speed 0.5-3 (pitch kept), picture in picture, fullscreen, capture frame (`S`, with subtitles drawn in), volume with boost to 150%, sleep after this episode, open here in mpv/IINA/VLC.
 - Media Session metadata and handlers. Screen stays awake while playing. Controls hide after 2.5 s without input.
 - On pause and on leaving, store a frame (JPEG, 1280 wide, q 0.82, off the main thread) and the last line, so Home shows it.
+- One line hands over to the next: the old one leaves in the frame in which the new one comes, even when the file lets them overlap by up to 0.25 s. Longer overlaps are two people talking, and both lines stay.
 - Keys: `Space/K` play, `J/L` 10 s, `←/→` 5 s, `Shift+←/→` line, `R` again, `↑/↓` volume, `M` mute, `F` fullscreen, `P` picture in picture, `C` subtitles, `T` script, `S` capture, `A` night audio, `Shift+N/B` next/previous episode, `N` next line, `,/.` frame, `</>` speed, `0-9` position, `?` list, `Esc` back.
 
 ## 10. Speed budgets (checked by `make check`)

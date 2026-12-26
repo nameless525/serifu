@@ -6,6 +6,8 @@ import type { Cue, RibbonData } from "./types";
 
 /** Seeks land a few milliseconds off, so a line counts as started this early. */
 const EPS = 0.06;
+/** Two people talking at once overlap for longer than this. Anything less is loose timing, and would only flash the old line under the new one. */
+const HANDOVER = 0.25;
 
 export interface CueIndex {
   cues: readonly Cue[];
@@ -62,10 +64,15 @@ export function turnAfter(turns: Float64Array, t: number): number {
   return turns[lo] ?? Infinity;
 }
 
-/** Every cue on screen at `t`, in order. Usually none or one. */
+/** Every cue on screen at `t`, in order. Usually none or one. A line that is done by the time the next one starts leaves as that one comes. */
 export function activeAt(ix: CueIndex, t: number): number[] {
   const out: number[] = [];
-  for (let i = lastStarted(ix, t); i >= 0 && ix.maxE[i]! > t; i--) if (ix.cues[i]!.e > t) out.push(i);
+  const last = lastStarted(ix, t);
+  const from = ix.s[last]!;
+  for (let i = last; i >= 0 && ix.maxE[i]! > t; i--) {
+    const c = ix.cues[i]!;
+    if (c.e > t && (c.s === from || c.e > from + HANDOVER)) out.push(i);
+  }
   return out.reverse();
 }
 

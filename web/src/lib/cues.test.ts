@@ -46,6 +46,21 @@ test("overlapping lines are all on screen", () => {
   assert.equal(speakingAt(ix, 30), -1);
 });
 
+test("the old line is gone when the new one comes", () => {
+  const shown = (cues: Cue[], from: number, to: number) => {
+    const x = indexCues(cues), out: string[] = [];
+    for (let t = from; t < to; t += 0.004) { const now = activeAt(x, t).join("+"); if (now !== out.at(-1)) out.push(now); }
+    return out;
+  };
+  assert.deepEqual(shown([c(10, 12), c(12, 14), c(14, 15)], 11, 14.9), ["0", "1", "2"], "one right after the other");
+  assert.deepEqual(shown([c(10, 12), c(12.042, 14)], 11, 13), ["0", "1"], "a frame between them");
+  assert.deepEqual(shown([c(10, 12.2), c(12, 14)], 11, 13), ["0", "1"], "a little too long");
+  assert.deepEqual(shown([c(10, 12.2), c(12, 12.1), c(13, 14)], 11, 13.5), ["0", "1", "", "2"], "and it doesn't come back after a very short one");
+  assert.deepEqual(shown([c(10, 12), c(13, 14)], 11, 13.5), ["0", "", "1"], "silence stays silent");
+  assert.deepEqual(shown([c(10, 13), c(12, 14)], 11, 13.5), ["0", "0+1", "1"], "two people at once");
+  assert.deepEqual(shown([c(10, 12), c(10, 12.1), c(12.1, 13)], 11, 12.9), ["0+1", "1", "2"], "a line each, from the same moment");
+});
+
 test("stepping line by line", () => {
   assert.equal(prevLine(ix, 5), -1);
   assert.equal(prevLine(ix, 61), 3, "inside a line goes to the one before");
