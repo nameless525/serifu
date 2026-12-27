@@ -85,6 +85,8 @@ Everything is inside one file of less than 10 MB.
 | **Windows** 10 and 11 | [.zip](../../releases/latest/download/Serifu.for.Windows.zip) | Open it, open *Serifu Setup*, press *Install* |
 | **macOS** 14 or later | [.dmg](../../releases/latest/download/Serifu.for.Mac.dmg) | Open it and drag Serifu onto Applications |
 | **Linux**, 64-bit Intel or AMD | [.AppImage](../../releases/latest/download/Serifu.for.Linux.AppImage) or [.deb](../../releases/latest) | Make the AppImage executable and open it, or install the .deb |
+| **Android** 8 or later, 64-bit | [.apk](../../releases/latest/download/Serifu.for.Android.apk) | Open it on the phone and allow the installation |
+| **iPhone and iPad**, iOS 17 or later | [.ipa](../../releases/latest/download/Serifu.for.iPhone.ipa) | Sign it with your Apple ID, [see below](#on-your-phone) |
 
 Then open Serifu, choose subtitles or dubbing, and pick something to watch.
 
@@ -98,10 +100,10 @@ Then open Serifu, choose subtitles or dubbing, and pick something to watch.
 
 ### On your phone
 
-Serifu for Android 8 or later (64-bit, so nearly every phone since 2017) and for iPhone and iPad with iOS 17 or later does everything by itself, without a computer. Both are new and not in a release yet, so for now you [build them yourself](#build-it-yourself).
+Both apps are new and do everything by themselves, without a computer. They are not in the app stores.
 
-- **Android:** open *Serifu for Android.apk* on the phone. It asks once whether the app you opened it with may install apps.
-- **iPhone:** Apple only lets you install an app outside the App Store when you sign it yourself. [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) does that with *Serifu for iPhone.ipa* and your Apple ID. With a free one it lasts seven days, then you do it again. So far this app has only run in Apple's simulator, not on a real iPhone.
+- **Android:** open [Serifu for Android.apk](../../releases/latest/download/Serifu.for.Android.apk) on the phone. It asks once whether the app you opened it with may install apps. Nearly every phone since 2017 is 64-bit.
+- **iPhone:** Apple only lets you install an app outside the App Store when you sign it yourself. [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) does that with [Serifu for iPhone.ipa](../../releases/latest/download/Serifu.for.iPhone.ipa) and your Apple ID. With a free one it lasts seven days, then you do it again. So far this app has only run in Apple's simulator, not on a real iPhone.
 
 <details>
 <summary><b>Updating, removing and other questions</b></summary>
