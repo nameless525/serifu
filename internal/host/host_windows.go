@@ -52,6 +52,7 @@ var (
 	terminateJobObject       = kernel32.NewProc("TerminateJobObject")
 	getDiskFreeSpaceEx       = kernel32.NewProc("GetDiskFreeSpaceExW")
 	lockFileEx               = kernel32.NewProc("LockFileEx")
+	setThreadExecutionState  = kernel32.NewProc("SetThreadExecutionState")
 	ntResumeProcess          = ntdll.NewProc("NtResumeProcess")
 	shellExecute             = shell32.NewProc("ShellExecuteW")
 	getKnownFolderPath       = shell32.NewProc("SHGetKnownFolderPath")
@@ -379,4 +380,23 @@ func length(p *uint16) (n int) {
 		n++
 	}
 	return n
+}
+
+func localName() string    { return "" }
+func friendlyName() string { return "" }
+
+// KeepAwake keeps the computer from going to sleep by itself until release is called. Windows ties that to
+// a thread, so one waits here for the end of it.
+func KeepAwake() (release func()) {
+	const continuous, system = 0x80000000, 0x1
+	done, ended := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		setThreadExecutionState.Call(continuous | system)
+		<-done
+		setThreadExecutionState.Call(continuous)
+	}()
+	return func() { close(done); <-ended }
 }

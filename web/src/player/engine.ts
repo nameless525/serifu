@@ -48,7 +48,12 @@ export class Engine {
   constructor(video: HTMLVideoElement, ev: EngineEvents) {
     this.#video = video;
     this.#ev = ev;
-    for (const e of ["play", "seeking"]) video.addEventListener(e, () => this.#wake());
+    for (const e of ["play", "seeking"]) video.addEventListener(e, this.#wake);
+  }
+  /** The video may outlive this. */
+  close() {
+    this.unload();
+    for (const e of ["play", "seeking"]) this.#video.removeEventListener(e, this.#wake);
   }
 
   async load(server: Server, at: number, quality: Quality) {
@@ -175,13 +180,13 @@ export class Engine {
     this.#hls?.stopLoad();
     this.#gaps()?.clearInterval();
   }
-  #wake() {
+  #wake = () => {
     if (!this.#resting || this.#dead) return;
     this.#resting = false;
     this.#tick();
     this.#gaps()?.setInterval(100);
     this.#hls?.startLoad(this.#video.currentTime, true);
-  }
+  };
   /** The one of its timers that has no switch of its own. */
   #gaps() { return (this.#hls as unknown as { gapController?: { clearInterval(): void; setInterval(ms: number): void } } | undefined)?.gapController; }
 

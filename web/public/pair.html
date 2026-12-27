@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f6f5" media="(prefers-color-scheme: light)">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Serifu">
+<title>Serifu</title>
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<style>
+/* The only page for a phone that isn't let in yet (spec, section 18). It has to stand alone: nothing but the icons can be fetched. */
+:root { color-scheme: dark; --bg: #111110; --over: #252422; --edge: #363533; --ink: #f6f5f4; --ink-2: #c6c4c1; --ink-3: #9d9b97; --now: #ffe14d; --bad: #f98a80; font: 100%/1.5 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #f7f6f5; --over: #ebe9e7; --edge: #d7d5d2; --ink: #191816; --ink-2: #474542; --ink-3: #696763; --now: #8a5a00; --bad: #c0302b; } }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; min-height: 100dvh; display: grid; align-content: center; justify-content: center; grid-template-columns: minmax(0, 400px); padding: calc(28px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left)); background: var(--bg); color: var(--ink); }
+[hidden] { display: none !important; }
+img { display: block; width: 60px; height: 60px; border-radius: 13px; margin-bottom: 26px; }
+h1 { font-size: 1.75rem; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+h1:focus { outline: none; }
+p { margin-top: 10px; color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
+form { margin-top: 26px; }
+label { display: block; font-weight: 600; }
+input { display: block; width: 100%; height: 68px; margin-top: 8px; padding: 0 0 0 .32em; border: 2px solid transparent; border-radius: 12px; background: var(--over); color: var(--ink); font: 650 2.125rem/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .32em; text-align: center; }
+input::placeholder { color: var(--ink-3); opacity: .5; }
+input:focus { outline: none; border-color: var(--now); }
+button { height: 50px; margin-top: 14px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg); font: 650 1rem/1 system-ui, sans-serif; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid var(--now); outline-offset: 2px; }
+button:disabled { opacity: .5; }
+.bad { margin-top: 14px; color: var(--bad); font-weight: 550; }
+.where { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--edge); font-size: .9375rem; }
+.where b { color: var(--ink); font-weight: 650; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icon.svg" alt="" width="60" height="60">
+  <h1 id="head" tabindex="-1">One moment</h1>
+  <p id="say" role="status"></p>
+  <form id="form" novalidate hidden>
+    <div id="type">
+      <label for="code">The six digits</label>
+      <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" enterkeyhint="go" placeholder="000000" aria-describedby="bad">
+    </div>
+    <p id="bad" class="bad" role="alert" hidden></p>
+    <button id="go" type="submit">Continue</button>
+  </form>
+  <p id="where" class="where" hidden></p>
+  <noscript><p>Serifu needs JavaScript. Turn it on for this page in the settings of the browser.</p></noscript>
+</main>
+<script id="boot" type="application/json">null</script>
+<script>
+(function () {
+/* pure: web/test/pair.test.ts reads what is between these two lines. */
+/* The digits in what was typed or pasted, "123 456" too. */
+function digits(s) { return s.replace(/\D/g, "").slice(0, 6); }
+/* The same Serifu under the computer's name, which outlives a new address from the router. "" when this is it already,
+   when it can't be better (Tailscale's addresses stay), or when there is none. So nobody is ever sent on twice. */
+function better(at, local) {
+  var u;
+  try { u = new URL(local); } catch (e) { return ""; }
+  if (at.protocol !== "http:" || u.protocol !== "http:" || u.origin === at.origin) return "";
+  return /\.(local|ts\.net)$|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(at.hostname) ? "" : u.origin;
+}
+/* The secret of a code that was scanned. Any other fragment is only a place on some page of ours. */
+function scanned(hash) { return /^#[\w-]{16,64}$/.test(hash) ? hash.slice(1) : ""; }
+/* What to say when it didn't work. `answer` is the server's, if there was one. */
+function trouble(answer, computer) {
+  var e = answer && answer.error;
+  if (e && e.message) return e.message + (e.hint ? " " + e.hint : "");
+  return answer ? "That didn’t work. Try once more." : computer + " isn’t answering. It has to be awake with Serifu open, and this device on the same Wi-Fi.";
+}
+/* end of pure */
+
+var boot = JSON.parse(document.getElementById("boot").textContent) || {};
+var name = boot.computer || "your computer";
+var Name = name[0].toUpperCase() + name.slice(1);
+var $ = function (id) { return document.getElementById(id); };
+var secret = scanned(location.hash);
+if (location.hash) history.replaceState(null, "", location.pathname);
+var busy = false;
+
+/* The page for typing. With a secret that got no answer there is nothing to type, only to try again. */
+function ask(bad) {
+  $("head").textContent = "Watch from " + name;
+  $("say").textContent = "Type the code that Serifu shows there.";
+  $("say").hidden = !!secret;
+  $("type").hidden = !!secret;
+  $("go").textContent = secret ? "Try again" : "Continue";
+  $("bad").textContent = bad || "";
+  $("bad").hidden = !bad;
+  $("form").hidden = false;
+  $("where").hidden = !!secret;
+  if (!secret) { $("code").focus(); if (bad) $("code").select(); }
+}
+
+function send(body) {
+  if (busy) return;
+  busy = true;
+  $("go").disabled = true;
+  $("bad").hidden = true;
+  $("say").hidden = false;
+  $("say").textContent = "Asking " + name + " to let this device in.";
+  var stop = window.AbortController && new AbortController();
+  var late = setTimeout(function () { if (stop) stop.abort(); }, 10000);
+  fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop ? stop.signal : undefined })
+    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (a) { return { ok: r.ok, a: a }; }); }, function () { return { a: null }; })
+    .then(function (r) {
+      clearTimeout(late);
+      busy = false;
+      $("go").disabled = false;
+      if (r.ok) { location.replace(r.a.next || "/"); return; }
+      if (r.a) secret = ""; // it was refused, so there are only the digits left
+      ask(trouble(r.a, Name));
+    });
+}
+
+/* Does the computer answer to its name from here? A picture may be asked for across addresses. */
+function answers(origin, then) {
+  var img = new Image(), done = false;
+  var end = function (yes) { if (!done) { done = true; clearTimeout(late); then(yes); } };
+  var late = setTimeout(function () { end(false); }, 1500);
+  img.onload = function () { end(true); };
+  img.onerror = function () { end(false); };
+  img.src = origin + "/icon-192.png?" + Math.random().toString(36).slice(2);
+}
+
+function withSecret() {
+  var to = better(location, boot.local || "");
+  if (!to) return send({ secret: secret });
+  answers(to, function (yes) { if (yes) location.replace(to + "/pair#" + encodeURIComponent(secret)); else send({ secret: secret }); });
+}
+
+/* A browser may open this ahead of time, or in the back. The secret is only for somebody who is looking. */
+function whenSeen(f) {
+  if (document.visibilityState === "visible" && !document.prerendering) return f();
+  var see = function () {
+    if (document.visibilityState !== "visible" || document.prerendering) return;
+    document.removeEventListener("visibilitychange", see);
+    document.removeEventListener("prerenderingchange", see);
+    f();
+  };
+  document.addEventListener("visibilitychange", see);
+  document.addEventListener("prerenderingchange", see);
+}
+
+$("where").append("On " + name + ", open Serifu, then ");
+[["Settings"], [" and "], ["Your phone"], [". Press "], ["Show the code"], [". A code is for one phone and lasts ten minutes."]].forEach(function (x, i) {
+  if (i % 2) { $("where").append(x[0]); return; }
+  var b = document.createElement("b");
+  b.textContent = x[0];
+  $("where").append(b);
+});
+$("code").addEventListener("input", function () {
+  var v = digits(this.value);
+  if (this.value !== v) this.value = v;
+  if (v.length === 6) send({ code: v });
+});
+$("form").addEventListener("submit", function (e) {
+  e.preventDefault();
+  if (secret) return send({ secret: secret });
+  var v = digits($("code").value);
+  if (v.length === 6) send({ code: v }); else ask("The code has six digits.");
+});
+/* Scanned again while this page is still open: only the fragment changes. */
+addEventListener("hashchange", function () { if (location.hash) location.reload(); });
+
+/* Somebody who opens Serifu from a link in another app lands here although this phone is in already: for that one step
+   the browser holds our cookie back. Asked from this page it sends it. */
+function already(then) {
+  fetch("/api/boot").then(function (r) { then(r.ok); }, function () { then(false); });
+}
+
+if (secret) { $("say").textContent = "Looking for " + name + "."; whenSeen(withSecret); }
+else already(function (yes) { if (yes) location.replace("/"); else ask(); });
+})();
+</script>
+</body>
+</html>

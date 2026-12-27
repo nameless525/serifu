@@ -22,7 +22,7 @@ var version = "dev"
 
 type config struct {
 	serve.Config
-	noOpen, app bool
+	noOpen, app, phones bool
 }
 
 func main() {
@@ -36,6 +36,8 @@ func main() {
 	flag.StringVar(&c.Fault, "demo-fault", os.Getenv("SERIFU_DEMO_FAULT"), "make the demo misbehave: "+strings.Join(serve.Faults, ", "))
 	flag.IntVar(&c.DevPort, "dev-port", 0, "also accept pages served from this local port")
 	flag.BoolVar(&c.app, "app", false, "for Serifu.app: say where the page is as JSON, and stop when standard input ends")
+	flag.BoolVar(&c.phones, "phones", false, "let phones in, and show a code for one. It stays on, like the switch in Settings")
+	flag.StringVar(&c.PhonesAt, "phones-at", "", "address and port for phones, like 192.168.1.5:4650, instead of all addresses and port 4650")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *showVersion {
@@ -48,6 +50,10 @@ func main() {
 	}
 	if c.Fault != "" && !slices.Contains(serve.Faults, c.Fault) {
 		fmt.Fprintln(os.Stderr, "--demo-fault is one of "+strings.Join(serve.Faults, ", ")+".")
+		os.Exit(2)
+	}
+	if c.phones && c.app {
+		fmt.Fprintln(os.Stderr, "--phones is for a terminal. In the app it is in Settings, under Your phone.")
 		os.Exit(2)
 	}
 	if c.Port == 0 { // here it has always meant any
@@ -95,6 +101,11 @@ func run(c *config) error {
 	} else {
 		fmt.Println("Serifu is at " + s.URL())
 		c.open(s.URL())
+	}
+	if c.phones {
+		if err := letIn(s.URL(), os.Stdout, inColour()); err != nil {
+			fmt.Fprintln(os.Stderr, "Phones can't get in: "+err.Error())
+		}
 	}
 	if s.Joined() {
 		return nil

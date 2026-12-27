@@ -20,6 +20,7 @@ import (
 	"serifu/internal/data"
 	"serifu/internal/demo"
 	"serifu/internal/doctor"
+	"serifu/internal/door"
 	"serifu/internal/downloads"
 	"serifu/internal/external"
 	"serifu/internal/host"
@@ -58,7 +59,8 @@ type Config struct {
 	// OnDownload hears of what is waiting at the start, and then of every change to a download. It has to
 	// return at once. d is nil for one that is deleted.
 	OnDownload func(key string, d *model.Download)
-	Window     bool // the page is in a window of ours that can't save pictures or choose folders itself
+	PhonesAt   string // address and port to let phones in at, "" for all addresses and the usual port. Port 0 is any free one
+	Window     bool   // the page is in a window of ours that can't save pictures or choose folders itself
 }
 
 // Older says that a copy with another version has the library.
@@ -72,6 +74,7 @@ type Server struct {
 	ln     *sturdy
 	face   *server.Server
 	queue  *downloads.Queue
+	door   *door.Door
 	done   chan struct{}
 	err    error
 }
@@ -127,7 +130,10 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	if c.Demo {
 		build = c.demo
 	}
-	if err = build(&o); err != nil {
+	if err = build(&o); err == nil && !host.OnPhone() && c.App == "" {
+		o.Door, err = c.door()
+	}
+	if err != nil {
 		ln.Close()
 		return nil, err
 	}
@@ -135,6 +141,9 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	if err != nil {
 		ln.Close()
 		return nil, err
+	}
+	if o.Door != nil {
+		o.Door.Changed = face.PhonesEvent
 	}
 	o.Downloads.Notify(func(key string, d *model.Download) {
 		face.DownloadEvent(key, d)
@@ -159,6 +168,9 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	face.Start(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- hs.Serve(hardy) }()
+	if o.Door != nil {
+		o.Door.Start(ctx, face.Guests())
+	}
 	lib.publish(port)
 	if tools != nil {
 		go tools.Watch(ctx) // versions take a moment, so they follow later
@@ -166,7 +178,7 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	idle := make(chan struct{})
 	go func() { o.Downloads.Start(ctx); close(idle) }()
 
-	s := &Server{url: address(port), ln: hardy, face: face, queue: o.Downloads, done: make(chan struct{})}
+	s := &Server{url: address(port), ln: hardy, face: face, queue: o.Downloads, door: o.Door, done: make(chan struct{})}
 	go func() {
 		defer close(s.done)
 		defer cleanup()
@@ -180,6 +192,9 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 		lib.publish(0) // whoever comes now waits for the library instead
 		quit, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
+		if o.Door != nil {
+			o.Door.Stop(quit)
+		}
 		hs.Shutdown(quit)
 		<-idle
 		face.Wait()
@@ -187,6 +202,23 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 		s.err = cmp.Or(s.err, o.Store.Flush())
 	}()
 	return s, nil
+}
+
+// door is where phones come in. It stays closed until somebody turns it on.
+func (c *Config) door() (*door.Door, error) {
+	d := door.Config{Dir: c.State}
+	if c.PhonesAt != "" {
+		at, port, err := net.SplitHostPort(c.PhonesAt)
+		n, perr := strconv.ParseUint(cmp.Or(port, "x"), 10, 16)
+		if err != nil || perr != nil || at != "" && net.ParseIP(at).To4() == nil {
+			return nil, fmt.Errorf("%q is no address with a port, like 192.168.1.5:%d", c.PhonesAt, door.UsualPort)
+		}
+		d.Port = cmp.Or(int(n), -1)
+		if at != "0.0.0.0" {
+			d.Host = at
+		}
+	}
+	return door.Open(d), nil
 }
 
 func (s *Server) URL() string { return s.url }
@@ -208,7 +240,15 @@ func (s *Server) Downloading() int {
 	return s.queue.Busy()
 }
 
-// Viewers is how many pages are open.
+// Watching is the names of the phones that are being sent an episode.
+func (s *Server) Watching() []string {
+	if s.joined || s.door == nil {
+		return nil
+	}
+	return s.door.Watching()
+}
+
+// Viewers is how many pages are open on this computer.
 func (s *Server) Viewers() int {
 	if s.joined {
 		return 0

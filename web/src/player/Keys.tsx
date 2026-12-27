@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { MENU_KEYS } from "../lib/app";
+import { MENU_KEYS } from "../lib/menukeys";
 import { Dialog, SheetHead } from "../ui/bits";
 
 const GROUPS: [string, [string, string][]][] = [
@@ -10,7 +10,7 @@ const GROUPS: [string, [string, string][]][] = [
   ...(MENU_KEYS.length ? [["In the app", MENU_KEYS] as [string, [string, string][]]] : []),
 ];
 
-export function Keys(props: { onClose: () => void }) {
+export default function Keys(props: { onClose: () => void }) {
   return (
     <Dialog label="Keyboard shortcuts" class="p-keys" onClose={props.onClose}>
       <div class="sheet">

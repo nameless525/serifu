@@ -2,13 +2,13 @@
  * Made-up data behind the real API, for building pages without the Go server and for looking at
  * awkward cases (1,100 episodes, missing covers, endless titles). Only reachable through
  * SERIFU_FILM=/path/to/any.mp4 stands in for every episode, so the player can be looked at too.
- * `SERIFU_FIXTURE=1 npx vite` ("empty" for the first run, "bare" for a first run without ani-cli): nothing in src/ imports it, so it cannot end up in the build.
+ * `SERIFU_FIXTURE=1 npx vite` ("empty" for the first run, "bare" for a first run without ani-cli, "guest" for a page of another computer; SERIFU_PHONES=0 for a computer that lets none in, "gone" for one that can't): nothing in src/ imports it, so it cannot end up in the build.
  */
-import { createReadStream, statSync } from "node:fs";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { match } from "../src/lib/fuzzy.ts";
-import type { Airing, Card, ChainItem, CueTrack, Doctor, Download, DownloadSpace, Episode, Found, Home, Media, Quote, Resume, RibbonData, SearchResult, ServerEvent, Session, Settings, Skip } from "../src/lib/types.ts";
+import type { Airing, Boot, Card, ChainItem, CueTrack, Doctor, Download, DownloadSpace, Episode, Found, Home, Media, PhoneCode, Phones, Quote, Resume, RibbonData, SearchResult, ServerEvent, Session, Settings, Skip } from "../src/lib/types.ts";
 
 const A = "https://s4.anilist.co/file/anilistcdn/media/anime/";
 const now = () => Math.floor(Date.now() / 1000);
@@ -16,6 +16,7 @@ const H = 3600, D = 86400;
 
 const empty = process.env.SERIFU_FIXTURE === "empty" || process.env.SERIFU_FIXTURE === "bare";
 const bare = process.env.SERIFU_FIXTURE === "bare";
+const guest = process.env.SERIFU_FIXTURE === "guest";
 
 type Row = [id: number, main: string, native: string, cover: string, score: number | undefined, eps: number | undefined, hue: number, tint: number, banner?: string, extra?: Partial<Card>];
 const rows: Row[] = [
@@ -161,13 +162,48 @@ function sendFilm(req: IncomingMessage, out: ServerResponse) {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const merge = (a: any, b: any): any => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === "object" ? merge(a[k], b[k]) : b[k]; return o; };
 
+const bootOf = (): Boot => ({ version: "fixture", demo: false, settings, doctor: doctor(), home: home(), guest: guest ? { computer: "Living room Mac", name: "Kitchen phone" } : undefined });
+
+/* ---------- phones that are let in ---------- */
+const letIn: Phones = {
+  on: process.env.SERIFU_PHONES !== "0", problem: process.env.SERIFU_PHONES === "problem" ? "Another program is using port 4650. Close it, or turn this off and on again." : undefined,
+  ways: [{ kind: "home", url: "http://192.0.2.10:4650" }, { kind: "tailscale", url: "https://living-room.example.ts.net" }],
+  phones: empty ? [] : [{ id: "a", name: "iPhone", added: now() - 9 * D, seen: now() - 40, here: true }, { id: "b", name: "Android phone", added: now() - 30 * D, seen: now() - 3 * D, here: false }],
+};
+/** Looks like a code, with its three corners. No camera can read it. */
+const pattern = (n = 29) => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => {
+  for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) { const r = Math.max(Math.abs(x - cx!), Math.abs(y - cy!)); if (r <= 4) return r === 4 || r === 2 ? "0" : "1"; }
+  return (x * 7 + y * 13 + x * y * 3 + ((x ^ y) * 5)) % 11 < 5 ? "1" : "0";
+}).join(""));
+let turn = 0;
+function door(method: string, p: string, body: any) {
+  if (p === "/api/pair") {
+    if (body?.code === "123456" || body?.secret === "good") return { next: "/" };
+    throw { status: 400, code: "bad_request", message: "That code isn’t right.", hint: "Look at the computer once more. A new one may be showing." };
+  }
+  if (guest) throw { status: 403, code: "bad_request", message: "That is only for the computer itself." };
+  if (process.env.SERIFU_PHONES === "gone") throw { status: 404, code: "not_found", message: "There is nothing here." };
+  if (p === "/api/phones/code") {
+    const mine = ++turn;
+    const join = Number(process.env.SERIFU_JOIN ?? 12);
+    // Somebody scans it after a while.
+    if (join) setTimeout(() => { if (mine === turn) { letIn.phones.push({ id: `n${mine}`, name: "Pixel 9", added: now(), seen: now(), here: true }); say({ type: "phones", phones: letIn, joined: "Pixel 9" }); } }, join * 1000);
+    return { url: `${letIn.ways[0]!.url}/pair#good`, code: "123456", qr: pattern(), until: now() + Number(process.env.SERIFU_UNTIL ?? 600) } satisfies PhoneCode;
+  }
+  const id = /^\/api\/phones\/(\w+)$/.exec(p)?.[1];
+  if (id) letIn.phones = letIn.phones.filter((x) => x.id !== id);
+  else if (method === "PUT") letIn.on = !!body.on;
+  return letIn;
+}
+
 async function answer(method: string, url: URL, body: any): Promise<unknown> {
   const p = url.pathname;
   const q = url.searchParams;
   let m: RegExpExecArray | null;
   await wait(Number(process.env.SERIFU_DELAY ?? 25));
   if (p === "/api/home") return home();
-  if (p === "/api/boot") return { version: "fixture", demo: false, settings, doctor: doctor(), home: home() };
+  if (p === "/api/boot") return bootOf();
+  if (p === "/api/pair" || p.startsWith("/api/phones")) return door(method, p, body);
   if (p === "/api/health") return { app: "serifu", version: "fixture" };
   if (p === "/api/settings") { if (method === "PUT") settings = merge(settings, body); return settings; }
   if (p === "/api/doctor" || p === "/api/ani-cli/install") return doctor();
@@ -237,9 +273,15 @@ async function find(words: string, more: boolean): Promise<Found> {
 export function fixture(): Plugin {
   return {
     name: "serifu-fixture",
+    // A guest's page has to know it before its first paint, so there the boot data is in the page, as the real server has it.
+    transformIndexHtml: { order: "pre", handler: (html) => (guest ? html.replace(/(<script id="boot"[^>]*>)[^<]*/, (_, tag: string) => tag + JSON.stringify(bootOf()).replace(/</g, "\\u003c")) : html) },
     configureServer(server) {
       server.middlewares.use((req: IncomingMessage, out: ServerResponse, next: () => void) => {
         const url = new URL(req.url ?? "/", "http://x");
+        if (url.pathname === "/pair") {
+          out.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          return void out.end(readFileSync(new URL("../public/pair.html", import.meta.url), "utf8").replace(">null</script>", `>${JSON.stringify({ computer: "Living room Mac", local: "" })}</script>`));
+        }
         if (!url.pathname.startsWith("/api/")) return next();
         if (url.pathname === "/api/events") { out.writeHead(200, { "content-type": "text/event-stream" }); out.write(": hello\n\n"); heard.add(out); req.on("close", () => heard.delete(out)); if (downloads.some((d) => d.state === "queued")) start(); return; }
         if (url.pathname === "/api/film" && film) return sendFilm(req, out);

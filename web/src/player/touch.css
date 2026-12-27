@@ -1,4 +1,4 @@
-/* The player in the apps for Android and iPhone. Fetched after player.css, and only there. */
+/* The player on a phone, in our apps and in a browser. Fetched after player.css, and only there. */
 
 .p { --pad: max(16px, var(--safe-left), var(--safe-right)); cursor: auto; }
 .p-top { padding-top: calc(8px + var(--safe-top)); }
@@ -18,6 +18,10 @@
 .p .p-hand .p-main { width: 68px; height: 68px; background: rgb(0 0 0 / 0.42); }
 .p .p-hand .p-main .i { width: 38px; height: 38px; }
 .p .p-hand .off { visibility: hidden; } /* the ring turns there */
+/* The browser wants one more touch before it plays with sound. */
+.p .p-start { width: 104px; height: 104px; padding: 0; border-radius: 50%; gap: 0; font-size: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2), 0 6px 30px rgb(0 0 0 / 0.5); }
+.p .p-start .i { width: 52px; height: 52px; margin-left: 4px; }
+.p:has(.p-start) .p-load { display: none; }
 .p-stage::after, .p-stage::before { transition-duration: var(--fast); }
 /* The picture is a little darker under them, also in the middle. */
 .p-box::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgb(0 0 0 / 0.28); opacity: 0; transition: opacity var(--fast) linear; }

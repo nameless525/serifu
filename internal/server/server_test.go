@@ -434,7 +434,7 @@ func TestLibraryAndMark(t *testing.T) {
 
 func TestExternal(t *testing.T) {
 	w := newWorld(t)
-	events := w.events.join()
+	events := w.events.join("")
 	if r := w.do("POST", "/api/external", `{"id":1,"ep":"1","mode":"sub","player":"mpv","pos":12}`); r.Code != 202 {
 		t.Fatal(r.Code, r.Body)
 	}
@@ -504,7 +504,7 @@ func TestEvents(t *testing.T) {
 
 func TestRunsBeforeThePageIsBuilt(t *testing.T) {
 	a, err := loadAssets(fstest.MapFS{".keep": {}})
-	if err != nil || !strings.Contains(string(a.before), "has not been built") || a.after == nil {
+	if err != nil || !strings.Contains(string(a.index.before), "has not been built") || a.index.after == nil {
 		t.Errorf("%v %+v", err, a)
 	}
 }

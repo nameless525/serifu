@@ -1,0 +1,8 @@
+.homescreen { max-width: min(460px, calc(100vw - 24px)); }
+.homescreen .why { color: var(--ink-2); outline: none; }
+.homescreen ol { display: grid; gap: 2px; }
+.homescreen li { display: flex; align-items: center; gap: 14px; min-height: 52px; }
+.homescreen li + li { border-top: 1px solid oklch(from var(--edge) l c h/.7); }
+.homescreen li .i { box-sizing: content-box; width: 22px; height: 22px; padding: 8px; border-radius: var(--r-ctl); background: var(--bg-over); }
+.homescreen .dot { fill: currentColor; stroke: none; }
+@media (max-width: 760px) { .homescreen { max-width: none; } }

@@ -96,8 +96,8 @@ import WebKit
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard !leaving else { return .terminateLater }
         leaving = true
-        runningDownloads { [self] n in
-            if n > 0, !ask(aboutDownloads: n) {
+        wouldStop { [self] n, watching in
+            if !watching.isEmpty && !ask(aboutPhones: watching) || n > 0 && !ask(aboutDownloads: n) {
                 leaving = false
                 NSApp.reply(toApplicationShouldTerminate: false)
                 return
@@ -118,20 +118,38 @@ import WebKit
 
     private var leaving = false
 
-    /// How many downloads would stop with us. None when the server isn't ours, or when the Mac itself shuts down.
-    private func runningDownloads(_ done: @escaping (Int) -> Void) {
+    /// How many downloads would stop with us, and which phones are watching. None when the server isn't ours, or when the Mac itself shuts down.
+    private func wouldStop(_ done: @escaping (Int, [String]) -> Void) {
         let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.typeCodeValue ?? 0
-        guard why == 0, !server.joined, let url = server.url else { return done(0) }
+        guard why == 0, !server.joined, let url = server.url else { return done(0, []) }
         struct Download: Decodable { var state: String }
-        var r = URLRequest(url: url.appendingPathComponent("api/downloads"))
-        r.timeoutInterval = 1
-        URLSession(configuration: .ephemeral).dataTask(with: r) { data, _, _ in
+        struct Watching: Decodable { var names: [String] }
+        // A second for each, whatever the server does.
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForResource = 1
+        let session = URLSession(configuration: c)
+        session.dataTask(with: url.appendingPathComponent("api/downloads")) { data, _, _ in
             let list = data.flatMap { try? JSONDecoder().decode([Download].self, from: $0) } ?? []
             let n = list.filter { ["queued", "finding", "downloading"].contains($0.state) }.count
-            // Not on the main queue, which would stand still for as long as the question is open.
-            RunLoop.main.perform(inModes: [.common, .modalPanel]) { done(n) }
-            CFRunLoopWakeUp(CFRunLoopGetMain())
+            session.dataTask(with: url.appendingPathComponent("api/phones/watching")) { data, _, _ in
+                let names = data.flatMap { try? JSONDecoder().decode(Watching.self, from: $0) }?.names ?? []
+                // Not on the main queue, which would stand still for as long as the question is open.
+                RunLoop.main.perform(inModes: [.common, .modalPanel]) { done(n, names) }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }.resume()
+            session.finishTasksAndInvalidate()
         }.resume()
+    }
+
+    private func ask(aboutPhones names: [String]) -> Bool {
+        let a = NSAlert()
+        let last = names.last ?? ""
+        a.messageText = names.count == 1 ? "\(last) is still watching." : "\(names.dropLast().joined(separator: ", ")) and \(last) are still watching."
+        a.informativeText = "If you quit now, it stops there too."
+        a.addButton(withTitle: "Quit")
+        a.addButton(withTitle: "Keep Serifu Open")
+        trace("message: \(a.messageText)")
+        return a.runModal() == .alertFirstButtonReturn
     }
 
     private func ask(aboutDownloads n: Int) -> Bool {

@@ -58,10 +58,11 @@ func newShelf(t *testing.T, film *downloads.Film, old func(dir string) string) *
 		os.WriteFile(list, []byte(old(w.dir)), 0o600)
 	}
 	w.Downloads = downloads.Open(list, saver{film}, func() string { return w.Store.Settings().DownloadDir })
-	w.Downloads.Notify(w.DownloadEvent)
+	q := w.Downloads
+	q.Notify(func(key string, d *model.Download) { w.DownloadEvent(key, d) }) // whichever server w has by then
 	ctx, stop := context.WithCancel(w.base)
 	ended := make(chan struct{})
-	go func() { w.Downloads.Start(ctx); close(ended) }()
+	go func() { q.Start(ctx); close(ended) }()
 	t.Cleanup(func() { stop(); <-ended })
 	return w
 }

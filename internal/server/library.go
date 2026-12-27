@@ -102,6 +102,11 @@ func (s *Server) putStill(w http.ResponseWriter, r *http.Request) error {
 	if err := s.checkEp(id, ep); err != nil {
 		return err
 	}
+	if guest(r) != nil { // a phone can't fill the disk with pictures of nothing
+		if t, ok := s.Store.Title(id); !ok || t.Eps[ep] == nil {
+			return model.Err("not_found", "That episode isn't in the library.", "")
+		}
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxStill))
 	if err != nil {
 		return model.BadRequest("That picture is too large.")
@@ -346,6 +351,12 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) error {
 	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 64<<10))
 	if err != nil {
 		return model.BadRequest("That request is too large.")
+	}
+	if g := guest(r); g != nil {
+		if err := s.putGuestSettings(g, body); err != nil {
+			return err
+		}
+		return reply(w, s.settings(r))
 	}
 	before := s.Store.Settings()
 	after, err := s.Store.Patch(body)

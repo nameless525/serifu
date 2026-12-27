@@ -117,6 +117,7 @@ type face interface {
 	Joined() bool
 	Viewers() int
 	Downloading() int
+	Watching() []string
 	Wait() error
 }
 
@@ -236,7 +237,7 @@ func tab(ctx context.Context, now func() face, w patience, open func(string) err
 			came, told, giveUp = true, nil, nil
 			enough()
 		}
-		if f.Viewers() > 0 || f.Downloading() > 0 {
+		if f.Viewers() > 0 || f.Downloading() > 0 || len(f.Watching()) > 0 {
 			last = time.Now()
 		}
 		if !came && told == nil && giveUp == nil && time.Since(began) >= w.arrival {

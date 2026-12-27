@@ -206,7 +206,8 @@ export function Dialog(props: { label: string; onClose: () => void; class?: stri
     onCleanup(() => { el.close(); if (before?.isConnected) before.focus({ preventScroll: true }); });
   });
   return (
-    <dialog ref={el} class={props.class} aria-label={props.label} onCancel={(e) => { e.preventDefault(); props.onClose(); }} onPointerDown={(e) => { if (e.target === el) props.onClose(); }}>
+    // A phone's back closes a sheet without asking when it is pressed twice.
+    <dialog ref={el} class={props.class} aria-label={props.label} onCancel={(e) => { e.preventDefault(); props.onClose(); }} onClose={() => { if (el.isConnected) props.onClose(); }} onPointerDown={(e) => { if (e.target === el) props.onClose(); }}>
       {props.children}
     </dialog>
   );

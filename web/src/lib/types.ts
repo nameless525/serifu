@@ -296,7 +296,27 @@ export interface Boot {
    * asks for a folder and answers { dir }, "" when nobody chose one.
    */
   window?: { folder: boolean };
+  /** Only for a page that came through the door for phones (spec, section 18): the computer it belongs to, and what that calls this phone. */
+  guest?: { computer: string; name: string };
 }
+
+/** GET /api/phones: who else may use this Serifu (spec, section 18). Only for this computer's own page. */
+export interface Phones {
+  on: boolean;
+  /** How a phone can reach this computer, best first. Empty without a network. */
+  ways: PhoneWay[];
+  phones: Phone[];
+  /** Why it is not open although it is on, written for the person. */
+  problem?: string;
+}
+export interface PhoneWay {
+  kind: "home" | "tailscale";
+  /** What to type into a phone's browser, "http://192.168.1.5:4650". */
+  url: string;
+}
+export interface Phone { id: string; name: string; added: number; seen: number; /** A page of it is open now. */ here: boolean }
+/** POST /api/phones/code. `qr` has a row of the code per string, "1" is dark; the quiet zone is not in it. */
+export interface PhoneCode { url: string; code: string; qr: string[]; until: number }
 
 /** GET /api/events (SSE, one JSON object per `data:` line). */
 export type ServerEvent =
@@ -307,7 +327,8 @@ export type ServerEvent =
   | { type: "resolve"; id: number; ep: string; mode: Mode; state: "running" | "ready" | "failed"; ms?: number }
   | { type: "has"; id: number; mode: Mode; eps: string[] }
   | { type: "external"; id: number; ep: string; player: PlayerId; state: "playing" | "paused" | "closed"; pos: number; dur: number }
-  | { type: "doctor"; doctor: Doctor };
+  | { type: "doctor"; doctor: Doctor }
+  | { type: "phones"; phones: Phones; joined?: string }; // only to this computer's own pages
 
 /** Every non-2xx body. `message` is written for the person watching, `hint` says what to do next. */
 export interface ApiError {

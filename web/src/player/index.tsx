@@ -1,5 +1,5 @@
 /** /watch/:id/:ep */
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, lazy, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { holdPlayer, inApp, kit, tell } from "../lib/app";
 import { back } from "../lib/router";
 import { api } from "../lib/api";
@@ -11,7 +11,6 @@ import { download, frameWithLines } from "./capture";
 import { createPlayer } from "./core";
 import { EndCard } from "./EndCard";
 import { AheadTenIcon, BackTenIcon, NextIcon, PauseIcon } from "./icons";
-import { Keys } from "./Keys";
 import { closeMenu, menuOpen } from "./Menu";
 import { toggleFullscreen, togglePip } from "./platform";
 import { SKIP_WORD, waitText } from "./rules";
@@ -21,14 +20,15 @@ import { startTips } from "./tips";
 import type { Sign } from "./touch";
 import "./player.css";
 
+const Keys = lazy(() => import("./Keys"));
 const OPEN = "serifu.script";
 const IDLE = 2500;
-
 
 export default function PlayerPage(props: { id: number; ep: string; mode?: Mode; t?: number; queue?: string }): JSX.Element {
   const p = createPlayer(props);
   let main!: HTMLElement;
   let stage!: HTMLDivElement;
+  let box!: HTMLDivElement;
   let bar!: HTMLDivElement;
   let tip!: HTMLDivElement;
 
@@ -194,8 +194,10 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
   // Firefox presses a focused button on key up, whatever happened on key down.
   const keyUp = (e: KeyboardEvent) => { if (e.key === " " && (e.target as Element).closest?.("button") && !(e.target as Element).matches(":focus-visible")) e.preventDefault(); };
 
+  // Solid builds this page in a document of its own, and an iPhone forgets that a video may play when it changes documents.
   onMount(() => {
     p.video.className = "p-video";
+    box.prepend(p.video);
     p.held.className = "p-held";
     // One the last page showed is here already, and has to be up before the move to this page is drawn.
     if (still0?.complete && still0.naturalWidth) { still0.style.transition = "none"; arrived(still0); }
@@ -228,7 +230,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
     onFocusIn: (e: FocusEvent) => { if ((e.target as Element).matches(":focus-visible")) wake(6000); },
   };
   const layer = {
-    p, get id() { return props.id; }, get ep() { return props.ep; }, get scriptOpen() { return script(); }, get full() { return hand?.wide() ?? full(); },
+    p, get id() { return props.id; }, get ep() { return props.ep; }, get scriptOpen() { return script(); }, get full() { return hand?.wide?.() ?? full(); },
     do: { leave, full: goFull, pip: goPip, capture: () => void capture(), keys: () => setKeys(true), script: toggleScript, busy: setBusy },
   };
   /** Something was playing, and now there is nothing to see for a while. */
@@ -247,8 +249,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
       onPointerLeave={(e) => { if (p.playing() && e.pointerType !== "touch") arm(400); }}
     >
       <div class="p-stage" ref={stage} onClick={click} onDblClick={(e) => { if (!onText(e)) { setSign(undefined); goFull(); } }} onPointerDown={hand?.down ?? tapDown} onPointerUp={hand?.up ?? tapUp}>
-        <div class="p-box" data-morph={`still:${props.id}`}>
-          {p.video}
+        <div class="p-box" ref={box} data-morph={`still:${props.id}`}>
           <div class="p-hold" classList={{ on: p.holding() }}>{p.held}</div>
           <Show when={!p.shown() && still()}>
             {(s) => <img class="p-still" classList={{ on: stillIn() === s(), late: p.holding() }} src={s()} alt="" onLoad={(e) => arrived(e.currentTarget)} ref={(el) => { still0 = el; }} />}

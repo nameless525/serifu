@@ -12,22 +12,37 @@ import (
 // hub fans events out to every open page.
 type hub struct {
 	mu   sync.Mutex
-	subs map[chan []byte]bool
+	subs map[chan []byte]string // the phone that the page is on, "" for this computer
 }
 
-func newHub() *hub { return &hub{subs: map[chan []byte]bool{}} }
+func newHub() *hub { return &hub{subs: map[chan []byte]string{}} }
 
-func (h *hub) send(v any) {
+// send tells this computer's pages own, and the phones theirs. nil is not sent.
+func (h *hub) send(own, theirs any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.subs) == 0 {
+	pack := func(v any) (data []byte) {
+		if v != nil {
+			data, _ = json.Marshal(v)
+		}
 		return
 	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return
+	var here, away []byte
+	for _, id := range h.subs {
+		if id == "" && here == nil {
+			here = pack(own)
+		} else if id != "" && away == nil {
+			away = pack(theirs)
+		}
 	}
-	for ch := range h.subs {
+	for ch, id := range h.subs {
+		data := here
+		if id != "" {
+			data = away
+		}
+		if data == nil {
+			continue
+		}
 		select {
 		case ch <- data:
 		default: // a page this far behind is asleep; it will reconnect and refetch
@@ -37,12 +52,25 @@ func (h *hub) send(v any) {
 	}
 }
 
-func (h *hub) join() chan []byte {
+func (h *hub) join(phone string) chan []byte {
 	ch := make(chan []byte, 64)
 	h.mu.Lock()
-	h.subs[ch] = true
+	h.subs[ch] = phone
 	h.mu.Unlock()
 	return ch
+}
+
+// guests are the phones that have a page open.
+func (h *hub) guests() map[string]bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := map[string]bool{}
+	for _, id := range h.subs {
+		if id != "" {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 func (h *hub) leave(ch chan []byte) {
@@ -51,11 +79,16 @@ func (h *hub) leave(ch chan []byte) {
 	h.mu.Unlock()
 }
 
-// Viewers is how many pages are listening.
-func (s *Server) Viewers() int {
+// Viewers is how many pages of this computer are listening.
+func (s *Server) Viewers() (n int) {
 	s.events.mu.Lock()
 	defer s.events.mu.Unlock()
-	return len(s.events.subs)
+	for _, phone := range s.events.subs {
+		if phone == "" {
+			n++
+		}
+	}
+	return n
 }
 
 // eventPatience is how long a page may take to accept an event before it is let go.
@@ -67,8 +100,20 @@ func (s *Server) getEvents(w http.ResponseWriter, r *http.Request) error {
 	h.Set("Cache-Control", "no-store")
 	h.Set("Connection", "close") // the write deadline below must not outlive the stream
 	rc := http.NewResponseController(w)
-	ch := s.events.join()
-	defer s.events.leave(ch)
+	phone := ""
+	if g := guest(r); g != nil {
+		phone = g.ID
+	}
+	ch := s.events.join(phone)
+	defer func() {
+		s.events.leave(ch)
+		if phone != "" {
+			go s.PhonesEvent("")
+		}
+	}()
+	if phone != "" {
+		go s.PhonesEvent("")
+	}
 	soon := func() { _ = rc.SetWriteDeadline(time.Now().Add(eventPatience)) }
 	soon()
 	w.Write([]byte("retry: 2000\n\n"))
@@ -126,20 +171,23 @@ type externalEvent struct {
 // DownloadEvent tells the page about one download; a nil item means it is gone.
 func (s *Server) DownloadEvent(key string, d *model.Download) {
 	if d == nil {
-		s.events.send(map[string]any{"type": "download-gone", "key": key})
+		s.toAll(map[string]any{"type": "download-gone", "key": key})
 		return
 	}
-	s.events.send(map[string]any{"type": "download", "item": d})
+	s.events.send(map[string]any{"type": "download", "item": d}, map[string]any{"type": "download", "item": downloadForPhone(*d)})
 	if d.State == "done" {
 		s.running.Go(func() { s.readDownload(key) }) // the queue is locked until we return
 	}
 }
 
 func (s *Server) DoctorEvent(d model.Doctor) {
-	s.events.send(map[string]any{"type": "doctor", "doctor": d})
+	s.events.send(map[string]any{"type": "doctor", "doctor": d}, map[string]any{"type": "doctor", "doctor": doctorForPhone(d)})
 }
 
-func (s *Server) libraryChanged() { s.events.send(map[string]string{"type": "library"}) }
+func (s *Server) libraryChanged() { s.toAll(map[string]string{"type": "library"}) }
+
+// toAll is for what names nothing on this computer.
+func (s *Server) toAll(v any) { s.events.send(v, v) }
 
 // homeChanged sends a fresh home page, once for a burst of changes.
 func (s *Server) homeChanged() {
@@ -153,7 +201,7 @@ func (s *Server) homeChanged() {
 		s.homeSoon = nil
 		s.mu.Unlock()
 		if h := s.cachedHome(); h != nil {
-			s.events.send(map[string]any{"type": "home", "home": h})
+			s.toAll(map[string]any{"type": "home", "home": h})
 		}
 	})
 }

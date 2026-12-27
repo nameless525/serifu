@@ -308,6 +308,9 @@ func (a *app) mayClose() bool {
 	if a.server == nil {
 		return true
 	}
+	if names := a.server.Watching(); len(names) > 0 && a.ask(stillWatching(names), "If you close Serifu now, it stops there too.", 1, "Close Serifu", "Keep it open") != 0 {
+		return false
+	}
 	n := a.server.Downloading()
 	if n == 0 {
 		return true
@@ -317,6 +320,14 @@ func (a *app) mayClose() bool {
 		title, words = fmt.Sprintf("%d episodes are still downloading.", n), "If you close Serifu now, they go on the next time you open it."
 	}
 	return a.ask(title, words, 1, "Close Serifu", "Keep downloading") == 0
+}
+
+// stillWatching says which phones are.
+func stillWatching(names []string) string {
+	if len(names) == 1 {
+		return names[0] + " is still watching."
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1] + " are still watching."
 }
 
 // end is for when Windows shuts down. The process may be gone as soon as this returns, so everything

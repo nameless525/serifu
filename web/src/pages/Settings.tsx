@@ -1,15 +1,17 @@
-import { createEffect, createSignal, For, lazy, on as follow, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, For, lazy, on as follow, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { openShortcuts } from "../App";
 import { api, asFailure } from "../lib/api";
 import { inApp, tell } from "../lib/app";
 import { homeQ } from "../lib/data";
+import { onHome } from "../lib/home";
 import { now } from "../lib/layout";
-import { FOLDERS, local, phone } from "../lib/platform";
+import { letPhones, loadPhones, phones, removePhone } from "../lib/phones";
+import { desk, guest, local, os, phone, SELF } from "../lib/platform";
 import { useRoute } from "../lib/router";
 import { resumePicture } from "../lib/spoilers";
 import { adoptSettings, boot, demo, doctor, flushSettings, on, setDoctor, setRoom, setSettings, settings, toast, version } from "../lib/state";
-import { ago, size } from "../lib/time";
-import type { DownloadSpace, Settings as All, Tool } from "../lib/types";
+import { ago, agoIn, size } from "../lib/time";
+import type { DownloadSpace, Phone, Settings as All, Tool } from "../lib/types";
 import { Pick } from "../ui/bits";
 import { copy } from "../ui/copy";
 import { CheckIcon } from "../ui/icons";
@@ -17,8 +19,13 @@ import Say from "../ui/Say";
 import "./settings.css";
 
 const PARTS: [id: string, name: string][] = [
-  ["playback", "Playback"], ["subtitles", "Subtitles"], ["spoilers", "Spoilers"], ["downloads", "Downloads"], ["appearance", "Appearance"], ["tools", "ani-cli and tools"], ["data", "Your data"], ["about", "About"],
+  ["playback", "Playback"], ["subtitles", "Subtitles"], ["spoilers", "Spoilers"], ["downloads", "Downloads"], ["phones", "Your phone"], ["appearance", "Appearance"], ["tools", "ani-cli and tools"], ["data", "Your data"], ["about", "About"],
 ];
+/** Not everybody has all of them: a guest has no tools here, and only some computers let phones in. */
+const parts = createRoot(() => createMemo(() => PARTS.filter(([id]) => (id === "tools" ? !guest : id !== "phones" || guest || phones()))));
+void loadPhones(); // with this page's code, long before it is opened
+const AddPhone = lazy(() => import("../ui/AddPhone"));
+const HomeScreen = lazy(() => import("../ui/HomeScreen"));
 const Licences = lazy(() => import("../ui/Licences"));
 const wideQ = matchMedia("(min-width: 1001px)");
 const [wide, setWide] = createSignal(wideQ.matches);
@@ -43,7 +50,7 @@ export default function Settings() {
             <Row name="Picture quality" hint="Automatic follows your connection.">
               <Choice label="Picture" value={s().quality} options={[["auto", "Automatic"], ["best", "Best there is"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["worst", "Smallest"]]} pick={(quality) => setSettings({ quality })} />
             </Row>
-            <Show when={!phone}><Row name="Play in" hint="Where an episode opens when you press play."><Pick class="btn small" label="Play in" value={s().player} options={players()} onPick={(v) => setSettings({ player: v as All["player"] })}>{players().find((p) => p.value === s().player)?.label ?? s().player}</Pick></Row></Show>
+            <Show when={desk}><Row name="Play in" hint="Where an episode opens when you press play."><Pick class="btn small" label="Play in" value={s().player} options={players()} onPick={(v) => setSettings({ player: v as All["player"] })}>{players().find((p) => p.value === s().player)?.label ?? s().player}</Pick></Row></Show>
             <Row name="Speed"><Slide label="Speed" min={0.5} max={3} step={0.05} value={s().speed} text={`${+s().speed.toFixed(2)}×`} set={(speed) => setSettings({ speed })} /></Row>
             <Flip name="Play the next episode by itself" hint="It starts after ten seconds, and you can stop it." on={s().autoNext} set={(autoNext) => setSettings({ autoNext })} />
             <Row name="Skip by itself" hint="What is off here gets a skip button instead." wide>
@@ -52,7 +59,7 @@ export default function Settings() {
               </div>
             </Row>
             <Flip name="Night audio" hint="Keeps speech clear and loud scenes quiet." on={s().nightAudio} set={(nightAudio) => setSettings({ nightAudio })} />
-            <Flip name="Get the next episode ready" hint="ani-cli looks for it early, so it starts at once." on={s().prefetch} set={(prefetch) => setSettings({ prefetch })} />
+            <Show when={!guest}><Flip name="Get the next episode ready" hint="ani-cli looks for it early, so it starts at once." on={s().prefetch} set={(prefetch) => setSettings({ prefetch })} /></Show>
           </Group>
 
           <Group id="subtitles" beside={<Preview />}>
@@ -71,21 +78,22 @@ export default function Settings() {
           </Group>
 
           <Downloads />
+          <Show when={guest} fallback={<Show when={phones()}><Phones /></Show>}><Computer /></Show>
 
           <Group id="appearance">
-            <Row name="Theme"><Seg label="Theme" value={s().theme} options={[["system", local("Same as this computer")], ["dark", "Dark"], ["light", "Light"]]} pick={(theme) => setSettings({ theme })} /></Row>
+            <Row name="Theme"><Seg label="Theme" value={s().theme} options={[["system", `Same as this ${SELF}`], ["dark", "Dark"], ["light", "Light"]]} pick={(theme) => setSettings({ theme })} /></Row>
             <Row name="Titles" hint="Romaji is the Japanese name in Latin letters."><Seg label="Titles" value={s().titleLang} options={[["english", "English"], ["romaji", "Romaji"]]} pick={(titleLang) => setSettings({ titleLang })} /></Row>
           </Group>
 
-          <Tools />
+          <Show when={!guest}><Tools /></Show>
 
           <Group id="data">
-            <Show when={!phone}><Flip name="Share history with ani-cli" hint="Episodes you finish here show up in ani-cli’s own history, and the other way round." on={s().syncHistory} set={(syncHistory) => setSettings({ syncHistory })} /></Show>
+            <Show when={desk}><Flip name="Share history with ani-cli" hint="Episodes you finish here show up in ani-cli’s own history, and the other way round." on={s().syncHistory} set={(syncHistory) => setSettings({ syncHistory })} /></Show>
             <Row name="Your AniList" hint="Copies in the lists of any public profile."><a class="btn small" href="/library?import">Import from AniList</a></Row>
           </Group>
 
           <Group id="about">
-            <Row name={`Serifu${version() ? ` ${version()}` : ""}`} hint={`A place to watch with ani-cli.${demo() ? " It is showing the demo library now." : ""}`}><Show when={!phone} fallback={<button class="btn small" onClick={() => setLicences(true)}>Licences</button>}><button class="btn small" onClick={openShortcuts}>Keyboard shortcuts</button></Show></Row>
+            <Row name={`Serifu${version() ? ` ${version()}` : ""}`} hint={`A place to watch with ani-cli.${demo() ? " It is showing the demo library now." : ""}`}><Show when={!phone} fallback={<Show when={inApp}><button class="btn small" onClick={() => setLicences(true)}>Licences</button></Show>}><button class="btn small" onClick={openShortcuts}>Keyboard shortcuts</button></Show></Row>
             <p class="fine">Everything Serifu knows about you is in plain files on {local("this computer")}, and none of it is sent anywhere. Facts about shows come from AniList, episode names from ani.zip, and the times of openings and endings from AniSkip. What you search for is looked up here first, and the words go to AniList for covers, people and new shows.</p>
             <p class="fine">Search knows its titles from the <a class="text" href="https://github.com/manami-project/anime-offline-database" target="_blank" rel="noreferrer">anime-offline-database</a>, under the Open Database License. The shorter list made from it, titles.txt, comes with Serifu and is yours to use as well.</p>
           </Group>
@@ -105,25 +113,30 @@ function Contents(props: { route: ReturnType<typeof useRoute> }) {
   let held = false;
   const goTo = (id: string) => {
     const el = document.getElementById(id);
-    if (!el || !PARTS.some(([p]) => p === id)) return;
+    if (!el || !parts().some(([p]) => p === id)) return;
     held = true;
     setAt(id);
     el.scrollIntoView();
   };
   // Also when something else on the page leads here: /settings#tools from a message.
   // Or to one setting, /settings#subtitles/Size from the search window: that row comes into the middle and is marked.
-  createEffect(follow(props.route, () => {
+  let went: unknown;
+  createEffect(follow([props.route, parts], ([r, l]) => {
     const [id, row] = location.hash.slice(1).split("/");
-    if (id) requestAnimationFrame(() => { goTo(id); if (row) showRow(id, decodeURIComponent(row)); });
+    // The part for phones may only come now, and then this runs once more.
+    if (!id || went === r || !l.some(([p]) => p === id)) return;
+    went = r;
+    requestAnimationFrame(() => { goTo(id); if (row) showRow(id, decodeURIComponent(row)); });
   }));
   onMount(() => {
     const seen = new Set<string>();
     const io = new IntersectionObserver((es) => {
       for (const e of es) if (e.isIntersecting) seen.add(e.target.id); else seen.delete(e.target.id);
-      const first = PARTS.find(([p]) => seen.has(p));
+      const first = parts().find(([p]) => seen.has(p));
       if (first && !held) setAt(first[0]);
     }, { rootMargin: "-120px 0px -55% 0px" });
-    for (const [p] of PARTS) io.observe(document.getElementById(p)!);
+    // One of them can come later. Looking twice at the same changes nothing.
+    createEffect(() => { for (const [p] of parts()) io.observe(document.getElementById(p)!); });
     const free = () => { held = false; };
     const opt = { passive: true };
     for (const n of ["wheel", "touchmove", "keydown"]) addEventListener(n, free, opt);
@@ -132,7 +145,7 @@ function Contents(props: { route: ReturnType<typeof useRoute> }) {
   createEffect(() => { const t = nav.querySelector<HTMLElement>(`[href="#${at()}"]`); if (t && !wide()) nav.scrollTo({ left: t.offsetLeft - (nav.clientWidth - t.offsetWidth) / 2 }); });
   return (
     <nav ref={nav} class="contents" classList={{ tabs: !wide() }} aria-label="Sections">
-      <For each={PARTS}>{([id, name]) => <a href={`#${id}`} data-nav aria-current={at() === id ? "true" : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); history.replaceState(history.state, "", `#${id}`); goTo(id); }}>{name}</a>}</For>
+      <For each={parts()}>{([id]) => <a href={`#${id}`} data-nav aria-current={at() === id ? "true" : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); history.replaceState(history.state, "", `#${id}`); goTo(id); }}>{nameOfPart(id)}</a>}</For>
     </nav>
   );
 }
@@ -158,10 +171,11 @@ function showRow(part: string, name: string) {
 }
 
 /* ---------- parts ---------- */
+const nameOfPart = (id: string) => (guest && id === "phones" ? "Your computer" : PARTS.find(([p]) => p === id)![1]);
 function Group(props: { id: string; beside?: JSX.Element; children: JSX.Element }) {
   return (
     <section class="group" classList={{ two: props.id === "subtitles" }} id={props.id} aria-labelledby={`${props.id}-h`}>
-      <h2 id={`${props.id}-h`}>{PARTS.find(([p]) => p === props.id)![1]}</h2>
+      <h2 id={`${props.id}-h`}>{nameOfPart(props.id)}</h2>
       <div class="panel">{props.beside}<div class="rows">{props.children}</div></div>
     </section>
   );
@@ -244,14 +258,66 @@ function Downloads() {
       <Row name="Quality" hint="What one press on a download button takes. Smaller files arrive sooner.">
         <Choice label="Download quality" value={settings().downloadQuality ?? "best"} options={[["best", "Best there is"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]]} pick={(downloadQuality) => setSettings({ downloadQuality })} />
       </Row>
-      <Show when={!phone}>
+      <Show when={desk}>
         <Show when={boot?.window ? boot.window.folder : inApp} fallback={<Row name="Folder" hint="Where new downloads go." wide><Path label="Download folder" value={settings().downloadDir} placeholder={dir()} save={save} /></Row>}>
           <Row name="Folder" hint={dir()}><button class="btn small" onClick={() => void ask()}>Choose…</button></Row>
         </Show>
       </Show>
       <Row name="On this computer" hint={space() ? `${space()!.used ? size(space()!.used) : "Nothing"} downloaded, ${size(space()!.free)} free` : undefined}>
-        <a class="btn small" href="/downloads">See downloads</a><Show when={FOLDERS}><button class="btn small" onClick={() => void api.openDownloads().catch((e) => toast(told(e)))}>{phone ? "Show in Files" : "Open folder"}</button></Show>
+        <a class="btn small" href="/downloads">See downloads</a><Show when={!guest && os !== "android"}><button class="btn small" onClick={() => void api.openDownloads().catch((e) => toast(told(e)))}>{phone ? "Show in Files" : "Open folder"}</button></Show>
       </Row>
+    </Group>
+  );
+}
+
+/* ---------- phones, on their computer's page ---------- */
+/** Who may come in from the same network, and the door for them (spec, section 18). */
+function Phones() {
+  onMount(() => void loadPhones());
+  const p = () => phones()!;
+  const [busy, setBusy] = createSignal(false);
+  const [adding, setAdding] = createSignal(false);
+  const [asked, setAsked] = createSignal("");
+  const act = async (f: () => Promise<unknown>) => { setBusy(true); try { await f(); } catch (e) { toast(told(e)); void loadPhones(); } setBusy(false); };
+  const seen = (x: Phone) => (x.here ? "Here now" : x.seen ? `Last here ${agoIn(x.seen, now())}` : `Added ${agoIn(x.added, now())}`);
+  const One = (o: { x: Phone }) => {
+    let keep!: HTMLButtonElement;
+    let out!: HTMLButtonElement;
+    const ask = (id: string) => { setAsked(id); (id ? keep : out).focus(); };
+    return (
+      <div class="set phone">
+        <span class="words"><span class="name">{o.x.name}</span><span class="hint" classList={{ here: o.x.here && asked() !== o.x.id }}>{asked() === o.x.id ? "It can’t come in any more until you add it again." : seen(o.x)}</span></span>
+        <div class="ctrl">
+          <Show when={asked() === o.x.id} fallback={<button ref={out} class="btn small" aria-label={`Remove ${o.x.name}`} onClick={() => ask(o.x.id)}>Remove</button>}>
+            <button ref={keep} class="btn small" onClick={() => ask("")}>Keep</button>
+            <button class="btn small bad" disabled={busy()} onClick={() => void act(() => removePhone(o.x.id))}>Remove it</button>
+          </Show>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <Group id="phones">
+      <Flip name="Watch on your phone" hint={local("With nothing to install. It works while Serifu is open on this computer and the phone is on the same Wi-Fi.")} on={p().on} set={(on) => void act(() => letPhones(on))} />
+      <Show when={p().on}>
+        <Show when={p().problem}>{(x) => <p class="fine trouble" role="alert">{x()}</p>}</Show>
+        <Show when={p().ways.length} fallback={<Show when={!p().problem && !busy()}><p class="fine trouble" role="status">This computer isn’t on a network right now, so no phone can reach it.</p></Show>}>
+          <Row name="Add a phone" hint="Scan a code with its camera, and it is in."><button class={p().phones.length ? "btn small" : "go small plain"} onClick={() => setAdding(true)}>Show the code</button></Row>
+        </Show>
+        <For each={p().phones.map((x) => x.id)}>{(id) => <Show when={p().phones.find((x) => x.id === id)}>{(x) => <One x={x()} />}</Show>}</For>
+      </Show>
+      <Show when={adding()}><AddPhone onClose={() => setAdding(false)} /></Show>
+    </Group>
+  );
+}
+/** The same place on a guest's page: whose page it is. */
+function Computer() {
+  const [help, setHelp] = createSignal(false);
+  return (
+    <Group id="phones">
+      <div class="set"><Words name={boot?.guest?.computer || "Your computer"} hint={`What you watch here comes from there. It has to be awake with Serifu open.${boot?.guest?.name ? ` It knows this ${SELF} as “${boot.guest.name}”.` : ""}`} /></div>
+      <Show when={phone && !onHome()}><Row name="Put Serifu on the Home Screen" hint="Then one press on its icon opens it."><button class="btn small" onClick={() => setHelp(true)}>Show how</button></Row></Show>
+      <Show when={help()}><HomeScreen onClose={() => setHelp(false)} /></Show>
     </Group>
   );
 }

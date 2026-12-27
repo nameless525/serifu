@@ -4,7 +4,7 @@ import { chainQ, libraryChanged, mediaQ, seen } from "../lib/data";
 import { going } from "../lib/downloads";
 import { columns, now } from "../lib/layout";
 import { keepReady, openIn as openElsewhere } from "../lib/handoff";
-import { phone } from "../lib/platform";
+import { desk } from "../lib/platform";
 import { navigate, useRoute } from "../lib/router";
 import { doctor, nameOf, needAniCli, setRoom, settings, sideName, toast } from "../lib/state";
 import { chainLabel, covers, episodeLabel, stageOf, visible } from "../lib/spoilers";
@@ -112,7 +112,7 @@ function Page(props: { m: Media }) {
   const rate = (score: number) => setEntry(m().entry ? { score } : { score, status: over() ? "completed" : m().progress.length ? "watching" : "planned" });
   const score = () => Math.round((m().entry?.score ?? 0) / 10);
 
-  const players = createMemo(() => (phone ? [] : doctor()?.tools ?? []).filter((t) => t.found && ["mpv", "iina", "vlc", "syncplay"].includes(t.id)).sort((a, b) => Number(b.id === settings().player) - Number(a.id === settings().player)).map((t) => ({ id: t.id as PlayerId, name: t.name })));
+  const players = createMemo(() => (desk ? doctor()?.tools ?? [] : []).filter((t) => t.found && ["mpv", "iina", "vlc", "syncplay"].includes(t.id)).sort((a, b) => Number(b.id === settings().player) - Number(a.id === settings().player)).map((t) => ({ id: t.id as PlayerId, name: t.name })));
   const openIn = (player: PlayerId, ep = start()) => openElsewhere(player, m().id, ep, mode());
   const [sheet, setSheet] = createSignal<{ from?: string }>();
   const ask = (from?: string) => { if (!needAniCli()) setSheet({ from }); };

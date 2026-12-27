@@ -3,8 +3,8 @@
  * that moves with the picture listens to `clock` and writes to the page itself.
  */
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
-import { inApp } from "../lib/app";
-import { phone, REVEAL } from "../lib/platform";
+import { inApp, kit } from "../lib/app";
+import { desk, guest, phone, REVEAL } from "../lib/platform";
 import { api, asFailure, isAbort, type ApiFailure, ApiFailure as Failure } from "../lib/api";
 import { activeAt, clock as clockText, indexCues, lastStarted, nextLine, prevLine, speakingAt, turnAfter, turnsOf } from "../lib/cues";
 import { homeQ, libraryChanged, mediaQ, usualMode } from "../lib/data";
@@ -14,7 +14,7 @@ import { leftOff, takeFrame } from "../lib/leftoff";
 import { makeReady } from "../lib/ready";
 import { navigate } from "../lib/router";
 import { furthest, linesReached, resumePicture, resumeTitle, shows, stageOf, visible, type Stage } from "../lib/spoilers";
-import { doctor, dropToast, nameOf, on as onServer, setRoom, setSettings, settings, toasts } from "../lib/state";
+import { connected, doctor, dropToast, nameOf, on as onServer, setRoom, setSettings, settings, toasts } from "../lib/state";
 import type { Cue, CueTrack, Episode, Media, Mode, PlayerId, ProgressReport, RibbonData, Server, Session, Skip } from "../lib/types";
 import { LOUDEST, Sound, webkit } from "./audio";
 import { stillOf } from "./capture";
@@ -49,7 +49,8 @@ export function createPlayer(props: PlayerProps) {
   void loadHls().catch(() => {});
 
   /* ---------- the element, one for as long as the page is open ---------- */
-  const video = document.createElement("video");
+  const video = kit.video ?? document.createElement("video");
+  video.muted = false;
   video.playsInline = true;
   video.preload = "auto";
   video.disableRemotePlayback = false;
@@ -297,7 +298,7 @@ export function createPlayer(props: PlayerProps) {
     const bad = untrack(server);
     const s = untrack(session);
     if (!bad || !s) return;
-    if (why === "unsupported") return fail(new Failure("unknown", "This video can’t be played here.", phone ? undefined : inApp ? "Open it in another player." : "Open it in another player, or use a newer browser."));
+    if (why === "unsupported") return fail(new Failure("unknown", "This video can’t be played here.", phone ? undefined : inApp ? "Open it in another player." : guest ? "A newer browser may play it." : "Open it in another player, or use a newer browser."));
     if (why !== "gone") {
       failed.add(bad.name);
       const next = nextServer(s.servers, failed);
@@ -306,7 +307,7 @@ export function createPlayer(props: PlayerProps) {
         return start(next);
       }
     }
-    if (askedAgain) return fail(new Failure("no_sources", "None of the servers would play this episode.", `They may be busy. Try again${phone ? "" : ", or open it in another player"}.`));
+    if (askedAgain) return fail(new Failure("no_sources", "None of the servers would play this episode.", `They may be busy. Try again${!desk ? "" : ", or open it in another player"}.`));
     askedAgain = true;
     hold();
     if (why !== "gone") say("No server answered. Looking for new ones.", undefined, 5000);
@@ -321,6 +322,9 @@ export function createPlayer(props: PlayerProps) {
 
   // ani-cli has just been installed: carry on by itself.
   createEffect(on(doctor, (d) => { if (d?.ready && untrack(phase) === "error" && untrack(failure)?.code === "no_ani_cli") void open(); }, { defer: true }));
+
+  // The computer answers again: the same.
+  createEffect(on(connected, (c) => { if (c && untrack(phase) === "error" && untrack(failure)?.code === "offline") void open(); }, { defer: true }));
 
   /** A different episode: put the old one away, then show what is known about the new one. */
   function enter() {
@@ -524,6 +528,8 @@ export function createPlayer(props: PlayerProps) {
   const slow = () => { if (!stallTimer) stallTimer = window.setTimeout(() => setStalled(true), 500); };
   const listeners: [string, () => void][] = [
     ["loadeddata", ready], ["seeked", ready], ["canplay", ready],
+    // An iPhone's browser may fetch no picture before it is asked to play. Then the answer is one, or the Play button.
+    ["loadedmetadata", () => { const mine = turn; if (kit.video) setTimeout(() => { if (mine === turn && wantPlay && untrack(phase) === "opening") begin(); }, 600); }],
     ["durationchange", onLength], ["progress", onBuffer], ["seeked", onBuffer],
     ["play", () => { setPlaying(true); setBlocked(false); awake.set(true); sound.wake(); mediaPosition(video); }],
     ["playing", moving],
@@ -563,12 +569,11 @@ export function createPlayer(props: PlayerProps) {
   /* ---------- controls ---------- */
   function play() {
     wantPlay = true;
-    if (untrack(phase) !== "ready") return;
+    if (untrack(phase) !== "ready" && !untrack(blocked)) return;
     if (video.ended) { endless = false; cardFrom = -1; }
-    video.play().catch((e: DOMException) => {
-      if (e.name === "NotAllowedError") { wantPlay = false; setBlocked(true); }
-    });
+    begin();
   }
+  const begin = () => void video.play().catch((e: DOMException) => { if (e.name === "NotAllowedError") { wantPlay = false; setBlocked(true); } });
   function pause() { wantPlay = false; video.pause(); }
   const toggle = () => (video.paused ? play() : pause());
 
@@ -703,7 +708,7 @@ export function createPlayer(props: PlayerProps) {
   function download() {
     const d = untrack(file);
     const t = untrack(names);
-    if (d && isHere(d)) return say("This episode is downloaded.", { label: phone ? REVEAL : "Show the file", run: () => void reveal(d) });
+    if (d && isHere(d)) return say("This episode is downloaded.", { label: desk ? "Show the file" : REVEAL, run: () => void reveal(d) });
     if (d && isGoing(d)) return say(`This episode is on its way. ${progressText(d)}.`);
     if (d?.state === "failed") { void tryAgain(d); return say("Trying the download again."); }
     if (t) void queueUp({ id: props.id, title: t }, [props.ep], untrack(mode));
@@ -764,7 +769,7 @@ export function createPlayer(props: PlayerProps) {
     putAway();
     ctl.abort();
     turn++;
-    engine.unload();
+    engine.close();
     clock.stop();
     sound.close();
     awake.close();

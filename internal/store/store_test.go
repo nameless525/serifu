@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -359,4 +360,18 @@ func TestHistoryPath(t *testing.T) {
 	look("XDG_STATE_HOME", state, "ani-cli", "ani-hsts")
 	t.Setenv("ANI_CLI_HIST_DIR", own)
 	look("ANI_CLI_HIST_DIR", own, "ani-hsts")
+}
+
+// Episodes that don't exist can't grow the library for ever.
+func TestNoEndOfEpisodes(t *testing.T) {
+	s := open(t, t.TempDir())
+	show := model.Show{Card: model.Card{ID: 1}}
+	for n := 1; n <= maxEps+5; n++ {
+		s.Report(show, model.ProgressReport{ID: 1, Ep: strconv.Itoa(n), Pos: 10, Dur: 100}, nil)
+	}
+	s.Mark(show, []string{"9001"}, true, "")
+	s.Report(show, model.ProgressReport{ID: 1, Ep: "7", Pos: 50, Dur: 100}, nil)
+	if x, _ := s.Title(1); len(x.Eps) != maxEps || x.Eps["7"].Pos != 50 {
+		t.Errorf("%d episodes, %+v", len(x.Eps), x.Eps["7"])
+	}
 }

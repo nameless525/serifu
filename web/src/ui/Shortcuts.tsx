@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 import { cmdK } from "../App";
-import { alone, MENU_KEYS } from "../lib/app";
+import { alone } from "../lib/app";
+import { MENU_KEYS } from "../lib/menukeys";
 import { cmd, os } from "../lib/platform";
 import { Dialog, SheetHead } from "./bits";
 import "./palette.css";

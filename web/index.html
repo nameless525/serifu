@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#111110">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Serifu">
+<!-- The other styles write white over the page, which nobody could read in the light theme. This one has a bar of its own. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Serifu</title>
 <link rel="preload" href="/fonts/encode-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -15,12 +21,20 @@
 <div id="app"></div>
 <script id="boot" type="application/json">null</script>
 <script>
-/* Theme, room colour and which phone app this is in before the first paint, so nothing flashes. */
-(function(d,b,t,c){try{b=JSON.parse(document.getElementById("boot").textContent)}catch(e){}
+/* Theme, room colour and which phone this is on, in our app or in its browser, before the first paint, so nothing flashes. */
+(function(d,b,t,c,n,g,h){try{b=JSON.parse(document.getElementById("boot").textContent)}catch(e){}
 t=b?b.settings.theme:localStorage.getItem("serifu.theme")||"system";
 if(t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches))d.dataset.theme="light";
 c=b&&b.home&&location.pathname==="/"&&b.home.resume[0]&&b.home.resume[0].card.color;
-if(b&&b.app)d.dataset.app=b.app;else if(!/Mac|iP/.test(navigator.platform))d.dataset.bars="";
+n=navigator;g=b&&b.guest;
+/* An iPad says it is a Mac, and a big Android tablet that it is a Linux computer. */
+h=b&&b.app||(g&&(/Android/.test(n.userAgent)||(/Linux/.test(n.platform)&&n.maxTouchPoints>1&&matchMedia("(pointer: coarse)").matches))?"android":g&&(/iP/.test(n.userAgent)||(/Mac/.test(n.platform)&&n.maxTouchPoints>1))?"ios":"");
+if(b&&b.app)d.dataset.app=b.app;
+if(g)d.dataset.guest="";
+if(h)d.dataset.phone=h;else if(!/Mac|iP/.test(n.platform))d.dataset.bars="";
+if(g&&h){if(d.dataset.theme)document.querySelector("[name=theme-color]").content="#f7f6f5";
+/* Chrome says early that it can install a page, and only once. */
+addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.serifuInstall=e;dispatchEvent(new Event("serifu:install"))})}
 if(c){d.style.setProperty("--hue",c.hue);d.style.setProperty("--tint",c.tint)}
 /* Where Android's own bars and the camera lie on the page: "24 0 48 0", from the top round to the left. */
 function edges(e){["top","right","bottom","left"].forEach(function(k,i){d.style.setProperty("--safe-"+k,(+e.split(" ")[i]||0)+"px")})}

@@ -15,15 +15,18 @@ export interface Setting {
   /** Other words for it, between commas. */
   words: string;
   key?: Key;
-  /** Not on phones, which have no other programs, folders or keys. */
-  desk?: boolean;
+  /** Not on every page: only on the computer's own, not on a guest's, or only on a guest's phone while Serifu isn't on its Home Screen. */
+  only?: "desk" | "own" | "home";
   /** What it is set to, in the words of the page. */
   say?: (v: Value) => string;
 }
 type Line = [row: string, name: string, words: string, key?: Key, say?: Setting["say"] | Record<string, string>];
 
-/** What Settings.tsx leaves out on phones. */
-const DESK = ["Play in", "Folder", "Where ani-cli is", "Other programs", "Installed something just now?", "Share history with ani-cli"];
+/** What Settings.tsx leaves out somewhere: phones have no other programs, folders or keys, and a guest sets nothing up on the computer. */
+const ONLY: Record<string, Setting["only"]> = {
+  "Play in": "desk", Folder: "desk", "Where ani-cli is": "desk", "Other programs": "desk", "Installed something just now?": "desk", "Share history with ani-cli": "desk", "Watch on your phone": "desk", "Add a phone": "desk",
+  "Get the next episode ready": "own", "Keep ani-cli up to date": "own", "Put Serifu on the Home Screen": "home",
+};
 const percent = (v: Value) => `${Math.round(Number(v) * 100)}%`;
 const picture = { auto: "Automatic", best: "Best there is", worst: "Smallest", 1080: "1080p", 720: "720p", 480: "480p" };
 const LIST: [id: string, name: string, rows: Line[]][] = [
@@ -55,6 +58,11 @@ const LIST: [id: string, name: string, rows: Line[]][] = [
     ["Folder", "Download folder", "where downloads go, download location, save to, directory, path, change folder, storage"],
     ["On this computer", "Space for downloads", "disk space, storage, free space, used, open folder, files"],
   ]],
+  ["phones", "Your phone", [
+    ["Watch on your phone", "", "phone, iphone, android, ipad, tablet, web app, mobile, wi-fi, network, remote, tailscale, let phones in"],
+    ["Add a phone", "", "qr, qr code, scan, pair, connect phone, iphone, android, web app, remove phone, tailscale"],
+    ["Put Serifu on the Home Screen", "", "home screen, install, app, web app, icon, add to home screen"],
+  ]],
   ["appearance", "Appearance", [
     ["Theme", "", "dark mode, light mode, night mode, appearance, colour scheme, color scheme, black, white, system", "theme", { system: "Same as this computer", dark: "Dark", light: "Light" }],
     ["Titles", "Language of titles", "title language, romaji, english titles, japanese names, show names", "titleLang", { english: "English", romaji: "Romaji" }],
@@ -75,7 +83,12 @@ const LIST: [id: string, name: string, rows: Line[]][] = [
 ];
 
 export const SETTINGS: Setting[] = LIST.flatMap(([part, under, rows]) => rows.map(([row, name, words, key, say]) => (
-  { part, under, row, name: name || row, words, key, desk: DESK.includes(row), say: typeof say === "object" ? (v: Value) => say[String(v)] ?? String(v) : say })));
+  { part, under, row, name: name || row, words, key, only: ONLY[row], say: typeof say === "object" ? (v: Value) => say[String(v)] ?? String(v) : say })));
+
+/** Those that this page has, in its words. `local` and `self` are the ones of lib/platform.ts. */
+export const listed = (o: { desk: boolean; guest: boolean; home: boolean; local: (s: string) => string; self: string }): Setting[] => SETTINGS
+  .filter((s) => !s.only || { desk: o.desk, own: !o.guest, home: o.home }[s.only])
+  .map((s) => ({ ...s, row: o.local(s.row), under: s.only === "home" ? "Your computer" : s.under, say: s.say && ((v) => s.say!(v).replace("this computer", `this ${o.self}`)) }));
 
 /** Where a setting is: Settings.tsx shows the row and marks it for a moment. */
 export const settingPath = (s: Setting) => `/settings#${s.part}/${encodeURIComponent(s.row)}`;

@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"serifu/internal/downloads"
+	"serifu/internal/fsx"
 	"serifu/internal/host"
 	"serifu/internal/model"
 	"serifu/internal/subs"
@@ -35,10 +37,10 @@ func (s *Server) postDownloads(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if q.Mode == "" {
-		q.Mode = s.Store.Settings().Mode
+		q.Mode = s.settings(r).Mode
 	}
 	if q.Quality == "" || q.Quality == "auto" {
-		q.Quality = s.Store.Settings().DownloadQuality
+		q.Quality = s.settings(r).DownloadQuality
 	}
 	if !q.Mode.Valid() || !contains([]string{"best", "1080", "720", "480", "worst"}, q.Quality) || len(q.Eps) == 0 || len(q.Eps) > 2000 {
 		return model.BadRequest("Choose which episodes to download.")
@@ -58,7 +60,7 @@ func (s *Server) postDownloads(w http.ResponseWriter, r *http.Request) error {
 	for _, ep := range q.Eps {
 		s.Downloads.Add(downloads.Job{Names: names, Show: &show, Seconds: float64(show.Minutes) * 60, Download: model.Download{ID: q.ID, Title: show.Title, Cover: show.CoverSmall, Ep: ep, Mode: q.Mode, Quality: q.Quality}})
 	}
-	return replyCode(w, http.StatusAccepted, s.Downloads.List())
+	return replyCode(w, http.StatusAccepted, s.downloads(r))
 }
 
 func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) error {
@@ -75,6 +77,9 @@ func (s *Server) postDownloadAction(w http.ResponseWriter, r *http.Request) erro
 		return model.Err("not_found", "There is nothing here.", "")
 	}
 	key, action := key[:i], key[i+1:]
+	if guest(r) != nil && action != "retry" {
+		return errClosed
+	}
 	var err error
 	switch action {
 	case "retry":
@@ -95,6 +100,9 @@ func (s *Server) getSpace(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if guest(r) != nil {
+		v.Dir = ""
+	}
 	return reply(w, v)
 }
 
@@ -112,9 +120,11 @@ func (s *Server) postOpenFolder(w http.ResponseWriter, r *http.Request) error {
 	return noContent(w)
 }
 
-// getFile serves a finished download. There is no way to name a file, only a download.
+// getFile serves a finished download. There is no way to name a file, only a download. With ?save the
+// browser keeps it, under a name that says what it is.
 func (s *Server) getFile(w http.ResponseWriter, r *http.Request) error {
-	f, i, err := s.Downloads.OpenFile(r.PathValue("key"))
+	key := r.PathValue("key")
+	f, i, err := s.Downloads.OpenFile(key)
 	if errors.Is(err, fs.ErrNotExist) {
 		return model.Err("not_found", "The file has been moved or deleted.", "")
 	}
@@ -126,6 +136,12 @@ func (s *Server) getFile(w http.ResponseWriter, r *http.Request) error {
 	if strings.EqualFold(filepath.Ext(i.Name()), ".mp4") {
 		h.Set("Content-Type", "video/mp4")
 	}
+	if r.URL.Query().Has("save") {
+		if j, ok := s.Downloads.Finished(key); ok {
+			h.Set("Content-Disposition", attachment(saveName(j, filepath.Ext(i.Name()))))
+		}
+	}
+	w = s.toPhone(w, r)
 	// The same address may hold another file tomorrow, and a copy in the browser's cache helps nobody.
 	h.Set("Cache-Control", "no-store")
 	h.Set("ETag", `"`+strconv.FormatInt(i.ModTime().UnixNano(), 36)+"-"+strconv.FormatInt(i.Size(), 36)+`"`)
@@ -133,6 +149,26 @@ func (s *Server) getFile(w http.ResponseWriter, r *http.Request) error {
 	defer context.AfterFunc(r.Context(), func() { _ = http.NewResponseController(w).SetWriteDeadline(time.Now()) })()
 	http.ServeContent(w, r, "", i.ModTime(), f)
 	return nil
+}
+
+// saveName is what a copy of a download is called outside of its show's folder.
+func saveName(j downloads.Job, ext string) string {
+	name := j.Title.Main
+	if j.Show == nil || j.Show.Format != "MOVIE" {
+		name += " Episode " + j.Ep
+	}
+	return fsx.Shorten(fsx.SafeName(name)+ext, 200)
+}
+
+// attachment names a file in a header, once for every browser and once with all its letters (RFC 6266).
+func attachment(name string) string {
+	plain := strings.Map(func(c rune) rune {
+		if c < ' ' || c > '~' || strings.ContainsRune(`"\%`, c) {
+			return '_'
+		}
+		return c
+	}, name)
+	return `attachment; filename="` + plain + `"; filename*=UTF-8''` + strings.ReplaceAll(url.QueryEscape(name), "+", "%20")
 }
 
 // ---- playing them

@@ -1,4 +1,4 @@
-/* The page in the apps for Android and iPhone: what makes it an app and not a website. Only they fetch this.
+/* The page on a phone, in our apps and in a browser: what makes it an app and not a website. Only phones fetch this.
    The styles of a page come later, so every rule says :root first and wins over them. */
 
 :root { overscroll-behavior: none; scrollbar-width: none; scrollbar-gutter: auto; }

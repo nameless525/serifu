@@ -1,6 +1,6 @@
 /** Every icon outside the player. A 24 grid, two-unit lines, square ends, to sit beside Encode Sans. */
 import type { JSX } from "solid-js";
-import { phone } from "../lib/platform";
+import { guest, phone } from "../lib/platform";
 
 const I = (p: { d: string; fill?: boolean; children?: JSX.Element }) => (
   <svg class={p.fill ? "i fill" : "i"} viewBox="0 0 24 24" aria-hidden="true"><path d={p.d} />{p.children}</svg>
@@ -27,8 +27,8 @@ export const TrashIcon = () => <I d="M4 6.5h16M9 6.5V4h6v2.5M6 6.5 7 20h10l1-13.
 export const RetryIcon = () => <I d="M19 8.5A8 8 0 1 0 20 13M19.5 3.5v5.5H14" />;
 export const StopIcon = () => <I fill d="M6 6h12v12H6z" />;
 export const OutIcon = () => <I d="M13.5 4H20v6.5M20 4l-9 9M9 5H4v15h15v-5" />;
-/** For a finished download: to its folder, or on a phone out to other apps. */
-export const RevealIcon = phone ? OutIcon : FolderIcon;
+/** For a finished download: to its folder, on a phone out to other apps, and to a guest. */
+export const RevealIcon = guest ? DownIcon : phone ? OutIcon : FolderIcon;
 export const CloseIcon = () => <I d="m5.5 5.5 13 13M18.5 5.5l-13 13" />;
 export const MoreIcon = () => <svg class="i dot" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg>;
 export const PlayIcon = () => <svg class="i dot" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5v17L20.5 12z" /></svg>;

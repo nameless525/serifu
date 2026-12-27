@@ -323,11 +323,17 @@ func (s *Store) SetShow(show model.Show) {
 	}
 }
 
+// maxEps is more episodes than any show has. It stops what isn't one from growing the library for ever.
+const maxEps = 5000
+
 // Report records a position. It returns true when this report finished the episode.
 func (s *Store) Report(show model.Show, r model.ProgressReport, skips []model.Skip) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now().Unix()
+	if old := s.lib.Titles[show.ID]; old != nil && old.Eps[r.Ep] == nil && len(old.Eps) >= maxEps {
+		return false
+	}
 	t := s.edit(show)
 	e := t.Eps[r.Ep]
 	if e == nil {
@@ -387,7 +393,7 @@ func (s *Store) Mark(show model.Show, eps []string, done bool, status string) {
 	for _, n := range eps {
 		e := t.Eps[n]
 		if e == nil {
-			if !done {
+			if !done || len(t.Eps) >= maxEps {
 				continue
 			}
 			e = &Ep{Mode: s.settings.Mode}

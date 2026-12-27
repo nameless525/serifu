@@ -5,11 +5,12 @@ import { isGoing, isHere } from "../lib/downloads";
 
 import { back } from "../lib/router";
 import { doctor, setAskAniCli, setSettings, settings } from "../lib/state";
-import type { PlayerId } from "../lib/types";
+import type { PlayerId, Server } from "../lib/types";
 import DownloadButton from "../ui/DownloadButton";
 import { BackIcon, DownDoneIcon, DownIcon, MoreIcon, OutIcon, PlayIcon, RetryIcon } from "../ui/icons";
 import Say from "../ui/Say";
 import { kit } from "../lib/app";
+import { desk, guest } from "../lib/platform";
 import { LOUDEST } from "./audio";
 import type { Player } from "./core";
 import { AheadTenIcon, BackTenIcon, FullIcon, KeysIcon, NextIcon, NightIcon, PauseIcon, PictureIcon, PipIcon, PrevIcon, ScriptIcon, SleepIcon, SpeedIcon, SubsIcon, VolumeIcon } from "./icons";
@@ -20,7 +21,9 @@ import { Scrubber } from "./Scrubber";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const PLAYERS: [PlayerId, string][] = [["mpv", "mpv"], ["iina", "IINA"], ["vlc", "VLC"], ["syncplay", "Syncplay"]];
-const installed = () => PLAYERS.filter(([id]) => !kit.touch && doctor()?.tools.some((t) => t.id === id && t.found));
+/** A download is on "This Mac" there, and on another computer here. */
+const named = (s?: Server) => (guest && s?.local ? "Your computer" : s?.label);
+const installed = () => PLAYERS.filter(([id]) => desk && doctor()?.tools.some((t) => t.id === id && t.found));
 
 export interface BarActions { leave: () => void; full: () => void; pip: () => void; capture: () => void; keys: () => void; script: () => void; busy: (b: boolean) => void }
 interface Props { p: Player; id: number; ep: string; do: BarActions; scriptOpen: boolean; full: boolean }
@@ -151,8 +154,8 @@ function Servers(props: { p: Player }) {
   const all = () => p.session()?.servers ?? [];
   return (
     <Group name="Server">
-      <Show when={all().length > 1} fallback={<Fact text={all()[0]?.label ?? "None yet"} />}>
-        <For each={all()}>{(s) => <Choice on={s.name === p.server()?.name} text={s.label} aside={s.ms === null ? undefined : s.ok ? `${s.ms} ms` : "Not answering"} pick={() => p.useServer(s)} />}</For>
+      <Show when={all().length > 1} fallback={<Fact text={named(all()[0]) ?? "None yet"} />}>
+        <For each={all()}>{(s) => <Choice on={s.name === p.server()?.name} text={named(s)!} aside={s.ms === null ? undefined : s.ok ? `${s.ms} ms` : "Not answering"} pick={() => p.useServer(s)} />}</For>
       </Show>
       <Show when={p.server()?.local}><Act icon={RetryIcon} text="Play from the internet instead" run={p.online} /></Show>
     </Group>
@@ -239,7 +242,7 @@ function Controls(props: Props) {
         <Group name="Help" quiet><Act icon={KeysIcon} text="Keyboard shortcuts" key="?" run={props.do.keys} /></Group>
       </Menu>
       <Show when={canPip(p.video)}><button type="button" class="tool p-roomy" aria-label="Picture in picture" title="Picture in picture, P" onClick={() => props.do.pip()}><PipIcon /></button></Show>
-      <button type="button" class="tool p-full" aria-label={props.full ? "Leave full screen" : "Full screen"} title={props.full ? "Leave full screen, F" : "Full screen, F"} onClick={() => props.do.full()}>{kit.touch?.TurnIcon() ?? <FullIcon on={props.full} />}</button>
+      <button type="button" class="tool p-full" aria-label={props.full ? "Leave full screen" : "Full screen"} title={props.full ? "Leave full screen, F" : "Full screen, F"} onClick={() => props.do.full()}>{kit.touch?.TurnIcon() || <FullIcon on={props.full} />}</button>
     </div>
   );
 }

@@ -62,7 +62,7 @@ func lived(t *testing.T) (state, films string) {
 	}
 	jobs, _ := json.Marshal([]any{job("1", "done", "1.mp4", "1.vtt"), job("2", "done", "2.mp4", ""), job("3", "queued", "", ""), nil, job("4", "done", "moved.mp4", "")})
 	settings, _ := json.Marshal(map[string]string{"downloadDir": films})
-	tree{"lock": "", "library.json": "{}", "settings.json": string(settings), "saved.json": "[]", "picks.json": "{}", "library.json.bad": "x", ".tmp-1": "x",
+	tree{"lock": "", "library.json": "{}", "settings.json": string(settings), "saved.json": "[]", "picks.json": "{}", "phones.json": "{}", "library.json.bad": "x", ".tmp-1": "x",
 		"downloads.json": string(jobs), "cues/12/1.sub.json": "{}", "cues/12/.tmp-3": "", "meta/home.json": "{}", "meta/cards.txt": "x", "stills/12-1.jpg": "x", "pages/12-1.gz": "x", "pages/plain": "x", "pages/shell": "x",
 		"bin/ani-cli": "x", "bin/checked": "", "stand-ins/a-b/curl.exe": "x", "window/EBWebView/Default/Cookies": "x", "window.json": "{}", "serifu.log": "x"}.put(t, state)
 	tree{"Show/1.mp4": "x", "Show/1.vtt": "x", "Show/2.mp4": "x"}.put(t, films)

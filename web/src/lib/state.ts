@@ -1,5 +1,6 @@
 import { createSignal, getOwner, onCleanup } from "solid-js";
 import { api, asFailure, type DeepPartial } from "./api";
+import { far } from "./app";
 import type { Boot, Color, Doctor, ServerEvent, Settings, Title } from "./types";
 
 /* ---------- boot ---------- */
@@ -134,24 +135,35 @@ addEventListener("offline", () => setOnline(false));
 
 let source: EventSource | undefined;
 let wait = 0;
+let retry = 0;
+/** Events went by unheard. */
+let missed = false;
+const then = (f: () => void, ms: number) => { clearTimeout(retry); retry = window.setTimeout(f, ms); };
 export function connect() {
   source?.close();
   const es = (source = new EventSource("/api/events"));
   es.onopen = () => {
-    const back = !connected();
+    clearTimeout(retry);
     wait = 0;
     setConnected(true);
-    if (back) emit({ type: "library" });
+    if (missed) emit({ type: "library" });
+    missed = false;
   };
   es.onmessage = (m) => { try { emit(JSON.parse(m.data)); } catch (e) { console.error("Bad server event", e); } };
-  es.onerror = () => {
+  const lost = () => {
     es.close();
+    missed = true;
     // One missed connection is a restart, two in a row is gone.
-    if (wait) setConnected(false);
+    if (!far.patient?.() && wait) setConnected(false);
     wait = Math.min((wait || 500) * 2, 8000);
-    setTimeout(connect, wait);
+    then(connect, wait);
   };
+  es.onerror = lost;
+  // A computer that sleeps doesn't even refuse.
+  then(lost, 8000);
 }
+/** Starts over with a new connection, without having called the old one lost. */
+export function renew() { wait = 0; missed = true; setConnected(true); connect(); }
 
 /* ---------- tools on this machine ---------- */
 const [doctor, setDoctor] = createSignal<Doctor | undefined>(boot?.doctor);

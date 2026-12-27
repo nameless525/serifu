@@ -158,7 +158,7 @@ func TestSleepingPageIsLetGo(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	for range 100 { // more than any socket buffer, and more than the queue
-		w.events.send(map[string]string{"type": "library", "x": strings.Repeat("x", 256<<10)})
+		w.toAll(map[string]string{"type": "library", "x": strings.Repeat("x", 256<<10)})
 		time.Sleep(time.Millisecond)
 	}
 	for range 100 {

@@ -24,7 +24,7 @@ export class Duck {
   constructor(video: HTMLVideoElement, set: (gain: number) => void) {
     this.#video = video;
     this.#set = set;
-    for (const e of ["playing", "pause", "seeked"]) video.addEventListener(e, () => this.#run());
+    for (const e of ["playing", "pause", "seeked"]) video.addEventListener(e, this.#run);
   }
 
   /** One piece of sound on its way into the video, or the header all of them share. */
@@ -46,7 +46,7 @@ export class Duck {
     if (on) for (const p of this.#pieces.values()) void this.#measure(p);
     this.#run();
   }
-  close() { clearInterval(this.#timer); this.#on = false; this.#pieces.clear(); }
+  close() { clearInterval(this.#timer); this.#on = false; this.#pieces.clear(); for (const e of ["playing", "pause", "seeked"]) this.#video.removeEventListener(e, this.#run); }
 
   async #measure(p: Piece) {
     const { data, init } = p;
@@ -62,11 +62,11 @@ export class Duck {
     } catch { /* a kind of sound it can't unpack stays as loud as it is */ }
   }
 
-  #run() {
+  #run = () => {
     clearInterval(this.#timer);
     if (!this.#on) return this.#to(1);
     if (!this.#video.paused) this.#timer = window.setInterval(() => this.#follow(), STEP * 1000);
-  }
+  };
   #follow() {
     const t = this.#video.currentTime;
     let want = 1;

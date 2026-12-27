@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,7 +58,7 @@ func TestPictures(t *testing.T) {
 func TestChoosingAFolder(t *testing.T) {
 	w := newWorld(t)
 	w.inWindow(t)
-	if b := w.boot(); b.Window == nil || b.Window.Folder {
+	if b := w.boot(httptest.NewRequest("GET", "/", nil)); b.Window == nil || b.Window.Folder {
 		t.Errorf("%+v", b.Window)
 	}
 	if r := w.do("POST", "/api/folder", `{"dir":"/a"}`); r.Code != 404 {
@@ -69,7 +70,7 @@ func TestChoosingAFolder(t *testing.T) {
 		}
 		return dir + "/b", nil
 	}
-	if b := w.boot(); !b.Window.Folder {
+	if b := w.boot(httptest.NewRequest("GET", "/", nil)); !b.Window.Folder {
 		t.Error("the page is not told")
 	}
 	for in, want := range map[string]string{"/a": "/a/b", "": ""} {

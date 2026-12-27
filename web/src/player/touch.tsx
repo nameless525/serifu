@@ -1,13 +1,14 @@
 /**
- * The player under a thumb, in the apps for Android and iPhone (spec, section 17): what taps do, the buttons
- * on the picture, turning, and what Android is told about what plays. Only phones fetch this.
+ * The player under a thumb (spec, sections 17 and 18): what taps do, the buttons on the picture, turning and full
+ * screen, and what Android is told about what plays. Only phones fetch this, in our apps and in a browser.
  */
 import { createEffect, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
-import { tell, type Now } from "../lib/app";
+import { inApp, tell, type Now } from "../lib/app";
+import { onHome } from "../lib/home";
 import { os } from "../lib/platform";
 import { PlayIcon } from "../ui/icons";
 import type { Player } from "./core";
-
+import { fullBy } from "./full";
 import type { MediaKeys, Playing } from "./platform";
 import { sideOf, Taps, TWICE } from "./taps";
 import "./touch.css";
@@ -29,7 +30,9 @@ interface Held {
 /** Everything the player asks of a phone, for as long as it is open. */
 export function hold(o: Held) {
   const { down, up, ghosts } = tapping(o);
-  const [wide, turn] = turning();
+  const by = fullBy({ app: inApp, pad, page: !!document.documentElement.requestFullscreen, video: "webkitEnterFullscreen" in o.p.video, home: onHome() });
+  const [wide, turn] = by === "turn" ? turning() : [];
+  if (by === "page") sideways();
   translated(o.p.video, () => o.main());
   const again = () => o.setScript(lines());
   upright.addEventListener("change", again);
@@ -37,10 +40,11 @@ export function hold(o: Held) {
     // Taps are counted above. What a browser makes of them would play, pause and fill the screen as well.
     for (const n of ["click", "dblclick"]) o.stage().addEventListener(n, (e) => e.stopPropagation());
     const undo = [ghosts(o.main()), thumbs(o.main(), o.p, o.shown, () => o.wake(4000)), untitled(o.main())];
-    o.main().classList.toggle("p-fixed", tablet);
+    o.main().classList.toggle("p-fixed", !by);
     onCleanup(() => undo.forEach((f) => f()));
   });
   onCleanup(() => upright.removeEventListener("change", again));
+  // Without `turn` and `wide` the page does it as on a computer.
   return { down, up, wide, turn, over: () => (o.script() && !upright.matches ? "script" as const : undefined) };
 }
 
@@ -163,7 +167,8 @@ export function Hand(p: Player, waiting: () => boolean, PauseIcon: () => JSX.Ele
 }
 
 /* ---------- the small window ---------- */
-export const android = os === "android";
+/** Our app for Android. Its web view has no media session and no small window, and the app does both. */
+export const android = inApp && os === "android";
 interface AppleVideo extends HTMLVideoElement {
   webkitSupportsPresentationMode?: (mode: string) => boolean;
   webkitSetPresentationMode?: (mode: string) => void;
@@ -178,21 +183,23 @@ export function pip(v: AppleVideo) {
 /** nativeLines waits for the names of the newer way. */
 const translated = (v: AppleVideo, main: () => HTMLElement) => {
   if (os !== "ios") return;
-  v.addEventListener("webkitpresentationmodechanged", () => {
+  const moved = () => {
     const away = v.webkitPresentationMode === PIP;
     main().classList.toggle("p-away", away); // the lines are in the small window then
     v.dispatchEvent(new Event(away ? "enterpictureinpicture" : "leavepictureinpicture"));
-  });
+  };
+  v.addEventListener("webkitpresentationmodechanged", moved);
+  onCleanup(() => v.removeEventListener("webkitpresentationmodechanged", moved));
 };
 
 /* ---------- turning ---------- */
 const WIDE = "serifu.wide";
-/** An iPad lets no app turn its screen, so the button isn't there (touch.css). */
-const tablet = os === "ios" && !/iPhone|iPod/.test(navigator.userAgent);
-const [wide, setWide] = createSignal(!tablet && localStorage.getItem(WIDE) === "1");
+const pad = os === "ios" && !/iPhone|iPod/.test(navigator.userAgent);
+const [wide, setWide] = createSignal(inApp && !pad && localStorage.getItem(WIDE) === "1");
 /** Its button is the one for full screen on a computer, and named so. */
 const named = (svg: SVGElement) => createEffect(() => { const v = wide(); queueMicrotask(() => svg.closest("button")?.setAttribute("aria-label", v ? "Turn the picture upright" : "Turn the picture on its side")); });
-export const TurnIcon = () => <svg ref={named} class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5h18V21H3zM6 7.5a7 7 0 0 1 11.6-.6M18 2.8v4.4h-4.4" /></svg>;
+/** Only our app turns. Everywhere else it is the usual one for full screen. */
+export const TurnIcon = () => inApp && <svg ref={named} class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5h18V21H3zM6 7.5a7 7 0 0 1 11.6-.6M18 2.8v4.4h-4.4" /></svg>;
 
 /** Whether the picture is kept on its side, and the button for it. What was chosen last holds for the next episode too. */
 function turning(): [wide: () => boolean, turn: () => void] {
@@ -203,12 +210,22 @@ function turning(): [wide: () => boolean, turn: () => void] {
   addEventListener("serifu:turned", heard);
   onCleanup(() => { removeEventListener("serifu:turned", heard); if (wide()) tell({ type: "turn", wide: false }); });
   return [wide, () => {
-    if (tablet) return;
     const v = !wide();
     keep(v);
     setWide(v);
     tell({ type: "turn", wide: v });
   }];
+}
+
+/** Full screen in a browser on Android lies on its side, like the picture. The browser lets go of it by itself when it ends. */
+function sideways() {
+  const turned = () => {
+    const o = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
+    if (document.fullscreenElement) void o?.lock?.("landscape").catch(() => {}); // a tablet may stay as it is held
+    else o?.unlock?.();
+  };
+  document.addEventListener("fullscreenchange", turned);
+  onCleanup(() => { document.removeEventListener("fullscreenchange", turned); if (document.fullscreenElement) screen.orientation?.unlock?.(); });
 }
 
 /* ---------- what plays, for Android ---------- */

@@ -66,3 +66,30 @@ func toldDir(d userDir, home string) string {
 	list, _ := os.ReadFile(filepath.Join(config, "user-dirs.dirs"))
 	return xdgDir(string(list), d.xdg, home)
 }
+
+func localName() string    { return "" }
+func friendlyName() string { return "" }
+
+// KeepAwake keeps the computer from going to sleep by itself until release is called. What holds it awake
+// is a program that reads from us, so it ends with us too, however that happens.
+func KeepAwake() (release func()) {
+	program := Find("systemd-inhibit", SearchDirs())
+	if OnPhone() || program == "" {
+		return func() {}
+	}
+	cmd := exec.Command(program, "--what=idle:sleep", "--who=Serifu", "--why=A phone is watching", "--mode=block", "cat")
+	in, err := cmd.StdinPipe()
+	if err != nil || cmd.Start() != nil {
+		return func() {}
+	}
+	ended := make(chan struct{})
+	go func() { defer close(ended); _ = cmd.Wait() }()
+	return func() {
+		in.Close()
+		select {
+		case <-ended:
+		case <-time.After(time.Second):
+			_ = cmd.Process.Kill()
+		}
+	}
+}

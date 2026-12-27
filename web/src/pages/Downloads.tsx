@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, lazy, onCleanup, Show, typ
 import { api, asFailure } from "../lib/api";
 import { downloadsQ, homeQ, mediaQ } from "../lib/data";
 import { again, download, erase, isGoing, isHere, playPath, progressText, reveal, stop } from "../lib/downloads";
-import { FOLDERS, HERE, phone, REVEAL } from "../lib/platform";
+import { desk, guest, os, phone, REVEAL, SELF } from "../lib/platform";
 import { navigate } from "../lib/router";
 import { stageOf, visible } from "../lib/spoilers";
 import { nameOf, needAniCli, setRoom, settings, toast } from "../lib/state";
@@ -17,6 +17,8 @@ import "./downloads.css";
 
 const DownloadSheet = lazy(() => import("../ui/DownloadSheet"));
 
+/** Where they are. */
+const HERE = guest ? "On your computer" : os === "mac" ? "On this Mac" : os === "win" ? "On this PC" : `On this ${SELF}`;
 /** Rows of what waits, before the rest is behind a button. */
 const FEW = 5;
 const say = (e: unknown) => { const f = asFailure(e); toast([f.message, f.hint].filter(Boolean).join(" ")); };
@@ -63,8 +65,8 @@ export default function Downloads() {
       <header class="pagehead">
         <h1>Downloads</h1>
         <div class="side">
-          <Show when={space()}>{(s) => <span class="room num">{s().used ? `${gb(s().used)} here, ` : ""}{gb(s().free)} free</span>}</Show>
-          <Show when={FOLDERS}><button class="btn small" onClick={() => void api.openDownloads().catch(say)}><FolderIcon />{phone ? "Show in Files" : "Open folder"}</button></Show>
+          <Show when={space()}>{(s) => <span class="room num">{s().used ? `${gb(s().used)} ${guest ? "used" : "here"}, ` : ""}{gb(s().free)} free{guest ? " on your computer" : ""}</span>}</Show>
+          <Show when={!guest && os !== "android"}><button class="btn small" onClick={() => void api.openDownloads().catch(say)}><FolderIcon />{phone ? "Show in Files" : "Open folder"}</button></Show>
         </div>
       </header>
 
@@ -76,7 +78,7 @@ export default function Downloads() {
             <For each={shows()}>{(id) => <Group list={done().filter((d) => d.id === id)} open={setMenu} more={() => void more(id)} />}</For>
           </section>
         </Show>
-        <Show when={none()}><section class="dl-none"><Empty say="Nothing downloaded yet."><p>Press the arrow beside an episode to keep it here. It then plays without internet, with its subtitles.</p></Empty></section></Show>
+        <Show when={none()}><section class="dl-none"><Empty say="Nothing downloaded yet."><p>{guest ? `Press the arrow beside an episode to keep it on your computer. It then starts at once here too, and you can save it to this ${SELF}.` : "Press the arrow beside an episode to keep it here. It then plays without internet, with its subtitles."}</p></Empty></section></Show>
         <Show when={!shows().length}><First bare={none()} /></Show>
       </Show>
 
@@ -181,7 +183,7 @@ function Group(props: { list: Download[]; open: (m: Open) => void; more: () => v
   };
   const choices = (): Choice[] => [
     { label: "Download more", icon: DownIcon, run: props.more },
-    ...(here().length && !phone ? [{ label: REVEAL, icon: FolderIcon, run: () => void reveal(here()[0]) }] : []),
+    ...(here().length && desk ? [{ label: REVEAL, icon: FolderIcon, run: () => void reveal(here()[0]) }] : []),
     { label: "Delete all of them", icon: TrashIcon, bad: true, rule: true, sure: `Delete ${plural(list().length, "episode")} for good`, run: () => void eraseAll() },
   ];
   const one = (d: Download): Choice[] => isHere(d)
@@ -234,7 +236,7 @@ function First(props: { bare: boolean }) {
   );
   return (
     <Show when={resume().length} fallback={<Show when={props.bare}><section><Suggest /></section></Show>}>
-      <section class="dl-first"><div class="head"><h2>Take the next one with you</h2></div><ul class="queue">{resume().map(row)}</ul></section>
+      <section class="dl-first"><div class="head"><h2>{guest ? "Get the next one ready" : "Take the next one with you"}</h2></div><ul class="queue">{resume().map(row)}</ul></section>
     </Show>
   );
 }

@@ -1,7 +1,9 @@
-/** What the whole page needs in the apps for Android and iPhone (spec, section 17). Only phones fetch this, before the first page. */
-import { heldPlayer } from "../lib/app";
+/** What the whole page needs on a phone, in our apps and in a browser (spec, sections 17 and 18). Only phones fetch this, before the first page. */
+import { heldPlayer, inApp } from "../lib/app";
+import { os } from "../lib/platform";
 import { back, navigate, trail } from "../lib/router";
 import { topmost } from "./back";
+import { startBrowser } from "./browser";
 import "./phone.css";
 
 const root = document.documentElement;
@@ -11,14 +13,24 @@ const menu = () => document.querySelector<HTMLElement>(".menu:popover-open:not(.
 /** The way Escape does it, so the page hears of it. */
 const close = (d: HTMLDialogElement) => d.dispatchEvent(new Event("cancel", { cancelable: true }));
 
-function goBack(): boolean {
+/** Closes the one thing that lies on top of the page, or on the picture. */
+function closeTop(): boolean {
   const p = heldPlayer();
   const on = p?.over();
-  const what = topmost({ menu: !!menu() || on === "menu", sheet: !!sheets().length, script: on === "script", player: !!p, page: trail().back }, location.pathname === "/");
+  switch (topmost({ menu: !!menu() || on === "menu", sheet: !!sheets().length, script: on === "script" }, true)) {
+    case "menu": if (menu()) menu()!.hidePopover(); else p!.back(); return true;
+    case "sheet": close(sheets().at(-1)!); return true;
+    case "script": p!.back(); return true;
+  }
+  return false;
+}
+
+function goBack(): boolean {
+  if (closeTop()) return true;
+  const p = heldPlayer();
+  const what = topmost({ player: !!p, page: trail().back }, location.pathname === "/");
   switch (what) {
-    case "menu": if (menu()) menu()!.hidePopover(); else p!.back(); break;
-    case "sheet": close(sheets().at(-1)!); break;
-    case "script": case "player": p!.back(); break;
+    case "player": p!.back(); break;
     case "page": back(); break;
     case "home": void navigate("/", { replace: true }); break;
   }
@@ -103,17 +115,20 @@ function sliders() {
   }, { capture: true });
 }
 
-/** The keyboard of an iPhone lies on the page instead of making it smaller. Android's app sees to that itself. */
+/** The keyboard lies on the page instead of making it smaller. Only Android's app sees to that itself. */
 function keyboard() {
   const v = visualViewport;
-  if (root.dataset.app !== "ios" || !v) return;
-  const say = () => root.style.setProperty("--keys", `${Math.max(0, Math.round(innerHeight - v.height))}px`);
+  if (!v || (inApp && os === "android")) return;
+  // In a browser two fingers can make the page larger, which is no keyboard.
+  const say = () => root.style.setProperty("--keys", `${Math.max(0, Math.round(innerHeight - v.height * v.scale))}px`);
   v.addEventListener("resize", say);
 }
 
 export function startPhone() {
-  window.serifuBack = goBack;
-  addEventListener("serifu:small", (e) => small((e as CustomEvent<boolean>).detail));
+  if (inApp) {
+    window.serifuBack = goBack;
+    addEventListener("serifu:small", (e) => small((e as CustomEvent<boolean>).detail));
+  } else startBrowser(closeTop);
   shield();
   pulling();
   sliders();

@@ -79,7 +79,8 @@ export async function togglePip(video: HTMLVideoElement) {
  * window and full screen on an iPhone. Off everywhere else.
  */
 export function nativeLines(video: HTMLVideoElement, cues: () => readonly Cue[], shown: () => boolean): () => void {
-  let track: TextTrack | undefined;
+  // One can't be taken out again, and an iPhone's browser keeps its video for the next episodes.
+  let track: TextTrack | undefined = video.textTracks[0];
   let filled: readonly Cue[] | undefined;
   const show = () => {
     if (!shown()) return;

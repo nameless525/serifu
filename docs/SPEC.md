@@ -19,6 +19,8 @@ Go server (one static binary, standard library only)
    ├─ store      library, progress, settings, saved lines
    ├─ external   mpv, IINA, VLC, Syncplay
    ├─ downloads  a queue over `ani-cli -d`
+   ├─ door       the second way in, for phones (section 18)
+   ├─ qr         the code a phone scans
    └─ demo       the whole app with openly licensed films, no ani-cli needed
 ```
 
@@ -87,7 +89,7 @@ Reads are `GET`, writes are `POST`/`PUT`/`DELETE` with JSON. Errors are `ApiErro
 | `GET /api/skips?id&ep&len` | `Skip[]` (empty when unknown) |
 | `POST /api/progress` | `ProgressReport` → 204. Accepts `text/plain` for `sendBeacon` |
 | `POST /api/mark` | `{id, ep, done}`; also `{id, upTo}` |
-| `PUT /api/still/{id}/{ep}` | JPEG body, 800 KB at most → 204 |
+| `PUT /api/still/{id}/{ep}` | JPEG body, 800 KB at most → 204. From a phone `404` when the episode isn't in the library |
 | `GET /stills/{id}-{ep}.jpg` | the captured frame |
 | `GET /api/library` | `{items: Card[], history: Resume[]}` |
 | `PUT /api/library/{id}` · `DELETE` | `{status?, score?}` → `Entry` |
@@ -515,3 +517,51 @@ Java has the same as `app.serifu.Core.start/next/stop` with UTF-8 bytes.
 **iPhone** (`app/ios`): Swift, UIKit, built by the Makefile with Xcode's tools. Downloads show in Files under *On My iPhone > Serifu*. They only go on for a short while after the app leaves the front, and continue when it is back. The sound of an episode goes on, also with the screen locked: the video comes from our own process, so the app plays silence beside it to stay awake. An iPad lets no app turn its screen, so the button for that isn't there.
 
 **Signing.** Android: with our own key, which is never in the repository. The same key every time, or nobody can update. Installing asks once to allow it. iPhone: Apple lets nobody install an app that no paid account has signed, so the `.ipa` is unsigned, and whoever wants it signs it with an Apple ID of their own (AltStore, Sideloadly); with a free one that lasts 7 days at a time. The README says so plainly.
+
+## 18. On any phone, as a web app
+
+Serifu on a computer lets phones in. The phone scans a code, gets the same page, and puts it on its Home Screen. Nothing to install, no store, no signature. ani-cli, the library and the downloads stay on the computer, so it works while Serifu is open there. A web page alone can't do it: browsers don't let one ask other sites the way ani-cli has to.
+
+**Off until somebody turns it on**, in Settings under *Your phone*, or with `serifu --phones`, which also prints the code in the terminal. `--phones-at <address:port>` listens only there, for trying things out. Not in the apps for phones.
+
+**A second door.** The first one stays as it is: 127.0.0.1:4649, only this computer. The second is `internal/door`: another listener on all IPv4 addresses, port 4650, or a free one if that is taken; the number is kept in `phones.json`, because the icon on a phone has it, and changes only while no phone is in or when one is let in. Same server behind it, but it knows who comes through which door. A request through the second is answered only if all of this is true, checked in this order:
+
+1. It comes from a private address: 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10 (Tailscale) or this computer. Anybody else gets no answer at all. The same goes for what a program on this computer passes on from a public address (`X-Forwarded-For`), as Tailscale's Funnel does.
+2. `Host` is the address that the connection really came in on, or `<name of this computer>.local`, with our port; or a name under `.ts.net` when the connection comes from this computer (`tailscale serve`). That defeats DNS rebinding.
+3. `Origin`, if there is one, has the same host as `Host`; and the rules of `Sec-Fetch-Site` from section 6 hold.
+4. It has the token of a phone that was let in. Without one there is only the page that asks for the code, `POST /api/pair`, `/api/health` and the icons. Pages lead there (`303` to `/pair`), everything else says `401`.
+
+Until the token is known a request has 20 seconds for everything, and then its connection is closed. There are at most 256 connections, 48 of them from one device (those from this computer only count in all, because `tailscale serve` comes from there). So nobody without a code can use up what the computer's own page needs.
+
+**Letting a phone in.** The computer makes a secret of 128 bits for the QR code and six digits for typing. Both are for one phone and 10 minutes, and a new pair replaces the old one. Ten wrong digits end the digits. Wrong secrets don't count, because nobody guesses 128 bits, and otherwise anybody in the network could keep a phone out that has the QR code in front of it. The QR code is `http://<address>:4650/pair#<secret>`. Opening an address never uses it up (previews of links do that); the page there sends it with `POST /api/pair`. Before that it tries whether `<name>.local` answers from this phone (1.5 s) and moves there if so, because that name outlives a new address from the router. The answer sets a cookie of 400 days (`HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS) with a token of 256 bits, of which the computer only keeps the SHA-256.
+
+**On the Home Screen** an iPhone gives the page a cookie jar of its own, which is empty. So the manifest that a phone gets has the token in `start_url` (`/?key=…`), and its address has it too, since manifests are fetched without cookies. The key becomes the cookie and leaves the address at once, as in section 17. Only Apple's devices get that manifest (`iPhone`, `iPad`, or `Macintosh` without `Chrome/`). Elsewhere the icon has the browser's cookies, and Chrome on Android sends the manifest's addresses to Google, which makes the app.
+
+**What a phone may do**: watch, search, keep the library, save lines, download to the computer, and save a finished download to itself (`GET /api/file/{key}?save` with a name). **What it may not**: anything that opens, starts, installs, chooses or shows something on the computer, change where ani-cli or the downloads are, or let in others. Every route has to say that it is for phones; one that doesn't say so is closed to them (`403`). No path of this computer goes to a phone. It can only leave a still of an episode that is in the library, and no show takes more than 5,000 episodes.
+
+**What this doesn't protect from.** At home everything goes over plain http, so whoever controls that network can read along, take a phone's token, or answer to the computer's name. That is why it is off until somebody turns it on, why every phone is on the list and can be removed, and why a phone can't do anything to the computer itself. Tailscale encrypts all of it.
+
+**Settings.** A phone has its own `theme`, `quality`, `speed`, `nightAudio` and `subs`, which start as they are on the computer and are kept in `phones.json`. It shares `mode`, `titleLang`, `autoNext`, `autoSkip`, `hideSpoilers`, `episodeLabels` and `downloadQuality`. The rest it neither changes nor sees.
+
+**While a phone watches** (it asked for video in the last three minutes) the computer doesn't go to sleep by itself, and closing Serifu asks first, as it does with downloads. On Linux the window doesn't ask, for downloads neither.
+
+| | |
+|---|---|
+| `GET /api/phones` | `Phones` |
+| `PUT /api/phones` | `{on}` → `Phones` |
+| `POST /api/phones/code` | `{way?: "home" or "tailscale"}` → `PhoneCode`. Ends the one before |
+| `DELETE /api/phones/{id}` | → `Phones`. Its token is worth nothing from then on, and its open connections end |
+| `GET /api/phones/watching` | → `{names}`, the phones that watch right now. For the windows, which ask before they close |
+| `POST /api/pair` | from a phone: `{secret}` or `{code}` → `{next}`, the address to open. Wrong: `bad_request`, with what to do as `hint` |
+| event `phones` | `{type:"phones", phones: Phones, joined?: string}`, only to pages on this computer. `joined` is the name of the phone that has just been let in |
+
+`Boot` has `guest: {computer, name}` for a page that came through the second door.
+
+**Tailscale** is offered as a second way when this computer has an address in 100.64/10 on it: that address never changes and works from anywhere. If `tailscale serve` already leads to our port, the way is its `https` address, and then Android installs a real app. Serifu only reads what Tailscale says and never changes it.
+
+**The page** (`phone` in `lib/platform.ts` is true on any phone, `inApp` only in ours; `guest` says that it is another computer's page):
+- It looks and works as in the apps of section 17: same touch, same sheets, clear of the camera and the bars.
+- After the first pairing it says once how to put it on the Home Screen, for this very phone and browser, and again in Settings. Not where it already is on it. On Android over plain http, which is what a home network has, browsers make a shortcut that opens a tab and no app; the page says so, and that there is an app for Android.
+- iPhones only start sound from a touch. The press on *Play* has to count for the video that comes seconds later; where it doesn't, there is one big *Play* to press, never a silent still.
+- Downloads are *on your computer*. A finished one can be saved to the phone.
+- When the computer doesn't answer, it says so in plain words and goes on by itself once it does.

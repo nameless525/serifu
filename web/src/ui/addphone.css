@@ -1,0 +1,19 @@
+.addphone { max-width: min(600px, calc(100vw - 24px)); }
+.addphone .seg { justify-self: start; }
+.addphone .which { color: var(--ink-2); margin-top: calc(-1 * var(--s1)); }
+.ways-in { display: flex; align-items: center; gap: var(--s5); }
+.ways-in > div { min-width: 0; display: grid; gap: 6px; }
+/* Black on white in both themes: that is what cameras look for. */
+.qr { flex: none; display: block; width: 248px; aspect-ratio: 1; border-radius: var(--r-ctl); background: #fff; fill: #000; box-shadow: 0 0 0 1px var(--edge); }
+.addr { margin-top: 6px; font-weight: 640; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.digits { display: flex; gap: .4em; font-size: 2.125rem; font-weight: 680; font-stretch: 88%; line-height: 1.2; letter-spacing: .06em; }
+.stuck { border-top: 1px solid var(--edge); padding-top: var(--s3); color: var(--ink-2); font-size: var(--t-sm); }
+.stuck summary { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; list-style: none; font-weight: 580; }
+.stuck summary::-webkit-details-marker { display: none; }
+.stuck[open] .chev { transform: translateY(1px) rotate(225deg) scale(.72); }
+.stuck ul { display: grid; gap: 6px; padding: 6px 0 4px 18px; list-style: disc; }
+.joined { display: grid; gap: var(--s3); justify-items: start; }
+.joined .voice { font-size: 1.75rem; }
+.joined p { color: var(--ink-2); }
+.joined .row { margin-top: var(--s2); }
+@media (max-width: 560px) { .ways-in { flex-direction: column; align-items: start; } }

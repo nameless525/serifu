@@ -2,6 +2,8 @@
 import { createMemo, createRoot, untrack } from "solid-js";
 import { api, asFailure } from "./api";
 import { downloadsQ } from "./data";
+import { far } from "./app";
+import { guest } from "./platform";
 import { navigate } from "./router";
 import { demo, doctor, nameOf, needAniCli, on, settings, toast } from "./state";
 import { plural } from "./time";
@@ -35,7 +37,7 @@ export async function download(show: { id: number; title: Title }, eps: string[]
   if (!eps.length || needAniCli()) return false;
   const gone = untrack(lacking);
   if (gone.length) {
-    toast(`${gone.map((t) => t.name).join(" and ")} ${gone.length > 1 ? "are" : "is"} needed for downloads.`, { label: "See how", run: () => void navigate("/settings#tools") });
+    toast(`${gone.map((t) => t.name).join(" and ")} ${gone.length > 1 ? "are" : "is"} needed ${guest ? "on your computer " : ""}for downloads.`, guest ? undefined : { label: "See how", run: () => void navigate("/settings#tools") });
     return false;
   }
   const at = Math.floor(Date.now() / 1000);
@@ -58,7 +60,10 @@ const act = async (f: () => Promise<unknown>) => { try { await f(); } catch (e) 
 const drop = (key: string) => downloadsQ.patch("", (l) => l.filter((d) => d.key !== key));
 export const stop = (d: Download) => act(async () => { await api.removeDownload(d.key); drop(d.key); });
 export const again = (d: Download) => act(async () => { await api.retryDownload(d.key); downloadsQ.stale(); });
-export const reveal = (d: Download) => act(() => api.revealDownload(d.key));
+/** Shows the file. A guest can't be shown one, and gets a copy. */
+export const reveal = (d: Download) => {
+  if (far.save) far.save(d.key); else return act(() => api.revealDownload(d.key));
+};
 /** Deletes the file for good. Ask first. */
 export const erase = (d: Download) => act(async () => { await api.removeDownload(d.key, true); drop(d.key); toast(`${nameOf(d.title)}, episode ${d.ep} was deleted.`); });
 export const playPath = (d: Download) => watchPath({ id: d.id, ep: d.ep, mode: d.mode });

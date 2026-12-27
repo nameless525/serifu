@@ -70,11 +70,16 @@ The scrubber shows the dialogue of the whole episode. Point at it to read what i
 
 ## In your pocket
 
-The apps for Android and iPhone do all of it on the phone itself. Held upright, the script runs along under the picture. Tap twice at the side to jump ten seconds. Leave the app, and on Android it keeps playing in a small window, while on an iPhone the sound goes on.
+Serifu works on any phone, held upright or sideways. The script runs along under the picture, and two taps at the side jump ten seconds.
 
 <img src="docs/media/phones.webp" alt="Three phones: Home with the last line you heard, the player with the script under the picture, and a search for a line" width="100%">
 
-Both are new. [How to get them](#on-your-phone)
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/add-phone-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/add-phone-light.webp"><img src="docs/media/add-phone-dark.webp" alt="The sheet “Add a phone”, with a code to scan and six digits to type instead" width="100%"></picture></td>
+<td width="50%" valign="top"><b>Scan, and watch</b><br>Serifu on your computer shows a code. Scan it with any iPhone or Android phone, and all of Serifu opens there as a web app: your library, your downloads, and the second where you stopped. No store and nothing to install.<br><br>It works at home on the same Wi-Fi, and anywhere with <a href="https://tailscale.com">Tailscale</a>.<br><br><a href="#on-your-phone">How to set it up</a></td>
+</tr>
+</table>
 
 ## Install
 
@@ -85,6 +90,7 @@ Everything is inside one file of less than 10 MB.
 | **Windows** 10 and 11 | [.zip](../../releases/latest/download/Serifu.for.Windows.zip) | Open it, open *Serifu Setup*, press *Install* |
 | **macOS** 14 or later | [.dmg](../../releases/latest/download/Serifu.for.Mac.dmg) | Open it and drag Serifu onto Applications |
 | **Linux**, 64-bit Intel or AMD | [.AppImage](../../releases/latest/download/Serifu.for.Linux.AppImage) or [.deb](../../releases/latest) | Make the AppImage executable and open it, or install the .deb |
+| **Any phone**, as a web app | nothing | Scan a code from Serifu on your computer, [see below](#on-your-phone) |
 | **Android** 8 or later, 64-bit | [.apk](../../releases/latest/download/Serifu.for.Android.apk) | Open it on the phone and allow the installation |
 | **iPhone and iPad**, iOS 17 or later | [.ipa](../../releases/latest/download/Serifu.for.iPhone.ipa) | Sign it with your Apple ID, [see below](#on-your-phone) |
 
@@ -100,9 +106,17 @@ Then open Serifu, choose subtitles or dubbing, and pick something to watch.
 
 ### On your phone
 
-Both apps are new and do everything by themselves, without a computer. They are not in the app stores.
+**The web app is the easiest way**, on an iPhone and on Android. It needs Serifu 0.7.0 or later on a computer, which has to be on while you watch.
 
-- **Android:** open [Serifu for Android.apk](../../releases/latest/download/Serifu.for.Android.apk) on the phone. It asks once whether the app you opened it with may install apps. Nearly every phone since 2017 is 64-bit.
+1. On the computer, open *Settings > Your phone* in Serifu and turn on *Watch on your phone*.
+2. Press *Show the code* and scan it with the phone's camera. Serifu opens in the phone's browser.
+3. Serifu then shows how to put it on the Home Screen, so that next time one press opens it.
+
+On an iPhone it then fills the screen like an app. On Android the icon opens it in the browser, and an episode still fills the screen. Only phones that you let in with a code get in, each code is for one phone, and you can remove a phone at any time.
+
+**The apps need no computer.** They do everything on the phone itself, and are not in the app stores.
+
+- **Android:** open [Serifu for Android.apk](../../releases/latest/download/Serifu.for.Android.apk) on the phone. It asks once whether the app you opened it with may install apps. Nearly every phone since 2017 is 64-bit. When you leave the app, the episode keeps playing in a small window.
 - **iPhone:** Apple only lets you install an app outside the App Store when you sign it yourself. [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) does that with [Serifu for iPhone.ipa](../../releases/latest/download/Serifu.for.iPhone.ipa) and your Apple ID. With a free one it lasts seven days, then you do it again. So far this app has only run in Apple's simulator, not on a real iPhone.
 
 <details>
@@ -115,6 +129,7 @@ Both apps are new and do everything by themselves, without a computer. They are 
 - **On Linux**, Serifu has a window of its own when there is Chrome, Chromium, Brave, Edge or Vivaldi, and otherwise opens in your usual browser.
 - **You already use ani-cli?** Both keep the same history. You can turn that off in Settings.
 - **Playing stopped working?** Update ani-cli in Settings first. If it says that it is blocked, installing curl-impersonate can help.
+- **The page doesn't open on the phone?** Both have to be on the same Wi-Fi, not a guest network, and the computer has to be awake with Serifu open. If the computer asks whether Serifu may accept connections, allow it.
 - **Your data** are plain files, in `%LocalAppData%\Serifu` on Windows, `~/Library/Application Support/serifu` on a Mac and `~/.config/serifu` on Linux. Downloads are ordinary video files in a folder called *Serifu* among your videos.
 
 </details>
@@ -157,7 +172,7 @@ Both apps are new and do everything by themselves, without a computer. They are 
 
 Titles, covers and air dates come from AniList, episode names from ani.zip, openings from AniSkip and filler marks from Jikan.
 
-**Privacy.** Serifu only listens on your own computer, and keeps your library there. What you type into the search also goes to AniList, to find people and covers.
+**Privacy.** Serifu keeps your library on your own computer and answers only there. If you turn on *Watch on your phone*, it also answers on your network, but only the phones you let in. At home that connection is not encrypted, so use it in networks you trust. With Tailscale it is. What you type into the search also goes to AniList, to find people and covers.
 
 **Content.** Serifu hosts no video and has no sources of its own. What plays depends on what ani-cli finds on third-party sites, which change and go away without notice. Whether you may watch something there is for you to know.
 
@@ -186,7 +201,7 @@ make check                # vet, tests, types, build and size budgets
 make packages             # the files for other people, in dist/packages
 ```
 
-`serifu` takes `--port N` (4649), `--no-open`, `--state DIR` for another library, `--ani-cli PATH` and `--demo`.
+`serifu` takes `--port N` (4649), `--no-open`, `--state DIR` for another library, `--ani-cli PATH`, `--phones` to let phones in, and `--demo`.
 
 - [DEVELOPING.md](docs/DEVELOPING.md): the modules, and how to try things out away from your real library
 - [SPEC.md](docs/SPEC.md): the design

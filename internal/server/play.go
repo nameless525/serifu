@@ -133,7 +133,7 @@ func (s *Server) launch(req model.PlayRequest, urgent, fresh, plain bool) *fligh
 	s.running.Go(func() {
 		defer cancel()
 		began := time.Now()
-		s.events.send(resolveEvent{"resolve", req.ID, req.Ep, req.Mode, "running", 0})
+		s.toAll(resolveEvent{"resolve", req.ID, req.Ep, req.Mode, "running", 0})
 		p, err := s.find(ctx, req, anicli.Query{Urgent: &f.urgent, Fresh: fresh, Plain: plain})
 		state, ms := "ready", time.Since(began).Milliseconds()
 		if err != nil {
@@ -151,7 +151,7 @@ func (s *Server) launch(req model.PlayRequest, urgent, fresh, plain bool) *fligh
 		}
 		s.mu.Unlock()
 		close(f.done)
-		s.events.send(resolveEvent{"resolve", req.ID, req.Ep, req.Mode, state, ms})
+		s.toAll(resolveEvent{"resolve", req.ID, req.Ep, req.Mode, state, ms})
 	})
 	return f
 }
@@ -193,7 +193,7 @@ func (s *Server) find(ctx context.Context, req model.PlayRequest, q anicli.Query
 	res, err := s.Finder.Find(ctx, q)
 	if res != nil && len(res.Eps) > 0 { // worth keeping even when the episode itself was not there
 		if s.Store.LearnEps(req.ID, req.Mode, res.Eps) {
-			s.events.send(hasEvent{"has", req.ID, req.Mode, res.Eps})
+			s.toAll(hasEvent{"has", req.ID, req.Mode, res.Eps})
 		}
 	}
 	if err == nil && len(res.Links) == 0 {
@@ -304,7 +304,7 @@ func (s *Server) readPlay(r *http.Request) (model.PlayRequest, error) {
 		return req, err
 	}
 	if req.Mode == "" {
-		req.Mode = s.Store.Settings().Mode
+		req.Mode = s.settings(r).Mode
 	}
 	if !req.Mode.Valid() {
 		return req, model.BadRequest("Mode is sub or dub.")
@@ -329,6 +329,9 @@ func (s *Server) postPlay(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := model.Session{SID: p.sid, ID: req.ID, Ep: req.Ep, Mode: req.Mode, Title: show.Title, Color: show.Color,
 		Servers: p.servers(), TookMs: time.Since(began).Milliseconds(), Cached: cached}
+	if p.file != nil && guest(r) != nil {
+		out.Servers[0].Label = "Your computer"
+	}
 
 	eps := s.episodes(show, s.Meta.PeekEpisodes(req.ID))
 	order := s.order(p, eps)
@@ -458,7 +461,7 @@ func (s *Server) postExternal(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	link, ok := p.best(s.Store.Settings().Quality)
+	link, ok := p.best(s.settings(r).Quality)
 	if !ok {
 		return anicli.ErrNoSources
 	}
@@ -466,7 +469,7 @@ func (s *Server) postExternal(w http.ResponseWriter, r *http.Request) error {
 	err = s.Players.Play(External{
 		Player: req.Player, Link: link, Title: show.Title.Main + " Episode " + req.Ep, Pos: max(req.Pos, 0),
 		Report: func(state string, pos, dur float64) {
-			s.events.send(externalEvent{"external", req.ID, req.Ep, req.Player, state, pos, dur})
+			s.events.send(externalEvent{"external", req.ID, req.Ep, req.Player, state, pos, dur}, nil) // it plays here, not on a phone
 			if dur > 0 && pos > 0 && (state != "playing" || time.Since(saved) > 10*time.Second) {
 				saved = time.Now()
 				s.progress(show, model.ProgressReport{ID: req.ID, Ep: req.Ep, Pos: pos, Dur: dur, Mode: req.Mode})

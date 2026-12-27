@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createSignal, ErrorBoundary, For, lazy, onCleanup, onMount, Show, untrack, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { alone, inApp } from "./lib/app";
+import { alone, far, inApp } from "./lib/app";
 import { startArrows } from "./lib/focus";
 import { going } from "./lib/downloads";
 import { narrow } from "./lib/layout";
 import { A, back, settled, trail, useRoute, viewOf } from "./lib/router";
-import { cmd, os, phone } from "./lib/platform";
+import { cmd, guest, os, phone } from "./lib/platform";
 import { askAniCli, connected, dropToast, online, setAskAniCli, toasts } from "./lib/state";
 import type { Mode } from "./lib/types";
 import { DownloadMark } from "./ui/DownloadButton";
@@ -103,9 +103,9 @@ export default function App(): JSX.Element {
         </Show>
       </Show>
 
-      <Show when={!connected() || !online()}>
+      <Show when={!connected() || !(guest || online())}>
         <div class="notice" role="status">
-          {connected() ? <><b>No internet.</b><span>Your library and finished downloads still work.</span></> : <><b>Serifu has stopped.</b><span>{inApp ? "It is being started again. If this stays, " + (phone ? "close" : "quit") + " Serifu and open it once more." : "Open it again and this page will pick up where it was."}</span></>}
+          {far.words?.() ?? (connected() ? <><b>No internet.</b><span>Your library and finished downloads still work.</span></> : <><b>Serifu has stopped.</b><span>{inApp ? "It is being started again. If this stays, " + (phone ? "close" : "quit") + " Serifu and open it once more." : "Open it again and this page will pick up where it was."}</span></>)}
         </div>
       </Show>
       <div class="toasts" role="status" aria-live="polite">

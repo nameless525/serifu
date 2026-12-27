@@ -1,4 +1,5 @@
-import { inApp } from "./app";
+import { far, inApp } from "./app";
+import { guest } from "./platform";
 import type {
   Airing, ApiError, Boot, ChainItem, Card, CueTrack, Doctor, Download, DownloadSpace, Entry, Found, Home, ListStatus, Media, Mode,
   PlayerId, PlayRequest, ProgressReport, Quote, Resume, SearchResult, Session, Settings, Skip,
@@ -32,7 +33,7 @@ export type SearchParams = {
   q?: string; kind?: string[]; person?: string; from?: string; to?: string; genre?: string[]; year?: string; season?: string; format?: string; status?: string; sort?: string; page?: number;
 };
 
-const CHECK = inApp ? "It is being started again. Try once more in a moment." : "Check that it is still open.";
+const CHECK = inApp ? "It is being started again. Try once more in a moment." : `Check that it is still open${guest ? " on your computer" : ""}.`;
 async function request<T>(path: string, init?: RequestInit, read: (text: string) => unknown = JSON.parse): Promise<T> {
   let res: Response;
   try {
@@ -42,6 +43,7 @@ async function request<T>(path: string, init?: RequestInit, read: (text: string)
     throw new ApiFailure("offline", "Serifu isn’t answering.", CHECK);
   }
   if (!res.ok) {
+    far.refused?.(res.status);
     let body: ApiError | undefined;
     try { body = await res.json(); } catch { /* not ours */ }
     // Vite's proxy answers 500/502 with no body when the server is down.
@@ -53,8 +55,8 @@ async function request<T>(path: string, init?: RequestInit, read: (text: string)
   return (text ? read(text) : undefined) as T;
 }
 
-const get = <T,>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
-const send = <T = void,>(method: string, path: string, body?: unknown, signal?: AbortSignal) =>
+export const get = <T,>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
+export const send = <T = void,>(method: string, path: string, body?: unknown, signal?: AbortSignal) =>
   request<T>(path, { method, signal, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 function qs(o: Record<string, string | number | string[] | undefined>): string {

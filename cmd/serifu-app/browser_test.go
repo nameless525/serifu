@@ -78,16 +78,17 @@ func TestBrowserKeepsItsSize(t *testing.T) {
 
 // fakeFace is a server with as many pages as the test says.
 type fakeFace struct {
-	pages, loads atomic.Int32
-	joined       bool
-	ended        chan struct{}
+	pages, loads, phones atomic.Int32
+	joined               bool
+	ended                chan struct{}
 }
 
-func (f *fakeFace) URL() string      { return "http://127.0.0.1:1" }
-func (f *fakeFace) Joined() bool     { return f.joined }
-func (f *fakeFace) Viewers() int     { return int(f.pages.Load()) }
-func (f *fakeFace) Downloading() int { return int(f.loads.Load()) }
-func (f *fakeFace) Wait() error      { <-f.ended; return nil }
+func (f *fakeFace) URL() string        { return "http://127.0.0.1:1" }
+func (f *fakeFace) Joined() bool       { return f.joined }
+func (f *fakeFace) Viewers() int       { return int(f.pages.Load()) }
+func (f *fakeFace) Downloading() int   { return int(f.loads.Load()) }
+func (f *fakeFace) Watching() []string { return make([]string, f.phones.Load()) }
+func (f *fakeFace) Wait() error        { <-f.ended; return nil }
 
 var quick = patience{look: 5 * time.Millisecond, handover: 400 * time.Millisecond, failure: 100 * time.Millisecond, closing: 60 * time.Millisecond, arrival: 400 * time.Millisecond, lonely: 150 * time.Millisecond}
 
@@ -204,6 +205,22 @@ func TestTab(t *testing.T) {
 	}
 	if err := tab(t.Context(), now, quick, func(string) error { return errors.New("no program") }, quiet); err == nil || !strings.Contains(err.Error(), "browser") {
 		t.Error(err)
+	}
+}
+
+// A phone that watches keeps Serifu open when the last page here has gone.
+func TestTabWhileAPhoneWatches(t *testing.T) {
+	f := &fakeFace{}
+	f.pages.Store(1)
+	f.phones.Store(1)
+	time.AfterFunc(50*ms, func() { f.pages.Store(0) })
+	time.AfterFunc(500*ms, func() { f.phones.Store(0) })
+	began := time.Now()
+	if err := tab(t.Context(), func() face { return f }, quick, func(string) error { return nil }, func(context.Context, string) {}); err != nil {
+		t.Error(err)
+	}
+	if took := time.Since(began); took < 500*ms {
+		t.Errorf("it was over after %v", took)
 	}
 }
 

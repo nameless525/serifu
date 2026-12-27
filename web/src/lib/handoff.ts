@@ -2,12 +2,12 @@ import { createEffect, on, onCleanup } from "solid-js";
 import type { Mode, PlayerId } from "./types";
 import { api, asFailure } from "./api";
 import { mediaQ, usualMode } from "./data";
-import { phone } from "./platform";
+import { desk } from "./platform";
 import { guardRoutes, navigate } from "./router";
 import { demo, doctor, needAniCli, on as onServer, settings, toast } from "./state";
 
-/** On a phone there is only ours. */
-const chosen = () => (phone ? "app" : settings().player);
+/** On a phone there is only ours, and a guest can't start one on the computer. */
+const chosen = () => (desk ? settings().player : "app");
 const nameOfPlayer = (id: PlayerId) => doctor()?.tools.find((t) => t.id === id)?.name ?? id;
 
 /** Opens an episode in another program, from where it was left. */

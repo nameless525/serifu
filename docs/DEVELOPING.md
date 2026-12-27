@@ -65,6 +65,20 @@
 
 **The real thing.** Without `--demo` the same server drives ani-cli: `go run ./cmd/serifu --port 4652 --no-open --state /some/dir --ani-cli /path/to/ani-cli`. Everything above still holds. For a server with `kind: "mp4"` add `?q=720` to `src` to choose a quality; without it you get the best one. `make check` runs every check, the size budgets included.
 
+# The web app on phones (`internal/door`, `internal/server/guest.go`, `web/src/phone`)
+
+`SPEC.md`, section 18, is the design. To try it without a phone:
+
+    go run ./cmd/serifu --demo --no-open --state /some/dir --port 4660 --phones --phones-at 127.0.0.1:4650   # prints an address, open it in another browser
+    cd web && SERIFU_FIXTURE=guest npx vite                                                          # the page as a phone gets it
+
+- `internal/door` is the second listener: who may come, the codes, the keys of the phones. `internal/qr` draws the code. Neither knows anything else of Serifu.
+- **A route is closed to phones unless it is registered with `both(...)`** in `server.go`. A new one also has to go into the list `forAPhone` in `guest_test.go`, or that test fails. Never give a phone anything that takes a path, starts a program or changes this computer.
+- In the page, `guest` means that Serifu runs on another computer, `phone` that this is a phone, `inApp` that it is one of our own apps. See `lib/platform.ts`.
+- At home a phone comes over plain http. There a browser has no service worker, clipboard or wake lock, so nothing may need them.
+- An iPhone's browser only lets a video sound that was started by a touch, and finding an episode takes longer than that lasts. `web/src/phone/bless.ts` says how it is done. Try every change to the start of playback in Safari with `--demo-fault slow`.
+- In the iPhone simulator, `xcrun simctl openurl booted '<address>'` does what the camera does.
+
 # The Mac app (`app`)
 
     make app                # dist/Serifu.app, with the page built fresh

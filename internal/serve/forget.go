@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"serifu/internal/anicli"
+	"serifu/internal/door"
 	"serifu/internal/downloads"
 	"serifu/internal/host"
 	"serifu/internal/meta"
@@ -19,7 +20,7 @@ import (
 // written is everything that Serifu puts into the library folder, as patterns. A folder comes after what is
 // in it, and only goes when that was all.
 var written = []string{
-	"library.json", "settings.json", "saved.json", "picks.json", downloads.List, "*.json.bad", "window.json", "serifu.log",
+	"library.json", "settings.json", "saved.json", "picks.json", downloads.List, door.File, "*.json.bad", "window.json", "serifu.log",
 	"cues/*/*.json", "cues/*", "cues",
 	"meta/*.json", "meta/" + meta.CardsFile, "meta",
 	"stills/*-*.jpg", "stills",

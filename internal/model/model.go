@@ -443,6 +443,43 @@ type Boot struct {
 	Settings Settings `json:"settings"`
 	Doctor   Doctor   `json:"doctor"`
 	Home     *Home    `json:"home,omitempty"`
+	Guest    *Guest   `json:"guest,omitempty"` // only for a page on a phone that this computer let in
+}
+
+// Guest is whose page it is, and what that computer calls the phone.
+type Guest struct {
+	Computer string `json:"computer"`
+	Name     string `json:"name"`
+}
+
+// Phones is who else may use this Serifu.
+type Phones struct {
+	On      bool       `json:"on"`
+	Ways    []PhoneWay `json:"ways"`
+	Phones  []Phone    `json:"phones"`
+	Problem string     `json:"problem,omitempty"`
+}
+
+// PhoneWay is an address of this computer that a phone can open.
+type PhoneWay struct {
+	Kind string `json:"kind"` // "home" or "tailscale"
+	URL  string `json:"url"`
+}
+
+type Phone struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Added int64  `json:"added"`
+	Seen  int64  `json:"seen"`
+	Here  bool   `json:"here"` // a page of it is open now
+}
+
+// PhoneCode lets in one phone.
+type PhoneCode struct {
+	URL   string   `json:"url"`
+	Code  string   `json:"code"`
+	QR    []string `json:"qr"`
+	Until int64    `json:"until"`
 }
 
 // Link is one line of ani-cli's output: one quality on one server. It never leaves the process.

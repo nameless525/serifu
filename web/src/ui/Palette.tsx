@@ -7,14 +7,15 @@ import { arrange, leading, mergeFound, pieces, remember, type Group, type Recent
 import { match, pick } from "../lib/fuzzy";
 import { intend } from "../lib/handoff";
 import { narrow } from "../lib/layout";
-import { cmd, local, phone } from "../lib/platform";
+import { onHome } from "../lib/home";
+import { cmd, desk, guest, local, phone, SELF } from "../lib/platform";
 import { watchPath } from "../lib/queue";
 import { QUICK } from "../lib/quick";
 import { navigate, preload } from "../lib/router";
 import { demo, doctor, nameOf, setAskAniCli, setSettings, settings, theme, toast } from "../lib/state";
 import { mediaTime, plural } from "../lib/time";
 import type { Card, Color, Entry, Found, Mark } from "../lib/types";
-import { settingPath, SETTINGS, turned, valueOf, type Setting } from "../pages/settings.list";
+import { listed, settingPath, turned, valueOf, type Setting } from "../pages/settings.list";
 import { amount, Dialog, Pic } from "./bits";
 import { BrowseIcon, CheckIcon, ClockIcon, CloseIcon, DownIcon, EyeIcon, HomeIcon, KeysIcon, LibraryIcon, PlusIcon, QuoteIcon, RowsIcon, SearchIcon, SettingsIcon, ThemeIcon, VoiceIcon, WeekIcon } from "./icons";
 import Say from "./Say";
@@ -76,7 +77,7 @@ function pages(): Item[] {
     go("lines", "/library/lines", "Saved lines", QuoteIcon, "quotes, favourite lines"),
     go("history", "/library/history", "History", ClockIcon, "watched, recently watched"),
     go("settings", "/settings", "Settings", SettingsIcon, "preferences, options, configuration", cmd(",")),
-    phone ? go("tools", "/settings#tools", "ani-cli", CheckIcon, "check, update") : go("tools", "/settings#tools", "ani-cli and other tools", CheckIcon, "check, doctor, mpv, iina, vlc"),
+    ...(guest ? [] : [phone ? go("tools", "/settings#tools", "ani-cli", CheckIcon, "check, update") : go("tools", "/settings#tools", "ani-cli and other tools", CheckIcon, "check, doctor, mpv, iina, vlc")]),
   ];
 }
 /** What people ask for who have no title in mind: "best anime", "new anime". */
@@ -94,7 +95,7 @@ function commands(): Item[] {
   ];
   return list.filter((x) => !!x);
 }
-const LISTED = phone ? SETTINGS.filter((s) => !s.desk).map((s) => ({ ...s, row: local(s.row), say: s.say && ((v: Parameters<typeof s.say>[0]) => local(s.say!(v))) })) : SETTINGS;
+const LISTED = listed({ desk, guest, home: guest && phone && !onHome(), local, self: SELF });
 const settingRow = (s: Setting): Item => {
   const now = () => valueOf(s, settings());
   return {
