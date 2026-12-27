@@ -219,6 +219,7 @@ dmg: parts $(PARTS)/Serifu.icns | $(FFMPEG)/darwin-universal
 	lipo -create $(MAC)/arm64/Serifu $(MAC)/amd64/Serifu -output $(MAC)/image/Serifu.app/Contents/MacOS/Serifu
 	lipo -create $(MAC)/arm64/server $(MAC)/amd64/server -output $(MAC)/image/Serifu.app/Contents/Helpers/serifu
 	install -m 755 $(FFMPEG)/darwin-universal/ffmpeg $(MAC)/image/Serifu.app/Contents/Helpers/ffmpeg
+	strip $(MAC)/image/Serifu.app/Contents/Helpers/ffmpeg 2>/dev/null # the names in it are 30 KB. It is signed below
 	install -m 755 $(PARTS)/ani-cli $(MAC)/image/Serifu.app/Contents/Resources/tools/ani-cli
 	$(PACK) icon $(MAC)/image/Serifu.app/Contents/Resources/Serifu.icns $(PARTS)/Serifu.icns
 	$(PACK) licences $(MAC)/image/Serifu.app/Contents/Resources/Licences.txt $(PARTS) ffmpeg GPL-3 $(LICENCES)
@@ -240,6 +241,7 @@ dmg: parts $(PARTS)/Serifu.icns | $(FFMPEG)/darwin-universal
 		hdiutil detach -quiet $(MAC)/mnt || { sleep 3; hdiutil detach -quiet -force $(MAC)/mnt; }; exit $$s
 	hdiutil convert -quiet -ov -format ULMO -o "$(PACKAGES)/Serifu for Mac.dmg" $(MAC)/rw.dmg
 	rm -f $(MAC)/rw.dmg
+	$(PACK) sizes "$(PACKAGES)/Serifu for Mac.dmg"
 
 # What the .deb and the AppImage both hold, under /usr.
 define linux-tree
