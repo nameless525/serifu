@@ -273,24 +273,25 @@ func (g *fetcher) insist(ctx context.Context, try func(context.Context) (moved b
 			return err
 		}
 		moved, err := try(ctx)
-		if err == nil {
-			g.gate.well(turn)
-		}
-		g.gate.leave()
 		var unfit Unfit
 		var ours disk
+		over := ctx.Err() != nil || errors.As(err, &unfit) || errors.As(err, &ours)
+		row := 0
+		switch {
+		case err == nil:
+			g.gate.well(turn)
+		case !over && !moved:
+			row = g.gate.refuse(turn, err)
+		}
+		g.gate.leave() // only now, or another request would slip out before the gate closes
 		switch {
 		case err == nil:
 			return nil
-		case ctx.Err() != nil:
-			return ctx.Err()
-		case errors.As(err, &unfit), errors.As(err, &ours):
-			return err
+		case over:
+			return cmp.Or(ctx.Err(), err)
 		case moved:
 			n = 0
-			continue
-		}
-		if row := g.gate.refuse(turn, err); n >= tries(err) || row >= triesAll {
+		case n >= tries(err) || row >= triesAll:
 			return &GaveUp{err, max(n, row)}
 		}
 	}

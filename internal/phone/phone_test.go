@@ -7,6 +7,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,9 @@ func TestMain(m *testing.M) {
 }
 
 func TestPhone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("not a phone: the log can't be deleted while it is open, and paths look different")
+	}
 	dir := t.TempDir()
 	t.Setenv("TMPDIR", os.Getenv("TMPDIR"))
 	t.Setenv("HOME", os.Getenv("HOME"))

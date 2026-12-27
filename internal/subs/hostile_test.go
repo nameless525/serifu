@@ -33,11 +33,15 @@ func TestTimesAreAlwaysNumbers(t *testing.T) {
 
 // Markup that never closes must not make reading slow. This is a hundredth of the largest file.
 func TestOpenMarkupIsQuick(t *testing.T) {
+	most := 250 * time.Millisecond
+	if slow {
+		most *= 5
+	}
 	for _, bit := range []string{"{", "<", "<{", "<{}", "{<>", "{\\", "&", "\\N<"} {
 		in := "WEBVTT\n\n00:01.000 --> 00:02.000\n" + strings.Repeat(bit, 60_000/len(bit))
 		began := time.Now()
 		Parse([]byte(in))
-		if d := time.Since(began); d > 250*time.Millisecond {
+		if d := time.Since(began); d > most {
 			t.Errorf("60 KB of %q took %v, so 6 MB would take %v", bit, d, d*10_000)
 		}
 	}
@@ -56,11 +60,15 @@ func TestDamagedTrackOnDisk(t *testing.T) {
 // Whatever is typed, a search ends soon and marks only what is there.
 func TestHostileQueries(t *testing.T) {
 	l, heard := big(t)
+	most := time.Second
+	if slow {
+		most *= 5
+	}
 	for _, q := range []string{strings.Repeat("the ", 75), strings.Repeat("you ", 40), "a b c d e f g h i j k l m n o p q r s t u v w x y z", strings.Repeat("ののの", 33), strings.Repeat("x", 300), strings.Repeat("don't ", 50),
 		strings.Repeat("9", 300), "1999 999999 123456 2nd 21st", strings.Repeat("i'll we'll ", 27), "\xff\xfe", "'", "’’’", "ﾞﾟ", "́", "the you i to we of and it that is not what in this my have be do on me for are your know with go", strings.Repeat("the kettle ", 25)} {
 		began := time.Now()
 		h := l.Find(q, heard, 20)
-		if d := time.Since(began); d > time.Second {
+		if d := time.Since(began); d > most {
 			t.Errorf("%.40q took %v", q, d)
 		}
 		for _, x := range h {

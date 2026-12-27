@@ -94,12 +94,13 @@ func TestRetryAfter(t *testing.T) {
 	s := serve(t)
 	s.hls(pieces(20))
 	var at time.Time
+	refused := ""
 	s.odd = func(w http.ResponseWriter, r *http.Request, n int) bool {
 		if n != 5 {
 			return false
 		}
 		s.mu.Lock()
-		at = time.Now()
+		at, refused = time.Now(), r.URL.Path
 		s.mu.Unlock()
 		w.Header().Set("Retry-After", "60")
 		return says(429, w)
@@ -107,9 +108,9 @@ func TestRetryAfter(t *testing.T) {
 	file, err := s.get(t.Context(), "/v.m3u8")
 	must(t, err)
 	has(t, file, 200)
-	for _, w := range s.when {
-		if d := w.Sub(at); d > 20*second && d < 58*second {
-			t.Errorf("asked again after %v s", d/second)
+	for i, w := range s.when { // the others may have been under way, see TestNobodySlipsThroughAClosingGate
+		if d := w.Sub(at); s.asked[i] == refused && d > 0 && d < 60*second {
+			t.Errorf("asked again after %d s", d/second)
 		}
 	}
 

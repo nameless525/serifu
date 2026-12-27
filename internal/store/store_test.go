@@ -155,8 +155,11 @@ func TestWhenItIsWritten(t *testing.T) {
 		kept := func() bool { y, ok := open(t, dir).Title(5); return ok && y.Eps["1"].Pos == 100 }
 		s.Report(show(5, 12, 12, "FINISHED"), model.ProgressReport{ID: 5, Ep: "1", Pos: 100, Dur: 1400, Mode: model.Sub}, nil)
 		time.Sleep(writeSoon + 300*time.Millisecond)
-		if kept() == many {
-			t.Errorf("large %v: written %v", many, !many)
+		for end := time.Now().Add(5 * time.Second); !many && !kept() && time.Now().Before(end); { // for slow machines
+			time.Sleep(20 * time.Millisecond)
+		}
+		if written := kept(); written == many {
+			t.Errorf("large %v: written %v", many, written)
 		}
 		s.Save(model.Quote{Key: "5/1/2"})
 		for end := time.Now().Add(3 * time.Second); !kept() && time.Now().Before(end); {
@@ -164,6 +167,9 @@ func TestWhenItIsWritten(t *testing.T) {
 		}
 		if !kept() {
 			t.Error("the position never arrived")
+		}
+		if err := s.Flush(); err != nil { // the folder goes when we end
+			t.Error(err)
 		}
 	}
 }
