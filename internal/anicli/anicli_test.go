@@ -41,6 +41,7 @@ func driver(t *testing.T) (d *Driver, log string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Flush() }) // or it writes while the folder is being deleted
 	log = filepath.Join(t.TempDir(), "runs")
 	t.Setenv("FAKE_LOG", log)
 	t.Setenv("ANI_CLI_DEFAULT_SOURCE", "history") // the person's own settings must not leak in

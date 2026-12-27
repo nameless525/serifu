@@ -56,6 +56,7 @@ func TestSeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { st.Flush() }) // or it writes while the folder is being deleted
 	lib := subs.OpenLibrary(dir + "/cues")
 	for range 2 { // the second must change nothing
 		if err := Seed(st, lib); err != nil {

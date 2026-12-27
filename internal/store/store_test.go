@@ -19,6 +19,7 @@ func open(t *testing.T, dir string) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.Flush() }) // or it writes while the folder is being deleted
 	return s
 }
 

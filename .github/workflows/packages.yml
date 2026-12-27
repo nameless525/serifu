@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  APT: sudo apt-get -qy -o Acquire::Retries=3 -o Acquire::http::Timeout=20
+  APT: sudo timeout -k 10 180 apt-get -qy -o Acquire::Retries=3 -o Acquire::http::Timeout=20
 
 jobs:
   build:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - name: tools
-        run: $APT update && $APT install --no-install-recommends nsis gcc-mingw-w64-x86-64 squashfs-tools ffmpeg
+        run: for i in 1 2 3; do $APT update && $APT install --no-install-recommends nsis gcc-mingw-w64-x86-64 squashfs-tools ffmpeg && break; done
       - id: ffmpeg
         uses: actions/cache/restore@v5
         with: { path: dist/parts/ffmpeg, key: "ffmpeg-${{ hashFiles('packaging/ffmpeg/build.sh') }}" }
@@ -150,7 +150,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with: { name: kit, path: kit }
       - name: tools
-        run: $APT update && $APT install --no-install-recommends xvfb openbox xdotool imagemagick x11-utils desktop-file-utils appstream fuse3
+        run: for i in 1 2 3; do $APT update && $APT install --no-install-recommends xvfb openbox xdotool imagemagick x11-utils desktop-file-utils appstream fuse3 && break; done
       - name: go test
         run: |
           chmod +x kit/rig-linux/* kit/rig-linux/tools/*
