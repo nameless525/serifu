@@ -99,9 +99,16 @@ jobs:
           $env:SERIFU_BUSYBOX = (Resolve-Path kit/rig/tools/busybox.exe).Path
           $env:SERIFU_FFMPEG = (Resolve-Path kit/rig/tools/ffmpeg.exe).Path
           Copy-Item -Recurse -Force kit/page/* web/dist
-          go test -timeout 3m -v ./... > test.log 2>&1
+          # As the package is built, once with the shell it has inside and once with the one beside it.
+          go run packaging/phone/shell.go dist/parts/phone/mod
+          $mod = "-modfile=$(Resolve-Path dist/parts/phone/mod/go.mod)"
+          $env:SERIFU_SHELL = 'own'
+          go test $mod -timeout 5m -v ./... > test.log 2>&1
           $bad = $LASTEXITCODE
-          Select-String -Path test.log -Pattern '^\s*--- (FAIL|SKIP)|^(FAIL|panic|ok)\b|build failed' | ForEach-Object { $_.Line }
+          $env:SERIFU_SHELL = 'system'
+          go test $mod -timeout 3m -v ./internal/anicli ./internal/downloads >> test.log 2>&1
+          if ($LASTEXITCODE) { $bad = $LASTEXITCODE }
+          Select-String -Path test.log -Pattern '^\s*--- (FAIL|SKIP)|^(FAIL|panic|ok)\b|build failed|one lookup took' | ForEach-Object { $_.Line }
           exit $bad
       - if: always()
         uses: actions/upload-artifact@v5

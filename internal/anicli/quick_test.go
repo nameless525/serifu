@@ -32,7 +32,7 @@ func quick(t *testing.T) (d *Driver, asked func() []string) {
 	t.Setenv("CURL_LOG", log)
 	t.Setenv("PATH", hosttest.Path(filepath.Dir(curlTwo(t))))
 	d.Path = func() string { return filepath.Join(at, "quick-cli") }
-	return d, func() []string {
+	return prove(d), func() []string {
 		data, _ := os.ReadFile(log)
 		os.Remove(log)
 		return strings.Fields(string(data))
@@ -119,7 +119,7 @@ func TestKnownShowTakesOneRequest(t *testing.T) {
 	}
 	same(t, "an episode not out yet", asked(), searched, listed)
 
-	files, _ := filepath.Glob(filepath.Join(d.Store.Dir(), "pages", "*"))
+	files, _ := filepath.Glob(filepath.Join(d.Store.Dir(), "pages", "*.gz"))
 	if len(files) != 2 {
 		t.Errorf("kept %v", files)
 	}
@@ -262,7 +262,9 @@ func TestRealErrorsAreNotRepeated(t *testing.T) {
 }
 
 func TestCancelKillsCurl(t *testing.T) {
-	needsProcesses(t)
+	if inside {
+		t.Skip("there is no other curl")
+	}
 	d, _ := quick(t)
 	t.Setenv("CURL_SAYS", "hang")
 	ctx, cancel := context.WithCancel(t.Context())
@@ -273,7 +275,7 @@ func TestCancelKillsCurl(t *testing.T) {
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Error(err)
 	}
-	if !gone(pid) {
+	if !died(pid) {
 		t.Error("curl is still running")
 	}
 }

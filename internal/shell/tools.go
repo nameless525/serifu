@@ -18,6 +18,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"serifu/internal/host"
 )
 
 // tools are what the script finds without anyone's help.
@@ -1163,7 +1165,7 @@ func mv(ctx context.Context, c Call) int {
 		if into {
 			at = filepath.Join(to, filepath.Base(f))
 		}
-		if err := os.Rename(c.path(f), at); err != nil {
+		if err := host.Replace(c.path(f), at); err != nil {
 			code = c.fail(1, "%v", err)
 		}
 	}

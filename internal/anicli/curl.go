@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/exec"
@@ -19,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"serifu/internal/host"
 )
@@ -109,8 +112,9 @@ func (r request) standIn() (string, bool) {
 
 // caller is whoever asks for a page: until when, and in which folder. "" is the one this process is in.
 type caller struct {
-	ctx context.Context
-	at  string
+	ctx    context.Context
+	at     string
+	within bool // the script runs in this process, and we are not one of its own
 }
 
 // curl answers in the place of the program called name.
@@ -133,7 +137,7 @@ func (c caller) curl(dir, name string, args []string, out, errs io.Writer) int {
 	if ok {
 		host = r.url.Host
 	}
-	switch site, first := siteOf(dir, host); {
+	switch site, first := c.siteOf(dir, host); {
 	case !ok || site == "":
 	case !first && host != site && len(e.Skip) > 0:
 		return c.pass(dir, real, name, args, host, e.Skip, out, errs)
@@ -169,17 +173,65 @@ func (c caller) pass(dir, real, name string, args []string, host string, skip []
 	return 0
 }
 
-// through runs the real program and returns what a shell would make of its end.
+// unlike is set once the real curl got a page that we didn't. From then on it is asked at once.
+var unlike atomic.Bool
+
+// through gets a page and returns what a shell would make of the end of curl. Within this process we ask
+// ourselves, because the connection then stays open for the next page, and only leave it to the real curl
+// when that comes to nothing. One that acts as a browser is always better at it.
 func (c caller) through(dir, real, name string, args []string, out, errs io.Writer) int {
 	if real == "" {
-		return c.ownCurl(args, out, errs)
+		_, code := c.ownCurl(args, out, errs)
+		return code
 	}
+	r, page := parseCurl(args)
+	if !c.within || !page || host.Name(name) != "curl" || unlike.Load() {
+		return c.program(dir, real, name, args, out, errs)
+	}
+	var body bytes.Buffer
+	status, code := c.ownCurl(args, &body, io.Discard)
+	if (code != 0 || status/100 != 2) && c.ctx.Err() == nil {
+		body.Reset()
+		if code = c.program(dir, real, name, args, &body, errs); code == 0 && strings.HasPrefix(r.status(body.Bytes()), "2") {
+			slog.Info("the real curl gets further than ours", "status", status)
+			unlike.Store(true)
+		}
+	}
+	out.Write(body.Bytes())
+	return code
+}
+
+// program runs the real one.
+func (c caller) program(dir, real, name string, args []string, out, errs io.Writer) int {
 	cmd := exec.CommandContext(c.ctx, real, args...)
 	cmd.Args[0] = name
 	cmd.Env = pastUs(dir)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, out, errs
+	cmd.Stdout, cmd.Stderr = out, errs
+	if c.within { // outside, the run that started us sees to it that nothing outlives it
+		cmd.Dir = c.at
+		return ended(errs, group(cmd))
+	}
+	cmd.Stdin = os.Stdin
 	host.Quiet(cmd)
-	err := cmd.Run()
+	return ended(errs, cmd.Run())
+}
+
+// group runs a program so that stopping it also stops what it has started.
+func group(cmd *exec.Cmd) error {
+	host.Group(cmd)
+	cmd.WaitDelay = 2 * time.Second
+	err := host.Start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+		host.EndGroup(cmd) // whatever it left running in the background
+	}
+	if errors.Is(err, exec.ErrWaitDelay) { // it ended well, and only a leftover held the pipes open
+		return nil
+	}
+	return err
+}
+
+func ended(errs io.Writer, err error) int {
 	var exit *exec.ExitError
 	switch {
 	case errors.As(err, &exit):
@@ -195,14 +247,14 @@ var naming sync.Mutex
 
 // siteOf returns the host of the run's first request, which is ani-cli's source. It is "" when that
 // request was not understood, and then nothing is stood in for.
-func siteOf(dir, host string) (site string, first bool) {
+func (c caller) siteOf(dir, host string) (site string, first bool) {
 	naming.Lock() // for those of this process. The others have files to go by
 	defer naming.Unlock()
 	path := filepath.Join(dir, siteFile)
 	if data, err := os.ReadFile(path); err == nil {
 		return string(data), false
 	}
-	if inside { // no others, and Android makes no links
+	if c.within { // no others, and Android makes no links
 		return host, os.WriteFile(path, []byte(host), 0o600) == nil
 	}
 	// Written aside and then linked, so that whoever finds it finds all of it.
@@ -257,7 +309,7 @@ func (c caller) ask(dir, real, name string, args []string, r request, out, errs 
 
 // become leaves the rest to the real program, whose end is ours.
 func (c caller) become(dir, real, name string, args []string, out, errs io.Writer) int {
-	if real == "" || inside { // this process is all of Serifu there, so nothing may take its place
+	if real == "" || c.within { // this process is all of Serifu then, so nothing may take its place
 		return c.through(dir, real, name, args, out, errs)
 	}
 	code, err := host.Become(real, append([]string{name}, args...), pastUs(dir))

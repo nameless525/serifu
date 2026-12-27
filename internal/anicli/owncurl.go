@@ -13,15 +13,34 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"serifu/internal/relay"
 )
 
-// Some systems have no curl. Then we are it, as far as ani-cli needs one.
+// Some systems have no curl, or a slow one. Then we are it, as far as ani-cli needs one.
 
+// curlTransport is the same for every request, so that connections stay open from one page to the next.
 // Tests replace it, to reach a server of their own.
-var curlTransport = func() *http.Transport { return relay.Transport(false) }
+var curlTransport = eachWay(false)
+
+func eachWay(allowPrivate bool) func(unpack bool) *http.Transport {
+	way := func(unpack bool) func() *http.Transport {
+		return sync.OnceValue(func() *http.Transport {
+			t := relay.Transport(allowPrivate)
+			t.DisableCompression = !unpack
+			return t
+		})
+	}
+	plain, packed := way(false), way(true)
+	return func(unpack bool) *http.Transport {
+		if unpack {
+			return packed()
+		}
+		return plain()
+	}
+}
 
 // curlLine is what a command line of curl asks for.
 type curlLine struct {
@@ -185,8 +204,8 @@ func (o *curlLine) value(f, v string) error {
 	return nil
 }
 
-// ownCurl does what a command line asks for, as curl would.
-func (c caller) ownCurl(args []string, out, errs io.Writer) int {
+// ownCurl does what a command line asks for, as curl would. status is what the server said, or 0.
+func (c caller) ownCurl(args []string, out, errs io.Writer) (status, code int) {
 	o, err := readCurl(args)
 	if o.file != "" && !filepath.IsAbs(o.file) {
 		o.file = filepath.Join(c.at, o.file)
@@ -196,15 +215,15 @@ func (c caller) ownCurl(args []string, out, errs io.Writer) int {
 	}
 	if err != nil {
 		fmt.Fprintln(errs, "curl: "+err.Error())
-		return curlUsage
+		return 0, curlUsage
 	}
-	status, code, err := o.fetch(c.ctx, out)
+	status, code, err = o.fetch(c.ctx, out)
 	if err != nil && o.talk {
 		fmt.Fprintf(errs, "curl: (%d) %v\n", code, err)
 	}
 	tail := strings.ReplaceAll(o.tail, codeVar, fmt.Sprintf("%03d", status))
 	io.WriteString(out, strings.NewReplacer(`\n`, "\n", `\t`, "\t", `\r`, "\r").Replace(tail))
-	return code
+	return status, code
 }
 
 func (o *curlLine) fetch(ctx context.Context, out io.Writer) (status, code int, err error) {
@@ -233,10 +252,7 @@ func (o *curlLine) fetch(ctx context.Context, out io.Writer) (status, code int, 
 			req.Header.Set(name, v)
 		}
 	}
-	t := curlTransport()
-	t.DisableCompression = !o.unpack
-	defer t.CloseIdleConnections()
-	client := relay.Client(t)
+	client := relay.Client(curlTransport(o.unpack))
 	rules := client.CheckRedirect
 	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
 		if !o.follow {

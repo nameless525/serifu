@@ -16,7 +16,7 @@ version=$(sed -n 's/^VERSION ?= //p' Makefile)
 export CGO_ENABLED=0
 go run ./packaging/winres -version "$version" -icon $parts/art/Serifu.ico -o cmd/serifu-app/rsrc_windows_amd64.syso
 trap 'rm -f cmd/serifu-app/rsrc_windows_amd64.syso' EXIT
-GOOS=windows GOARCH=amd64 go build -tags rig -ldflags "-s -w -H windowsgui -X main.version=$version" -o "$out/rig/Serifu.exe" ./cmd/serifu-app
+GOOS=windows GOARCH=amd64 go build -modfile="$PWD/$parts/phone/mod/go.mod" -tags rig -ldflags "-s -w -H windowsgui -X main.version=$version" -o "$out/rig/Serifu.exe" ./cmd/serifu-app
 GOOS=windows GOARCH=amd64 go build -o "$out/rig/source.exe" ./packaging/test/source
 GOOS=linux GOARCH=amd64 go build -tags rig -ldflags "-s -w -X main.version=$version" -o "$out/rig-linux/serifu" ./cmd/serifu-app
 GOOS=linux GOARCH=amd64 go build -o "$out/rig-linux/source" ./packaging/test/source

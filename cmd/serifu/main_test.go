@@ -228,8 +228,40 @@ func TestTheAppsServer(t *testing.T) {
 }
 
 // Closing in the middle of a search and with a page open stops ani-cli and all it started.
+// With the shell that this build takes by itself, which on Windows is our own.
+func TestClosingStopsALookup(t *testing.T) {
+	hosttest.NeedsShell(t)
+	state, tmp := t.TempDir(), t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	mark := filepath.Join(t.TempDir(), "mark")
+	script := filepath.Join(t.TempDir(), "ani-cli")
+	os.WriteFile(script, []byte("#!/bin/sh\nversion_number=\"1.0\"\necho x >'"+mark+"'\nx=$(sleep 300)\necho y >'"+mark+"'\n"), 0o755)
+	os.WriteFile(filepath.Join(state, "library.json"), []byte(`{"titles":{"1":{"show":{"id":1,"title":{"main":"X"},"genres":[]},"status":"planned"}}}`), 0o600)
+	s := start(t, state, "--ani-cli", script)
+	go http.Post(s.url+"/api/play", "application/json", strings.NewReader(`{"id":1,"ep":"1","mode":"sub"}`))
+	ran := false
+	for range 200 {
+		if data, _ := os.ReadFile(mark); len(data) > 0 {
+			ran = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !ran {
+		t.Fatal("ani-cli never ran")
+	}
+	if d := s.end(t); d > 5*time.Second {
+		t.Errorf("closing took %v", d)
+	}
+	if left, _ := filepath.Glob(filepath.Join(tmp, "serifu-run-*")); len(left) > 0 {
+		t.Errorf("left behind %v", left)
+	}
+}
+
 func TestClosingLeavesNothingBehind(t *testing.T) {
 	hosttest.NeedsShell(t)
+	t.Setenv("SERIFU_SHELL", "system") // the other one has no processes that could be left
 	state, tmp := t.TempDir(), t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("TMP", tmp)

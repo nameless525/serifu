@@ -123,12 +123,26 @@ func (s shelf) forget(id int) {
 // ---- when being quick does not work out
 
 func (s shelf) plainFile() string { return filepath.Join(s.dir, "plain") }
+func (s shelf) shellFile() string { return filepath.Join(s.dir, "shell") }
 
 // distrust turns quick runs off for a day, for this very script.
-func (s shelf) distrust(script string) {
+func (s shelf) distrust(script string) { note(s.plainFile(), script) }
+
+// trust remembers that our own shell has found an episode with this very script. What it doesn't find after
+// that isn't there.
+func (s shelf) trust(script string)       { note(s.shellFile(), script) }
+func (s shelf) trusts(script string) bool { return noted(s.shellFile(), script) }
+
+func note(file, script string) {
 	if text, err := os.ReadFile(script); err == nil {
-		_ = fsx.WriteAtomic(s.plainFile(), []byte(sum("", []string{string(text)})), 0o600)
+		_ = fsx.WriteAtomic(file, []byte(sum("", []string{string(text)})), 0o600)
 	}
+}
+
+func noted(file, script string) bool {
+	which, _ := os.ReadFile(file)
+	text, err := os.ReadFile(script)
+	return err == nil && string(which) == sum("", []string{string(text)})
 }
 
 func (s shelf) distrusts(script string) bool {
@@ -136,7 +150,5 @@ func (s shelf) distrusts(script string) bool {
 	if err != nil || time.Since(i.ModTime()) > distrust {
 		return false
 	}
-	which, _ := os.ReadFile(s.plainFile())
-	text, err := os.ReadFile(script)
-	return err == nil && string(which) == sum("", []string{string(text)})
+	return noted(s.plainFile(), script)
 }

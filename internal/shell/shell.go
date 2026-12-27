@@ -1,5 +1,5 @@
 // Package shell runs a shell script within this process, for systems that let no app start another
-// program. What a script calls is either one of the caller's programs or one of the small tools here
+// program, and for Windows, where starting the hundreds that ani-cli needs takes many seconds. What a script calls is either one of the caller's programs or one of the small tools here
 // (sed, grep and the like), which do as GNU's do. Nothing outside of this process is ever started.
 package shell
 
@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
@@ -55,6 +56,10 @@ func Run(ctx context.Context, s Script) (code int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	return s.run(ctx, text)
+}
+
+func (s Script) run(ctx context.Context, text []byte) (code int, err error) {
 	file, err := parse(s.Path, text)
 	if err != nil {
 		return 0, err
@@ -87,6 +92,18 @@ func Run(ctx context.Context, s Script) (code int, err error) {
 	}
 	return 0, err
 }
+
+// Sound says whether the shell library does the three things right that ani-cli needs. Only the copy that
+// packaging/phone/shell.go corrects does, and a build without it has to leave scripts to a real shell.
+var Sound = sync.OnceValue(func() bool {
+	const (
+		script = "x='a b\nc d'; printf '%s|' \"${x% *}\" \"${x:-$(echo wrong >&2)}\" ${x:+-H \"O: y\"}"
+		right  = "a b\nc|a b\nc d|-H|O: y|"
+	)
+	var out, errs bytes.Buffer
+	code, err := Script{Path: "sound", Dir: os.TempDir(), Out: &out, Err: &errs}.run(context.Background(), []byte(script))
+	return err == nil && code == 0 && out.String() == right && errs.Len() == 0
+})
 
 // ani-cli is written for any POSIX shell, but uses "local", which POSIX leaves out and every shell has.
 func parse(name string, text []byte) (*syntax.File, error) {
@@ -123,13 +140,13 @@ func (s Script) call(ctx context.Context, args []string) error {
 	if c.In == nil {
 		c.In = strings.NewReader("")
 	}
-	if code := s.run(ctx, c); code != 0 {
+	if code := s.serve(ctx, c); code != 0 {
 		return interp.ExitStatus(uint8(code))
 	}
 	return nil
 }
 
-func (s Script) run(ctx context.Context, c Call) (code int) {
+func (s Script) serve(ctx context.Context, c Call) (code int) {
 	if c.Name == "nohup" || c.Name == "env" && len(c.Args) > 0 { // these two only pass on what follows
 		if len(c.Args) == 0 {
 			return notFound

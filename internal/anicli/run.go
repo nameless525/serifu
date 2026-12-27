@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ type outcome struct {
 	pages  [keepFirst]page // what the source answered to the first requests, when that may be kept
 	old    bool            // one of its pages was from earlier
 	stood  bool            // the servers were not really asked
+	fresh  bool            // our own shell ran a script that it has not proven itself with, see within
 }
 
 type runArgs struct {
@@ -42,6 +44,8 @@ type runArgs struct {
 	env    []string
 	lines  func(string) // called with each line of output as it comes
 	quick  bool         // stand in for curl, even when there is one
+	within bool         // run the script in this process
+	proven bool         // which has worked before with this very script
 	fetch  bool         // and for yt-dlp, see manners
 	ffmpeg string       // the real one, "" when there is none
 	shed   string       // where stand-ins are kept from run to run, see stands
@@ -63,7 +67,7 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	}
 	defer os.RemoveAll(dir)
 	names := slices.Clone(bridgeNames)
-	if !inside && host.Find(tput, filepath.SplitList(searchPath())) == "" {
+	if !a.within && host.Find(tput, filepath.SplitList(searchPath())) == "" {
 		names = append(names, tput)
 	}
 	if a.fetch {
@@ -111,11 +115,11 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if err != nil {
+	if err != nil && (inside || !a.within) {
 		return nil, model.Err("no_ani_cli", "ani-cli can't be started.", err.Error())
 	}
 
-	o := &outcome{links: parseLinks(stdout.String()), menu: readLines(dir, animeFile), eps: episodes(readLines(dir, epsFile))}
+	o := &outcome{fresh: a.within && !inside && (!a.proven || err != nil), links: parseLinks(stdout.String()), menu: readLines(dir, animeFile), eps: episodes(readLines(dir, epsFile))}
 	if p := readLines(dir, pickFile); len(p) == 1 {
 		o.picked = p[0]
 	}
@@ -132,6 +136,9 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	}
 	if !good {
 		o.err = explain(stderr.String())
+	}
+	if err != nil {
+		slog.Warn("our own shell can't run this ani-cli", "err", err)
 	}
 	return o, nil
 }
@@ -151,7 +158,7 @@ func (a runArgs) standIn(dir, script string, tell *telephone) ([]string, error) 
 	e := errand{Real: curls(text, searchPath()), Plain: !a.quick, Stand: a.stand, Tell: tell.address(), Secret: tell.secret, Skip: a.skip}
 	if len(e.Real) == 0 {
 		e.Real["curl"] = "" // then it is us, all the way
-	} else if !a.quick && !inside {
+	} else if !a.quick && !a.within {
 		return nil, nil // the script finds it by itself
 	}
 	data, err := json.Marshal(e)

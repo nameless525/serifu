@@ -23,7 +23,7 @@ func another(t *testing.T, script string) (*Driver, string) {
 		t.Fatal(err)
 	}
 	d.Path = func() string { return path }
-	return d, log
+	return prove(d), log
 }
 
 const answer = "printf 'All links:\\n1080p A >https://a.example/x.m3u8|||1||\\nSelected link:\\n'\n" +

@@ -1,5 +1,3 @@
-//go:build inside
-
 package shell
 
 import "testing"

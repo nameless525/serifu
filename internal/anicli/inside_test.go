@@ -3,25 +3,13 @@
 package anicli
 
 import (
-	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
-
-	"serifu/internal/shell"
 )
 
 func init() {
 	startable = func() string { return os.Getenv("PATH") }
-	extra = map[string]shell.Program{"awk": func(ctx context.Context, c shell.Call) int {
-		cmd := exec.CommandContext(ctx, "awk", c.Args...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = c.In, c.Out, c.Err
-		if cmd.Run() != nil {
-			return 1
-		}
-		return 0
-	}}
 }
 
 // A new script that needs a program nobody has here must not take the place of one that works.

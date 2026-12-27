@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sync"
@@ -164,16 +165,25 @@ func (s *Server) keep(req model.PlayRequest, p *played) {
 	s.played[req] = p
 }
 
-func (s *Server) find(ctx context.Context, req model.PlayRequest, q anicli.Query) (*played, error) {
+func (s *Server) find(ctx context.Context, req model.PlayRequest, q anicli.Query) (_ *played, err error) {
 	show, err := s.show(ctx, req.ID)
 	if err != nil {
 		return nil, err
 	}
 	var p *played
+	began, found := time.Now(), time.Duration(0)
+	defer func() { // so that somebody's log can tell what was slow
+		all := time.Since(began)
+		if found == 0 {
+			found = all
+		}
+		slog.Info("looked for an episode", "id", req.ID, "ep", req.Ep, "mode", req.Mode, "ani-cli", found.Round(time.Millisecond), "servers", (all - found).Round(time.Millisecond), "err", err)
+	}()
 	ahead := s.Relay.Ahead()
 	q.Spotted = ahead.Spot
 	q.ID, q.Names, q.Ep, q.Mode, q.Over = req.ID, show.AllNames(), req.Ep, req.Mode, show.Status == "FINISHED"
 	q.Plays = func(res *anicli.Result) bool {
+		found = time.Since(began)
 		if p != nil {
 			s.Relay.Close(p.sess.ID)
 		}

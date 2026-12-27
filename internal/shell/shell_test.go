@@ -1,7 +1,3 @@
-//go:build inside
-
-// These need the corrected library, see packaging/phone/shell.go.
-
 package shell
 
 import (
@@ -34,8 +30,16 @@ func inside(t *testing.T, script string, env ...string) (out, errs string, code 
 	return o.String(), e.String(), code
 }
 
+func needsSystem(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("there is no shell here to compare with")
+	}
+}
+
 func system(t *testing.T, script string) (string, int) {
 	t.Helper()
+	needsSystem(t)
 	cmd := exec.Command("/bin/sh", "-c", script)
 	cmd.Dir = t.TempDir()
 	locale := "C.UTF-8"
@@ -217,9 +221,7 @@ var taking = []string{
 }
 
 func TestLikeTheRealOnes(t *testing.T) {
-	if _, err := os.Stat("/bin/sh"); err != nil {
-		t.Skip("there is no shell here to compare with")
-	}
+	needsSystem(t)
 	all := same
 	for _, s := range taking {
 		all = append(all, "p="+quoted(page)+"\nl="+quoted(playlist)+"\n"+s)

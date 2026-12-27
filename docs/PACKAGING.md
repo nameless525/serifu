@@ -20,7 +20,7 @@ Someone gets one file in a chat, opens it, and watches. `SPEC.md`, section 15, s
 
 6. **Put them on the Releases page**, at the commit they were built from. The words after `#` are what the page shows:
 
-       gh release create v0.5.1 --target <commit> --title "Serifu 0.5.1" "dist/packages/Serifu for Windows.zip#Serifu for Windows.zip" …
+       gh release create v0.6.0 --target <commit> --title "Serifu 0.6.0" "dist/packages/Serifu for Windows.zip#Serifu for Windows.zip" …
 
 7. **Send them.** Whoever gets one on Windows sees "Windows protected your PC" and on a Mac "can't be opened". `How to install.txt` says what to press. Serifu is not signed, and nothing in it tries to get around that.
 
@@ -40,8 +40,11 @@ Never send anything called *kit*: those builds take orders from outside. `make p
     make windows        # one of them: windows, dmg, deb, appimage
     make fetch-parts    # the ffmpegs for Windows and Linux, from the last green run of the workflow
     make packages DIST=/some/folder     # leaves dist alone
+    make test-own       # ani-cli in Serifu's own shell, as on Windows and on phones
 
 A Mac makes all but the AppImage, which needs `mksquashfs`. `make windows` needs `makensis`. The page is taken as it was last built, so run `make web` first.
+
+The program for Windows has to be built with `-modfile`, as the `Makefile` does it: that brings in the corrected shell library (`packaging/phone/shell.go`). Without it everything still works, but ani-cli runs in busybox, and each lookup takes seconds longer.
 
 # What is where
 

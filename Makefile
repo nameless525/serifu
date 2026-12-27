@@ -6,7 +6,7 @@ PREFIX ?= $(HOME)/.local
 DIST ?= dist
 
 .PHONY: all web build dev demo check test install app app-only app-types install-app \
-	packages parts fetch-parts windows mac linux dmg deb appimage phones android iphone phone-parts test-inside
+	packages parts fetch-parts windows mac linux dmg deb appimage phones android iphone phone-parts test-inside test-own shell
 
 all: web build
 
@@ -38,7 +38,7 @@ test: web/node_modules
 check: web/node_modules
 	@test -z "$$(gofmt -l cmd internal web/embed.go)" || { gofmt -l cmd internal web/embed.go; exit 1; }
 	go vet ./...
-	$(MAKE) test
+	$(MAKE) test test-own
 	@if [ "$$(uname -sm)" = "Darwin arm64" ]; then $(MAKE) test-inside; else echo "The tests as on a phone need a Mac."; fi
 	cd web && npm run typecheck
 	$(MAKE) web
@@ -123,6 +123,7 @@ FFMPEG := $(PARTS)/ffmpeg
 ON := $(shell uname)
 PACKAGE_BUILD := CGO_ENABLED=0 go build -trimpath
 LICENCES := anime-offline-database encode-sans solid-js hls.js Go
+OWN_SHELL := -modfile=$(abspath $(PARTS))/phone/mod/go.mod
 
 packages: windows deb $(if $(filter Darwin,$(ON)),dmg,appimage)
 	$(PACK) sizes $(PACKAGES)/*
@@ -132,12 +133,11 @@ packages: windows deb $(if $(filter Darwin,$(ON)),dmg,appimage)
 
 SIGNING ?= $(HOME)/Library/Application Support/serifu-signing
 PHONE := $(PARTS)/phone
-INSIDE := -modfile=$(abspath $(PHONE))/mod/go.mod -tags inside
+INSIDE := $(OWN_SHELL) -tags inside
 
 phones: android iphone
 
-phone-parts: parts
-	go run packaging/phone/shell.go $(PHONE)/mod
+phone-parts: parts shell
 	install -d $(PHONE)/tools $(PACKAGES)
 	install -m 644 $(PARTS)/ani-cli $(PHONE)/tools/ani-cli
 	$(PACK) licences $(PHONE)/tools/licences.txt $(PARTS) phone ffmpeg GPL-3 $(LICENCES) sh
@@ -156,10 +156,17 @@ iphone: phone-parts | $(FFMPEG)/ios-arm64
 	$(PACK) sizes "$(PACKAGES)/Serifu for iPhone.ipa"
 
 # All tests again, built as for a phone. Only on a Mac so far, because ffmpeg's libraries have to be there.
-test-inside: | $(FFMPEG)/darwin-arm64-lib
-	go run packaging/phone/shell.go $(PHONE)/mod
+test-inside: shell | $(FFMPEG)/darwin-arm64-lib
 	export CGO_CFLAGS="-I$(abspath $(FFMPEG))/darwin-arm64-lib/include" CGO_LDFLAGS="-L$(abspath $(FFMPEG))/darwin-arm64-lib/lib"; \
 		go vet $(INSIDE) ./internal/... ./cmd/serifu-phone && go test -race $(INSIDE) ./internal/...
+
+# On Windows and on phones ani-cli runs in Serifu's own shell (internal/anicli/within.go). That is a library
+# which needs a few corrections, so what has it is built with another go.mod: OWN_SHELL.
+shell:
+	go run packaging/phone/shell.go $(PARTS)/phone/mod
+
+test-own: shell
+	SERIFU_SHELL=own go test -race $(OWN_SHELL) -tags ownshell ./internal/shell ./internal/anicli
 
 # ani-cli and the pieces listed in packaging/parts.txt, and the pictures.
 parts:
@@ -181,14 +188,14 @@ $(FFMPEG)/%:
 .PRECIOUS: $(FFMPEG)/%
 
 # makensis on a Mac falls over without a UTF-8 locale.
-windows: parts | $(FFMPEG)/windows-amd64
+windows: parts shell | $(FFMPEG)/windows-amd64
 	rm -rf $(WIN) "$(PACKAGES)/Serifu for Windows.zip"
 	install -d $(WIN)/stage/tools $(PACKAGES)
 	go run ./packaging/winres -version $(VERSION) -icon $(ART)/Serifu.ico -o cmd/serifu-app/rsrc_windows_amd64.syso
-	GOOS=windows GOARCH=amd64 $(PACKAGE_BUILD) -ldflags '$(LDFLAGS) -H windowsgui' -o $(WIN)/stage/Serifu.exe ./cmd/serifu-app; \
+	GOOS=windows GOARCH=amd64 $(PACKAGE_BUILD) $(OWN_SHELL) -ldflags '$(LDFLAGS) -H windowsgui' -o $(WIN)/stage/Serifu.exe ./cmd/serifu-app; \
 		s=$$?; rm -f cmd/serifu-app/rsrc_windows_amd64.syso; exit $$s
 	install -m 755 $(PARTS)/ani-cli $(PARTS)/busybox.exe $(FFMPEG)/windows-amd64/ffmpeg.exe $(WIN)/stage/tools
-	$(PACK) licences $(WIN)/stage/Licences.txt $(PARTS) ffmpeg GPL-3 GPL-2 $(LICENCES) go-webview2
+	$(PACK) licences $(WIN)/stage/Licences.txt $(PARTS) ffmpeg GPL-3 GPL-2 $(LICENCES) go-webview2 sh
 	$(PACK) programs $(WIN)/stage
 	LC_ALL=$(if $(filter Darwin,$(ON)),en_US,C).UTF-8 makensis -V2 -WX -DVERSION=$(VERSION) -DSTAGE=$(abspath $(WIN)/stage) -DART=$(abspath $(ART)) \
 		-DWEBVIEW=$(abspath $(PARTS)/webview2.exe) "-DOUT=$(abspath $(WIN))/Serifu Setup.exe" packaging/windows/installer.nsi

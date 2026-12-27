@@ -44,12 +44,20 @@ func driver(t *testing.T) (d *Driver, log string) {
 	log = filepath.Join(t.TempDir(), "runs")
 	t.Setenv("FAKE_LOG", log)
 	t.Setenv("ANI_CLI_DEFAULT_SOURCE", "history") // the person's own settings must not leak in
-	return &Driver{Path: func() string { return script }, Store: st}, log
+	return prove(&Driver{Path: func() string { return script }, Store: st}), log
+}
+
+// prove spares a driver the second, plain run that a failure takes with a script our own shell has not run yet.
+func prove(d *Driver) *Driver {
+	if !inside && within(d.Path()) {
+		d.shelf().trust(d.Path())
+	}
+	return d
 }
 
 // needsProcesses skips what is about the processes of a run where there are none.
 func needsProcesses(t *testing.T) {
-	if inside {
+	if within("") {
 		t.Skip("everything is in this process")
 	}
 }
@@ -220,9 +228,13 @@ func waitPid(t *testing.T, log string) int {
 }
 
 func gone(pid int) bool {
-	if inside { // it never had one
+	if within("") { // it never had one
 		return true
 	}
+	return died(pid)
+}
+
+func died(pid int) bool {
 	for range 100 {
 		if !host.Alive(pid) {
 			return true

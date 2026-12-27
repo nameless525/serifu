@@ -37,21 +37,20 @@ func Bridge(dir string, args []string, in io.Reader, out io.Writer) int {
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
 	}
-	return stand(ctx, name, dir, "", args, in, out, os.Stderr)
+	return stand(caller{ctx: ctx}, name, dir, args, in, out, os.Stderr)
 }
 
-// stand answers under one of the names of a run. dir is the run's directory, and at is where the script is
-// now, or "" when that is where this process is too.
-func stand(ctx context.Context, name, dir, at string, args []string, in io.Reader, out, errs io.Writer) int {
+// stand answers under one of the names of a run, whose directory is dir.
+func stand(c caller, name, dir string, args []string, in io.Reader, out, errs io.Writer) int {
 	switch {
 	case slices.Contains(bridgeNames, name):
 		return menu(dir, args, in, out)
 	case name == fetchName:
-		return tool(dir, args).YtDlp(ctx, args, out, errs)
+		return tool(dir, args).YtDlp(c.ctx, args, out, errs)
 	case slices.Contains(filmNames, name):
-		return tool(dir, args).Run(ctx, args, out, errs)
+		return tool(dir, args).Run(c.ctx, args, out, errs)
 	default:
-		return caller{ctx, at}.curl(dir, name, args, out, errs)
+		return c.curl(dir, name, args, out, errs)
 	}
 }
 

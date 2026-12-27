@@ -104,19 +104,45 @@ func (d *Driver) Find(ctx context.Context, q Query) (*Result, error) {
 	if script == "" {
 		return nil, ErrMissing
 	}
-	r, err := d.look(ctx, script, q, !q.Plain && d.quick(script))
+	w := d.way(script)
+	if q.Plain {
+		w = d.plain()
+	}
+	r, err := d.look(ctx, script, q, w)
 	plays := func() bool { return err == nil && (q.Plays == nil || q.Plays(r)) }
 	if plays() || !r.Quick || ctx.Err() != nil || err == ErrTimeout || errors.Is(err, context.Canceled) {
 		return r, err
 	}
 	slog.Info("asking ani-cli again, without shortcuts", "id", q.ID, "ep", q.Ep, "err", err)
 	d.shelf().forget(q.ID)
-	r, err = d.look(ctx, script, q, false)
+	r, err = d.look(ctx, script, q, d.plain())
 	if plays() {
 		d.shelf().distrust(script)
 	}
 	return r, err
 }
+
+// way is how ani-cli is run.
+type way struct {
+	quick  bool // Serifu answers for some of what it asks
+	within bool // its script runs in this process
+	proven bool // as it did before
+}
+
+// way is the quickest one that works. When being quick has not worked out, that was the shell's fault as
+// long as it had not proven itself with this script.
+func (d *Driver) way(script string) way {
+	if os.Getenv("SERIFU_PLAIN") == "1" {
+		return d.plain()
+	}
+	w := way{quick: d.quick(script), within: within(script)}
+	w.proven = w.within && d.shelf().trusts(script)
+	w.within = w.within && (w.quick || w.proven || inside)
+	return w
+}
+
+// plain leaves everything to ani-cli and the system's programs. On a phone there are none.
+func (d *Driver) plain() way { return way{within: inside, proven: inside} }
 
 // quick says whether Serifu may answer for some of what ani-cli asks.
 func (d *Driver) quick(script string) bool {
@@ -130,7 +156,7 @@ func (d *Driver) shelf() shelf { return shelf{filepath.Join(d.Store.Dir(), Pages
 
 // look waits for a place and searches once. The result is never nil: it may hold the list of
 // episodes even when the episode itself was not found.
-func (d *Driver) look(ctx context.Context, script string, q Query, quick bool) (*Result, error) {
+func (d *Driver) look(ctx context.Context, script string, q Query, w way) (*Result, error) {
 	r := &Result{}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -141,7 +167,7 @@ func (d *Driver) look(ctx context.Context, script string, q Query, quick bool) (
 	defer leave()
 	ctx, stop := context.WithTimeoutCause(ctx, runLimit, ErrTimeout)
 	defer stop()
-	if err := d.search(ctx, script, q, quick, r); err != nil {
+	if err := d.search(ctx, script, q, w, r); err != nil {
 		if errors.Is(context.Cause(ctx), ErrTimeout) {
 			err = ErrTimeout
 		}
@@ -153,7 +179,7 @@ func (d *Driver) look(ctx context.Context, script string, q Query, quick bool) (
 
 // search retries with the next likeliest candidate, or the next name, when ani-cli turns out to
 // have picked another show.
-func (d *Driver) search(ctx context.Context, script string, q Query, quick bool, r *Result) error {
+func (d *Driver) search(ctx context.Context, script string, q Query, way way, r *Result) error {
 	w := want{Names: q.Names, Ep: q.Ep}
 	names := q.Names
 	if p, ok := d.Store.Pick(q.ID); ok && p.Title != "" {
@@ -161,8 +187,8 @@ func (d *Driver) search(ctx context.Context, script string, q Query, quick bool,
 		names = append([]string{p.Query}, names...)
 	}
 	queries := searchable(names)
-	a := runArgs{mode: q.Mode, env: []string{"ANI_CLI_PLAYER=debug"}, quick: quick, stand: quick, spotted: q.Spotted, shed: d.shed()}
-	if quick {
+	a := runArgs{mode: q.Mode, env: []string{"ANI_CLI_PLAYER=debug"}, quick: way.quick, stand: way.quick, within: way.within, proven: way.proven, spotted: q.Spotted, shed: d.shed()}
+	if way.quick {
 		a.env = append(a.env, "LC_ALL=C") // sed and grep are slow with anything else, and the bytes are the same
 		if !q.Fresh {
 			a.pages = d.shelf().pages(q)
@@ -175,7 +201,7 @@ func (d *Driver) search(ctx context.Context, script string, q Query, quick bool,
 		if err != nil {
 			return err
 		}
-		r.Quick = r.Quick || o.old || o.stood && (o.id == 0 || o.id == q.ID) // which show it was has nothing to do with the servers
+		r.Quick = r.Quick || o.old || o.fresh || o.stood && (o.id == 0 || o.id == q.ID) // which show it was has nothing to do with the servers
 		_, score := choose(o.menu, w)
 		certain := o.picked != "" && score >= sure
 		switch {
@@ -186,6 +212,9 @@ func (d *Driver) search(ctx context.Context, script string, q Query, quick bool,
 				d.Store.LearnPick(q.ID, store.Pick{Query: queries[0], Title: title, Nth: nth(o.menu, o.picked)})
 			}
 			d.shelf().keep(q.ID, o)
+			if o.fresh {
+				d.shelf().trust(script)
+			}
 			if len(o.eps) == 1 && o.eps[0] != q.Ep { // the lone episode was not the one asked for
 				return ErrNotOut
 			}

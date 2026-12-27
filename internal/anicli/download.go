@@ -131,7 +131,7 @@ func (d *Downloader) Run(ctx context.Context, j downloads.Job, progress func(dow
 	}
 	defer os.RemoveAll(stage)
 
-	host := ""
+	host, way := "", d.Driver.way(script)
 	a := runArgs{
 		query: query, mode: j.Mode, flags: []string{"-d", "-q", j.Quality},
 		want: want{Names: j.Names, Ep: j.Ep, Learned: p.Title, Nth: p.Nth},
@@ -139,7 +139,7 @@ func (d *Downloader) Run(ctx context.Context, j downloads.Job, progress func(dow
 		env:   []string{"ANI_CLI_DOWNLOAD_DIR=" + stage, "ANI_CLI_TMP_DIR=" + tmp, "ANI_CLI_PLAYER=debug"},
 		fetch: true,
 		shed:  d.Driver.shed(),
-		quick: d.Driver.quick(script),
+		quick: way.quick, within: way.within, proven: way.proven,
 		asked: &host,
 	}
 	if d.FFmpeg != nil {
@@ -162,9 +162,10 @@ func (d *Downloader) Run(ctx context.Context, j downloads.Job, progress func(dow
 		return o, started, err
 	}
 	o, started, err := attempt()
-	if err == nil && o.err != nil && o.old && !started { // it may be the kept pages, so once more without them
+	if err == nil && o.err != nil && (o.old || o.fresh) && !started { // it may be the kept pages, so once more without them
 		d.Driver.shelf().forget(j.ID)
-		a.quick, a.pages = false, nil
+		way = d.Driver.plain()
+		a.quick, a.within, a.proven, a.pages = way.quick, way.within, way.proven, nil
 		o, _, err = attempt()
 	}
 elsewhere:
@@ -198,6 +199,9 @@ elsewhere:
 		return none, ErrNotOut
 	}
 	d.Driver.shelf().keep(j.ID, o)
+	if o.fresh {
+		d.Driver.shelf().trust(script)
+	}
 	_ = os.RemoveAll(tmp)
 	got, err := collect(stage)
 	if err == nil {

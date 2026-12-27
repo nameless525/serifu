@@ -115,7 +115,7 @@ func parts(dir string) error {
 		}
 		data, err := os.ReadFile(filepath.Join("packaging/kept", name))
 		if err != nil {
-			data, err = get(url)
+			err = again(func() (err error) { data, err = get(url); return err })
 		}
 		if err == nil {
 			err = right(name, sum, data)
@@ -132,7 +132,7 @@ func parts(dir string) error {
 	d := doctor.Doctor{Dir: dir}
 	path := filepath.Join(dir, "ani-cli")
 	if i, err := os.Stat(path); err != nil || time.Since(i.ModTime()) > 24*time.Hour {
-		if err := d.Install(context.Background()); err != nil {
+		if err := again(func() error { return d.Install(context.Background()) }); err != nil {
 			return err
 		}
 	}
@@ -142,6 +142,17 @@ func parts(dir string) error {
 	}
 	log.Print("ani-cli " + version)
 	return os.WriteFile(filepath.Join(dir, "ani-cli.version"), []byte(version+"\n"), 0o644)
+}
+
+// again tries something on the internet a few times, because the machines of the workflow miss an answer now and then.
+func again(f func() error) (err error) {
+	for wait := 2 * time.Second; ; wait *= 3 {
+		if err = f(); err == nil || wait > 20*time.Second {
+			return err
+		}
+		log.Printf("once more in %v: %v", wait, err)
+		time.Sleep(wait)
+	}
 }
 
 func get(url string) ([]byte, error) {

@@ -23,7 +23,7 @@ var written = []string{
 	"cues/*/*.json", "cues/*", "cues",
 	"meta/*.json", "meta/" + meta.CardsFile, "meta",
 	"stills/*-*.jpg", "stills",
-	anicli.Pages + "/*.gz", anicli.Pages + "/plain", anicli.Pages,
+	anicli.Pages + "/*.gz", anicli.Pages + "/plain", anicli.Pages + "/shell", anicli.Pages,
 	"bin/ani-cli", "bin/checked", "bin",
 }
 
