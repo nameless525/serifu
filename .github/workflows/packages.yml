@@ -1,12 +1,13 @@
 name: packages
 
-# Builds every package, then uses them on a real Windows and a real Linux. No Mac: those minutes cost ten
-# times as much, and `make dmg` works on any Mac.
+# Builds the packages for computers, then uses them on a real Windows and a real Linux. The dmg is made on
+# somebody's own Mac, with `make dmg`. The apps for phones are built here on a Mac to see that they do, and all
+# tests run once more as they are built for a phone.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [packaging/**, cmd/**, internal/**, web/**, go.mod, go.sum, Makefile, .github/workflows/packages.yml]
+    paths: [packaging/**, cmd/**, internal/**, web/**, app/android/**, app/ios/**, go.mod, go.sum, Makefile, .github/workflows/packages.yml]
 
 concurrency:
   group: packages-${{ github.ref }}
@@ -54,6 +55,33 @@ jobs:
         run: packaging/test/kit.sh dist/kit
       - uses: actions/upload-artifact@v5
         with: { name: kit, path: dist/kit, retention-days: 3 }
+
+  phones:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - id: ffmpeg
+        uses: actions/cache@v5
+        with: { path: dist/parts/ffmpeg, key: "ffmpeg-phones-${{ hashFiles('packaging/ffmpeg/build.sh') }}" }
+      - name: ffmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: for t in android-arm64 ios-arm64 darwin-arm64-lib; do packaging/ffmpeg/build.sh $t dist/parts/ffmpeg/$t; done
+      - name: page
+        run: make web
+      - name: go test, as on a phone
+        run: make test-inside
+      # Signed with a key that is thrown away, so the file for Android is only good to see that it builds.
+      - name: apps
+        run: make android iphone THROWAWAY=1
+      - uses: actions/upload-artifact@v5
+        with: { name: iphone, path: dist/packages/Serifu for iPhone.ipa, retention-days: 30 }
 
   windows-tests:
     needs: build

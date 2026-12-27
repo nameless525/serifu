@@ -3,6 +3,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import App from "./App";
 import { guardPlaying, watchIntent } from "./lib/handoff";
+import { phone } from "./lib/platform";
 import { onLost, startRouter, warm } from "./lib/router";
 import { api } from "./lib/api";
 import { adoptSettings, applyTheme, boot, connect, setDemo, setDoctor, setVersion, toast } from "./lib/state";
@@ -12,7 +13,9 @@ applyTheme();
 guardPlaying();
 onLost(() => toast("That page could not be opened. Serifu may have stopped.", { label: "Reload", run: () => location.reload() }));
 void startRouter(routes);
-render(() => <App />, document.getElementById("app")!);
+const show = () => { render(() => <App />, document.getElementById("app")!); };
+// What only phones need, styles too, comes from the same phone, so waiting for it costs nothing.
+if (phone) void import("./phone").then((m) => m.startPhone()).finally(show); else show();
 
 if (!boot) {
   // Under `vite dev` nothing is inlined.

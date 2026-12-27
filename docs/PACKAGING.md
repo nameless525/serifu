@@ -14,13 +14,25 @@ Someone gets one file in a chat, opens it, and watches. `SPEC.md`, section 15, s
        packaging/ffmpeg/build.sh darwin-universal dist/parts/ffmpeg/darwin-universal
        make web dmg
 
-5. **Put them on the Releases page**, at the commit they were built from. The words after `#` are what the page shows:
+5. **Make the apps for phones** on the same Mac. The one for Android has to be signed with the same key every time, see below:
+
+       make web phones
+
+6. **Put them on the Releases page**, at the commit they were built from. The words after `#` are what the page shows:
 
        gh release create v0.5.1 --target <commit> --title "Serifu 0.5.1" "dist/packages/Serifu for Windows.zip#Serifu for Windows.zip" …
 
-6. **Send them.** Whoever gets one on Windows sees "Windows protected your PC" and on a Mac "can't be opened". `How to install.txt` says what to press. Serifu is not signed, and nothing in it tries to get around that.
+7. **Send them.** Whoever gets one on Windows sees "Windows protected your PC" and on a Mac "can't be opened". `How to install.txt` says what to press. Serifu is not signed, and nothing in it tries to get around that.
 
 Never send anything called *kit*: those builds take orders from outside. `make packages` fails when one of them gets into a package, and when a package is over 10 MB.
+
+# The apps for phones
+
+`SPEC.md`, section 17, says how they work. `make android` needs the Android SDK with build tools, the platform 36 and the NDK, and Java 17 or later; `make iphone` needs a Mac with Xcode. Both first build ffmpeg's libraries, which takes a minute and is only needed once. Neither uses Gradle or an Xcode project: `app/android/build.sh` and `app/ios/build.sh` show every step.
+
+- **The key for Android.** Android only lets a new version replace an old one when both are signed with the same key. Make it once with `app/android/key.sh "$HOME/Library/Application Support/serifu-signing"` (or somewhere else, and set `SIGNING`). **Keep a copy of that folder in a safe place, and never put it into the repository or the workflow.** Whoever loses it can't update the app any more: everybody has to remove it and install the new one, and their library goes with it. Whoever finds it can make an "update" of Serifu. Without a key `make android` stops. With `THROWAWAY=1`, as in the workflow, it signs with one that is thrown away; never give that file to anyone.
+- **The iPhone's app isn't signed.** Apple only lets people install what a paid developer account has signed, or what they sign with an Apple ID of their own. The README says how that goes.
+- **For tests**, `TRY=1 app/android/build.sh …` makes a build that can be debugged and takes the made-up source of `packaging/test`. With `adb reverse tcp:47190 tcp:47190` (and 47191) a phone finds it on this computer. `go run packaging/phone/try.go android 5210` shows the page as the app has it, in a browser.
 
 # On your own computer
 
@@ -43,6 +55,8 @@ A Mac makes all but the AppImage, which needs `mksquashfs`. `make windows` needs
 | `packaging/mac` | the window of the disk image: `background.swift` draws it, `main.go` writes the `.DS_Store` |
 | `packaging/linux` | desktop files, AppStream data, and what dpkg wants to know |
 | `packaging/pack` | fetches parts, joins licences, writes the zip and the .deb, checks the result |
+| `packaging/phone` | `shell.go` corrects the shell library that the phone apps are built with, `try.go` shows their page in a browser |
+| `app/android`, `app/ios` | the apps for phones and how they are built |
 | `packaging/licences` | the texts that go into `Licences.txt` |
 | `packaging/titles` | makes the catalogue of titles, `internal/find/titles.txt`, from anime-offline-database |
 | `internal/data` | knows where the page and the catalogue are: in the program, or beside it on the Mac |

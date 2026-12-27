@@ -1,12 +1,15 @@
 package anicli
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"serifu/internal/host"
 )
@@ -25,15 +28,30 @@ var bridgeNames = []string{bridgeName, "dmenu", "rofi"}
 
 // Bridge does what ani-cli asked for under the name this process was started by.
 func Bridge(dir string, args []string, in io.Reader, out io.Writer) int {
-	switch name := host.Name(os.Args[0]); {
-	case slices.Contains(bridgeNames, name) || !IsBridge():
+	name, ctx := host.Name(os.Args[0]), context.Background()
+	if !IsBridge() {
+		name = bridgeName
+	}
+	if name == fetchName || slices.Contains(filmNames, name) {
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+	}
+	return stand(ctx, name, dir, "", args, in, out, os.Stderr)
+}
+
+// stand answers under one of the names of a run. dir is the run's directory, and at is where the script is
+// now, or "" when that is where this process is too.
+func stand(ctx context.Context, name, dir, at string, args []string, in io.Reader, out, errs io.Writer) int {
+	switch {
+	case slices.Contains(bridgeNames, name):
 		return menu(dir, args, in, out)
 	case name == fetchName:
-		return fetch(dir, args, out, os.Stderr)
+		return tool(dir, args).YtDlp(ctx, args, out, errs)
 	case slices.Contains(filmNames, name):
-		return film(dir, name, args, out, os.Stderr)
+		return tool(dir, args).Run(ctx, args, out, errs)
 	default:
-		return curl(dir, name, args, out, os.Stderr)
+		return caller{ctx, at}.curl(dir, name, args, out, errs)
 	}
 }
 

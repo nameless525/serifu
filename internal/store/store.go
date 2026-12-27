@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"serifu/internal/fsx"
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
@@ -158,7 +159,7 @@ func (s *Store) Dir() string { return s.dir }
 func (s *Store) touch(name string) { s.touchWithin(name, writeSoon) }
 
 func (s *Store) patience() time.Duration {
-	if len(s.lib.Titles) > large {
+	if len(s.lib.Titles) > large && !host.OnPhone() { // where an app can be ended at any moment
 		return writeLater
 	}
 	return writeSoon

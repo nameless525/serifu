@@ -8,14 +8,13 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"serifu/internal/host"
+	"serifu/internal/ffmpeg"
 )
 
 // Tool answers in the place of the programs that ani-cli downloads with.
@@ -289,17 +288,9 @@ func (t Tool) Run(ctx context.Context, args []string, stdout, stderr io.Writer) 
 }
 
 func (t Tool) pass(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	cmd := exec.CommandContext(ctx, t.FFmpeg, args...)
-	host.Quiet(cmd)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
-	err := cmd.Run()
-	var exit *exec.ExitError
-	switch {
-	case errors.As(err, &exit):
-		return host.Exit(exit)
-	case err != nil:
+	code, err := ffmpeg.Run(ctx, t.FFmpeg, args, os.Stdin, stdout, stderr)
+	if err != nil && ctx.Err() == nil {
 		fmt.Fprintf(stderr, "ERROR: [serifu] %v\n", err)
-		return 126
 	}
-	return fine
+	return code
 }

@@ -65,7 +65,7 @@ func run() error {
 	if err = claim(id); errors.Is(err, errAlreadyOpen) {
 		return nil
 	}
-	openLog(s.keep)
+	serve.OpenLog(s.keep)
 	report("being the only one", err)
 	trace("start", "version", version, "keep", s.keep)
 	if !s.apart { // the same as in the shortcuts, so that they share one button

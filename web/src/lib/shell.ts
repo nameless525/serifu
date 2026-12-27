@@ -1,10 +1,10 @@
-/** The page's side of the app, and the keys of its menus where there are none (spec, sections 12 and 15). Fetched after the first page. */
+/** The page's side of the app, and the keys of its menus where there are none (spec, sections 12, 15 and 17). Fetched after the first page. */
 import { closeSheets, openShortcuts, togglePalette } from "../App";
 import { api } from "./api";
 import { alone, heldPlayer, inApp, tell } from "./app";
 import { Batch } from "./batch";
 import { commandOf, type Place } from "./keys";
-import { os } from "./platform";
+import { os, phone } from "./platform";
 import { back, navigate } from "./router";
 import { flushSettings, on } from "./state";
 
@@ -53,12 +53,13 @@ function room() {
     c.fillRect(0, 0, 1, 1);
     const bg = "#" + [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, "0")).join("");
     const dark = root.dataset.theme !== "light";
-    if (last === (last = bg + dark)) return;
-    if (inApp) tell({ type: "room", bg, dark });
+    const over = phone ? "over" in root.dataset : undefined; // App.tsx
+    if (last === (last = bg + dark + over)) return;
+    if (inApp) tell({ type: "room", bg, dark, over });
     else if (bar) bar.content = bg;
   };
   // The colour eases for 420 ms. What it ends on is what counts.
-  new MutationObserver(() => { clearTimeout(timer); timer = window.setTimeout(say, 500); }).observe(root, { attributeFilter: ["style", "data-theme"] });
+  new MutationObserver((m) => { clearTimeout(timer); timer = window.setTimeout(say, 500); if (m.some((x) => x.attributeName === "data-over")) say(); }).observe(root, { attributeFilter: ["style", "data-theme", "data-over"] });
   say();
 }
 
@@ -90,8 +91,8 @@ const does: Record<string, () => void> = {
 function run(name: string) {
   const p = heldPlayer();
   if (!p || !(name in p.does)) return does[name]?.();
-  // A sheet over the player has the keys, and so the menus, to itself.
-  if (!document.querySelector("dialog[open]")) p.does[name]!();
+  // A sheet over the player has the keys, and so the menus, to itself. Headphones don't care about it.
+  if (phone || !document.querySelector("dialog[open]")) p.does[name]!();
 }
 
 function keys() {
@@ -106,7 +107,7 @@ export function startShell() {
   if (place !== "menus") keys();
   if (!inApp) return;
   if (place === "menus") strip();
-  badge();
+  if (!phone) badge(); // there the core says it
   addEventListener("serifu:do", (e) => run((e as CustomEvent<string>).detail));
   window.serifuLeave = () => Promise.all([flushSettings(), heldPlayer()?.leave()]);
 }

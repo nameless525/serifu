@@ -4,6 +4,7 @@
  */
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { inApp } from "../lib/app";
+import { phone, REVEAL } from "../lib/platform";
 import { api, asFailure, isAbort, type ApiFailure, ApiFailure as Failure } from "../lib/api";
 import { activeAt, clock as clockText, indexCues, lastStarted, nextLine, prevLine, speakingAt, turnAfter, turnsOf } from "../lib/cues";
 import { homeQ, libraryChanged, mediaQ, usualMode } from "../lib/data";
@@ -296,7 +297,7 @@ export function createPlayer(props: PlayerProps) {
     const bad = untrack(server);
     const s = untrack(session);
     if (!bad || !s) return;
-    if (why === "unsupported") return fail(new Failure("unknown", "This video can’t be played here.", inApp ? "Open it in another player." : "Open it in another player, or use a newer browser."));
+    if (why === "unsupported") return fail(new Failure("unknown", "This video can’t be played here.", phone ? undefined : inApp ? "Open it in another player." : "Open it in another player, or use a newer browser."));
     if (why !== "gone") {
       failed.add(bad.name);
       const next = nextServer(s.servers, failed);
@@ -305,7 +306,7 @@ export function createPlayer(props: PlayerProps) {
         return start(next);
       }
     }
-    if (askedAgain) return fail(new Failure("no_sources", "None of the servers would play this episode.", "They may be busy. Try again, or open it in another player."));
+    if (askedAgain) return fail(new Failure("no_sources", "None of the servers would play this episode.", `They may be busy. Try again${phone ? "" : ", or open it in another player"}.`));
     askedAgain = true;
     hold();
     if (why !== "gone") say("No server answered. Looking for new ones.", undefined, 5000);
@@ -609,6 +610,7 @@ export function createPlayer(props: PlayerProps) {
   }
 
   function setVolume(v: number, tell = false) {
+
     v = clampVol(v);
     batch(() => { putVolume(v); setMuted(false); });
     video.muted = false;
@@ -701,7 +703,7 @@ export function createPlayer(props: PlayerProps) {
   function download() {
     const d = untrack(file);
     const t = untrack(names);
-    if (d && isHere(d)) return say("This episode is downloaded.", { label: "Show the file", run: () => void reveal(d) });
+    if (d && isHere(d)) return say("This episode is downloaded.", { label: phone ? REVEAL : "Show the file", run: () => void reveal(d) });
     if (d && isGoing(d)) return say(`This episode is on its way. ${progressText(d)}.`);
     if (d?.state === "failed") { void tryAgain(d); return say("Trying the download again."); }
     if (t) void queueUp({ id: props.id, title: t }, [props.ep], untrack(mode));

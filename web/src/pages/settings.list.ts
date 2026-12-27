@@ -15,11 +15,15 @@ export interface Setting {
   /** Other words for it, between commas. */
   words: string;
   key?: Key;
+  /** Not on phones, which have no other programs, folders or keys. */
+  desk?: boolean;
   /** What it is set to, in the words of the page. */
   say?: (v: Value) => string;
 }
 type Line = [row: string, name: string, words: string, key?: Key, say?: Setting["say"] | Record<string, string>];
 
+/** What Settings.tsx leaves out on phones. */
+const DESK = ["Play in", "Folder", "Where ani-cli is", "Other programs", "Installed something just now?", "Share history with ani-cli"];
 const percent = (v: Value) => `${Math.round(Number(v) * 100)}%`;
 const picture = { auto: "Automatic", best: "Best there is", worst: "Smallest", 1080: "1080p", 720: "720p", 480: "480p" };
 const LIST: [id: string, name: string, rows: Line[]][] = [
@@ -71,7 +75,7 @@ const LIST: [id: string, name: string, rows: Line[]][] = [
 ];
 
 export const SETTINGS: Setting[] = LIST.flatMap(([part, under, rows]) => rows.map(([row, name, words, key, say]) => (
-  { part, under, row, name: name || row, words, key, say: typeof say === "object" ? (v: Value) => say[String(v)] ?? String(v) : say })));
+  { part, under, row, name: name || row, words, key, desk: DESK.includes(row), say: typeof say === "object" ? (v: Value) => say[String(v)] ?? String(v) : say })));
 
 /** Where a setting is: Settings.tsx shows the row and marks it for a moment. */
 export const settingPath = (s: Setting) => `/settings#${s.part}/${encodeURIComponent(s.row)}`;

@@ -89,16 +89,3 @@ func TestMenuDrops(t *testing.T) {
 		}
 	}
 }
-
-func TestTrimLog(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "serifu.log")
-	trimLog(path) // not there yet
-	whole := strings.Repeat("x", logMost) + "the end"
-	if err := os.WriteFile(path, []byte(whole), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	trimLog(path)
-	if got, _ := os.ReadFile(path); len(got) != logKeep || !strings.HasSuffix(string(got), "the end") {
-		t.Errorf("%d bytes are left", len(got))
-	}
-}

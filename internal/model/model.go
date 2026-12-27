@@ -437,6 +437,7 @@ type Window struct {
 
 type Boot struct {
 	Version  string   `json:"version"`
+	App      string   `json:"app,omitempty"` // "android" or "ios", when the page is in one of those apps
 	Demo     bool     `json:"demo"`
 	Window   *Window  `json:"window,omitempty"` // nil in a browser, and where the app does this itself
 	Settings Settings `json:"settings"`

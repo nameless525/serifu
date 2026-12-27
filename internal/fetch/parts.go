@@ -11,13 +11,13 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 
 	"serifu/internal/downloads"
+	"serifu/internal/ffmpeg"
 	"serifu/internal/host"
 )
 
@@ -284,15 +284,14 @@ func (g *fetcher) join(ctx context.Context, tracks []*track) error {
 	if ok && look.HEVC() {
 		args = append(args, "-tag:v", "hvc1") // Apple's players don't open hev1
 	}
-	cmd := exec.CommandContext(ctx, g.FFmpeg, append(args, "-movflags", "+faststart", "-f", "mp4", made)...)
-	host.Quiet(cmd)
-	out, err := cmd.CombinedOutput()
+	var out bytes.Buffer
+	code, err := ffmpeg.Run(ctx, g.FFmpeg, append(args, "-movflags", "+faststart", "-f", "mp4", made), nil, &out, &out)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err != nil {
-		said := strings.Split(strings.TrimSpace(string(out)), "\n")
-		return Unfit("ffmpeg couldn't put the video together: " + cmp.Or(said[len(said)-1], err.Error()))
+	if code != fine || err != nil {
+		said := strings.Split(strings.TrimSpace(out.String()), "\n")
+		return Unfit("ffmpeg couldn't put the video together: " + cmp.Or(said[len(said)-1], fmt.Sprint(cmp.Or(err, fmt.Errorf("it ended with %d", code)))))
 	}
 	m, err := lookMP4(made)
 	if err != nil {

@@ -75,7 +75,7 @@ func TestOtherCallsOfFFmpeg(t *testing.T) {
 	s.hls(pieces(4))
 	dir := filepath.Join(t.TempDir(), "Café “本” & 100%")
 	must(t, os.MkdirAll(dir, 0o755))
-	tool := Tool{FFmpeg: ffmpeg(t), Client: local}
+	tool := Tool{FFmpeg: realFFmpeg(t), Client: local}
 	call := func(args ...string) string {
 		t.Helper()
 		var out, errs bytes.Buffer

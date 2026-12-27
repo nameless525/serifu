@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+	<include domain="file" path="state" />
+	<exclude domain="file" path="state/bin" />
+	<exclude domain="file" path="state/meta" />
+	<exclude domain="file" path="state/cues" />
+	<exclude domain="file" path="state/stills" />
+	<exclude domain="file" path="state/pages" />
+	<exclude domain="file" path="state/serifu.log" />
+</full-backup-content>

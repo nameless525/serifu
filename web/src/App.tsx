@@ -5,7 +5,7 @@ import { startArrows } from "./lib/focus";
 import { going } from "./lib/downloads";
 import { narrow } from "./lib/layout";
 import { A, back, settled, trail, useRoute, viewOf } from "./lib/router";
-import { cmd, os } from "./lib/platform";
+import { cmd, os, phone } from "./lib/platform";
 import { askAniCli, connected, dropToast, online, setAskAniCli, toasts } from "./lib/state";
 import type { Mode } from "./lib/types";
 import { DownloadMark } from "./ui/DownloadButton";
@@ -19,7 +19,7 @@ const GetAniCli = lazy(() => import("./ui/GetAniCli"));
 const [asking, setAsking] = createSignal<string>();
 export const openPalette = (text = "") => setAsking(text);
 const [sheet, setSheet] = createSignal(false);
-export const openShortcuts = () => setSheet(true);
+export const openShortcuts = () => { if (!phone) setSheet(true); };
 /** For the menus of the Mac app. */
 export const togglePalette = () => setAsking((a) => (a === undefined ? "" : undefined));
 export const closeSheets = () => { setAsking(undefined); setSheet(false); setAskAniCli(false); };
@@ -45,6 +45,8 @@ export default function App(): JSX.Element {
   /** The bar is clear over the big picture of these pages, until it is scrolled. */
   const art = () => route().path === "/" || route().path.startsWith("/title/");
   const [scrolled, setScrolled] = createSignal(false);
+  const clear = () => art() && !scrolled();
+  if (phone) createEffect(() => document.documentElement.toggleAttribute("data-over", clear()));
 
   startArrows(() => !watching());
   const keys = (e: KeyboardEvent) => {
@@ -54,7 +56,7 @@ export default function App(): JSX.Element {
     if ((e.target as Element).closest?.("input:not([type=checkbox], [type=radio], [type=range]), textarea, select, dialog")) return;
     if (e.key === "/") { e.preventDefault(); setAsking(""); }
     else if (e.key === '"' || e.key === "“") { e.preventDefault(); setAsking('"'); }
-    else if (e.key === "?") { e.preventDefault(); setSheet(true); }
+    else if (e.key === "?") { e.preventDefault(); openShortcuts(); }
   };
   onMount(() => {
     addEventListener("keydown", keys);
@@ -77,11 +79,11 @@ export default function App(): JSX.Element {
           <For each={tabs}>{([id, href, label, Icon]) => <A href={href} class="tab" current={def()?.tab === id} data-nav><Icon />{label}</A>}</For>
           <Show when={!narrow()}><A href="/settings" class="tab end" current={def()?.tab === "settings"} data-nav><SettingsIcon />Settings</A></Show>
         </nav>
-        <div class="topbar" classList={{ off: scrolled(), clear: art() && !scrolled(), night: art() && !scrolled() }}>
-          <Show when={alone && !narrow()}>
+        <div class="topbar" classList={{ off: scrolled(), clear: clear(), night: clear() }}>
+          <Show when={alone && (!narrow() || (phone && !def()?.tab))}>
             <span class="trail">
-              <button class="tool" aria-label="Back" title="Back" disabled={!trail().back} onClick={() => back()}><BackIcon /></button>
-              <button class="tool" aria-label="Forward" title="Forward" disabled={!trail().forward} onClick={() => history.forward()}><ForwardIcon /></button>
+              <button class="tool" aria-label="Back" title="Back" disabled={!phone && !trail().back} onClick={() => back()}><BackIcon /></button>
+              <Show when={!narrow()}><button class="tool" aria-label="Forward" title="Forward" disabled={!trail().forward} onClick={() => history.forward()}><ForwardIcon /></button></Show>
             </span>
           </Show>
           <button class="find" onClick={() => setAsking("")} aria-haspopup="dialog">
@@ -103,7 +105,7 @@ export default function App(): JSX.Element {
 
       <Show when={!connected() || !online()}>
         <div class="notice" role="status">
-          {connected() ? <><b>No internet.</b><span>Your library and finished downloads still work.</span></> : <><b>Serifu has stopped.</b><span>{inApp ? "It is being started again. If this stays, quit Serifu and open it once more." : "Open it again and this page will pick up where it was."}</span></>}
+          {connected() ? <><b>No internet.</b><span>Your library and finished downloads still work.</span></> : <><b>Serifu has stopped.</b><span>{inApp ? "It is being started again. If this stays, " + (phone ? "close" : "quit") + " Serifu and open it once more." : "Open it again and this page will pick up where it was."}</span></>}
         </div>
       </Show>
       <div class="toasts" role="status" aria-live="polite">

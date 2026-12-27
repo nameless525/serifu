@@ -1,9 +1,13 @@
 /** The parts of the system around the video: media keys, screen lock, picture in picture. */
+import { kit } from "../lib/app";
 import type { Cue } from "../lib/types";
 
 export interface MediaKeys { play(): void; pause(): void; by(s: number): void; to(t: number): void; next?: () => void; prev?: () => void }
 
-export function mediaSession(meta: { title: string; show: string; art: string[] }, k: MediaKeys): () => void {
+export interface Playing { title: string; show: string; art: string[] }
+
+export function mediaSession(meta: Playing, k: MediaKeys): () => void {
+  if (kit.touch?.android) return kit.touch.nowPlaying(meta, k); // its web view has none of this
   const m = navigator.mediaSession;
   if (!m) return () => {};
   m.metadata = new MediaMetadata({ title: meta.title, artist: meta.show, artwork: meta.art.filter(Boolean).map((src) => ({ src: new URL(src, location.href).href })) });
@@ -23,6 +27,7 @@ export function mediaSession(meta: { title: string; show: string; art: string[] 
 }
 
 export function mediaPosition(v: HTMLVideoElement) {
+  if (kit.touch?.android) return kit.touch.nowAt(v);
   const m = navigator.mediaSession;
   if (!m) return;
   m.playbackState = v.paused ? "paused" : "playing";
@@ -62,8 +67,9 @@ export async function toggleFullscreen(video: HTMLVideoElement) {
   (video as AppleVideo).webkitEnterFullscreen?.();
 }
 
-export const canPip = () => document.pictureInPictureEnabled === true;
+export const canPip = (video: HTMLVideoElement) => kit.touch?.canPip(video) || document.pictureInPictureEnabled === true;
 export async function togglePip(video: HTMLVideoElement) {
+  if (kit.touch?.canPip(video)) return kit.touch.pip(video);
   if (document.pictureInPictureElement) await document.exitPictureInPicture();
   else await video.requestPictureInPicture();
 }

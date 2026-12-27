@@ -2,12 +2,14 @@
 import { createEffect, For, Match, onCleanup, onMount, Show, Switch as Pick } from "solid-js";
 import { clock } from "../lib/cues";
 import { isGoing, isHere } from "../lib/downloads";
+
 import { back } from "../lib/router";
 import { doctor, setAskAniCli, setSettings, settings } from "../lib/state";
 import type { PlayerId } from "../lib/types";
 import DownloadButton from "../ui/DownloadButton";
 import { BackIcon, DownDoneIcon, DownIcon, MoreIcon, OutIcon, PlayIcon, RetryIcon } from "../ui/icons";
 import Say from "../ui/Say";
+import { kit } from "../lib/app";
 import { LOUDEST } from "./audio";
 import type { Player } from "./core";
 import { AheadTenIcon, BackTenIcon, FullIcon, KeysIcon, NextIcon, NightIcon, PauseIcon, PictureIcon, PipIcon, PrevIcon, ScriptIcon, SleepIcon, SpeedIcon, SubsIcon, VolumeIcon } from "./icons";
@@ -18,7 +20,7 @@ import { Scrubber } from "./Scrubber";
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 const PLAYERS: [PlayerId, string][] = [["mpv", "mpv"], ["iina", "IINA"], ["vlc", "VLC"], ["syncplay", "Syncplay"]];
-const installed = () => PLAYERS.filter(([id]) => doctor()?.tools.some((t) => t.id === id && t.found));
+const installed = () => PLAYERS.filter(([id]) => !kit.touch && doctor()?.tools.some((t) => t.id === id && t.found));
 
 export interface BarActions { leave: () => void; full: () => void; pip: () => void; capture: () => void; keys: () => void; script: () => void; busy: (b: boolean) => void }
 interface Props { p: Player; id: number; ep: string; do: BarActions; scriptOpen: boolean; full: boolean }
@@ -225,7 +227,7 @@ function Controls(props: Props) {
         </Group>
         <Group name="Playing" quiet>
           <Act class="p-less" icon={PrevIcon} text="Previous episode" key="Shift B" off={!p.prevEp()} run={p.prev} />
-          <Show when={canPip()}><Act class="p-less" icon={PipIcon} text="Picture in picture" key="P" run={props.do.pip} /></Show>
+          <Show when={canPip(p.video)}><Act class="p-less" icon={PipIcon} text="Picture in picture" key="P" run={props.do.pip} /></Show>
           <Switch on={settings().nightAudio} icon={NightIcon} text="Night audio" key="A" flip={() => p.night()} />
           <Switch on={p.sleep()} icon={SleepIcon} text="Stop after this episode" flip={() => p.setSleep(!p.sleep())} />
           <Step class="p-least" icon={() => <VolumeIcon level={2} />} text="Volume" value={pct(p.muted() ? 0 : p.volume())} less={() => p.setVolume(p.volume() - 0.1)} more={() => p.setVolume(p.volume() + 0.1)} reset={() => p.setVolume(1)} />
@@ -236,8 +238,8 @@ function Controls(props: Props) {
         </Show>
         <Group name="Help" quiet><Act icon={KeysIcon} text="Keyboard shortcuts" key="?" run={props.do.keys} /></Group>
       </Menu>
-      <Show when={canPip()}><button type="button" class="tool p-roomy" aria-label="Picture in picture" title="Picture in picture, P" onClick={() => props.do.pip()}><PipIcon /></button></Show>
-      <button type="button" class="tool" aria-label={props.full ? "Leave full screen" : "Full screen"} title={props.full ? "Leave full screen, F" : "Full screen, F"} onClick={() => props.do.full()}><FullIcon on={props.full} /></button>
+      <Show when={canPip(p.video)}><button type="button" class="tool p-roomy" aria-label="Picture in picture" title="Picture in picture, P" onClick={() => props.do.pip()}><PipIcon /></button></Show>
+      <button type="button" class="tool p-full" aria-label={props.full ? "Leave full screen" : "Full screen"} title={props.full ? "Leave full screen, F" : "Full screen, F"} onClick={() => props.do.full()}>{kit.touch?.TurnIcon() ?? <FullIcon on={props.full} />}</button>
     </div>
   );
 }

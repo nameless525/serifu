@@ -47,6 +47,13 @@ func driver(t *testing.T) (d *Driver, log string) {
 	return &Driver{Path: func() string { return script }, Store: st}, log
 }
 
+// needsProcesses skips what is about the processes of a run where there are none.
+func needsProcesses(t *testing.T) {
+	if inside {
+		t.Skip("everything is in this process")
+	}
+}
+
 func query(id int, ep string, names ...string) Query {
 	u := &atomic.Bool{}
 	u.Store(true)
@@ -213,6 +220,9 @@ func waitPid(t *testing.T, log string) int {
 }
 
 func gone(pid int) bool {
+	if inside { // it never had one
+		return true
+	}
 	for range 100 {
 		if !host.Alive(pid) {
 			return true
@@ -280,6 +290,7 @@ func TestDownload(t *testing.T) {
 }
 
 func TestCancelDownloadKillsTheGroup(t *testing.T) {
+	needsProcesses(t)
 	d, log := driver(t)
 	d.Store.LearnPick(801, store.Pick{Query: "Slow Show", Title: "Slow Show"})
 	dir := t.TempDir()

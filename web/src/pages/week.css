@@ -55,7 +55,7 @@
   .turn .btn { order: 0; margin: 0 0 0 auto; }
   .days { gap: 0; margin-inline: calc(-1 * var(--gutter)); }
   .day, .day.is { display: block; margin: 0; padding: 0 0 var(--s3); border: 0; border-radius: 0; }
-  .day h2, .day.is h2 { top: calc(var(--bar) + env(safe-area-inset-top)); display: flex; align-items: baseline; justify-content: space-between; padding: 11px var(--gutter) 9px; border-bottom: 1px solid var(--edge); border-radius: 0; }
+  .day h2, .day.is h2 { top: var(--bar); display: flex; align-items: baseline; justify-content: space-between; padding: 11px var(--gutter) 9px; border-bottom: 1px solid var(--edge); border-radius: 0; }
   .day ol { grid-template-columns: minmax(0, 1fr); padding: 6px calc(var(--gutter) - 11px) 0; }
   .day > p { padding: 10px var(--gutter); }
   .day .air b { font-size: var(--t-md); }

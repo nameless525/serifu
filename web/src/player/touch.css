@@ -1,0 +1,96 @@
+/* The player in the apps for Android and iPhone. Fetched after player.css, and only there. */
+
+.p { --pad: max(16px, var(--safe-left), var(--safe-right)); cursor: auto; }
+.p-top { padding-top: calc(8px + var(--safe-top)); }
+.p-stage::before { height: calc(110px + var(--safe-top)); }
+.p-note { margin-top: calc(60px + var(--safe-top)); }
+/* Words on the picture are for reading: a tap on them is a tap on the picture. */
+.p .p-subs.free .voice { pointer-events: none; user-select: none; }
+.p-subs { font-size: calc(clamp(1.125rem, 2.75cqw, 3.4rem) * var(--sub-size, 1)); }
+@container top (max-width: 480px) { .p-right .p-worded:first-child:not(:last-child) { display: none; } } /* in More */
+
+/* ---------- on the picture ---------- */
+.p-hand { grid-area: 1 / 1; place-self: center; z-index: 2; pointer-events: none; opacity: 0; transition: opacity var(--fast) linear; display: flex; align-items: center; gap: clamp(28px, 9vw, 72px); }
+.p.show .p-hand { opacity: 1; }
+.p .p-hand .tool { width: 56px; height: 56px; border-radius: 50%; color: #fff; }
+.p.show:not(:has(.p-end)) .p-hand .tool { pointer-events: auto; }
+.p .p-hand .tool .i { width: 32px; height: 32px; }
+.p .p-hand .p-main { width: 68px; height: 68px; background: rgb(0 0 0 / 0.42); }
+.p .p-hand .p-main .i { width: 38px; height: 38px; }
+.p .p-hand .off { visibility: hidden; } /* the ring turns there */
+.p-stage::after, .p-stage::before { transition-duration: var(--fast); }
+/* The picture is a little darker under them, also in the middle. */
+.p-box::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgb(0 0 0 / 0.28); opacity: 0; transition: opacity var(--fast) linear; }
+.p.show .p-box::before { opacity: 1; }
+/* The answer to two taps: how far it went, on the side that was tapped. */
+.p-beat[data-side] { inset-block: 0; margin: 0; width: 40%; height: auto; border-radius: 0; background: none; align-content: center; gap: 4px; font-size: 1.125rem; font-weight: 640; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px rgb(0 0 0 / 0.8); animation-duration: 700ms; }
+.p-beat[data-side="-1"] { inset-inline: 0 auto; background: radial-gradient(120% 70% at 0 50%, rgb(255 255 255 / 0.22), transparent 70%); }
+.p-beat[data-side="1"] { inset-inline: auto 0; background: radial-gradient(120% 70% at 100% 50%, rgb(255 255 255 / 0.22), transparent 70%); }
+.p:has(.p-beat[data-side], .p-end) .p-hand { opacity: 0; }
+.p-beat .i { width: 34px; height: 34px; }
+
+/* ---------- under it ---------- */
+/* Those are on the picture now, and the volume has buttons of its own. */
+.p-ctl > :is(.p-main, .p-tight:not([aria-label^="Next"]), .p-vol), .p-menu .p-step:has([aria-label^="Volume"]), .p-grp[aria-label="Help"], .p-menu .p-less + .p-less { display: none !important; }
+.p .p-ctl > .p-roomy { display: inline-grid; }
+@container bar (max-width: 560px) { .p .p-ctl > .p-roomy[aria-label^="Previous"] { display: none; } }
+@container bar (min-width: 560.02px) { .p-menu .p-less { display: none; } }
+.p .p-ctl { margin-inline: -8px; }
+.p .p-ctl .tool:not(.p-main) { width: 44px; min-width: 44px; }
+.p .p-ctl .p-value > .tool { width: auto; }
+.p-ends { font-size: var(--t-sm); }
+.p-head::after { content: ""; position: absolute; left: -5.5px; bottom: -2px; width: 14px; height: 14px; border-radius: 50%; background: var(--voice); }
+.p-track { overflow: visible; }
+.p-item { min-height: 46px; }
+.p-menu .p-step button { min-width: 46px; min-height: 40px; }
+.p-menu .p-speeds { height: 44px; }
+
+.p-fixed .p-full, .p-away .p-subs { display: none !important; }
+
+/* ---------- upright ---------- */
+@media (orientation: portrait) and (min-height: 461px) {
+  .p-under { padding-bottom: calc(20px + var(--safe-bottom)); }
+  /* The picture alone: its lines have the room below it, where they cover nothing and can be larger. */
+  .p:not(.withscript) .p-subs { font-size: calc(clamp(1.375rem, 4.6cqw, 2.25rem) * var(--sub-size, 1)); }
+  .p:not(.withscript) .p-low { inset-inline: 5%; }
+  .p:not(.withscript, [data-beside="card"]) .p-low { bottom: auto; top: calc(var(--pic-b) + var(--pic-h) + 18px - (var(--lift, 6) - 6) * var(--pic-h) / 100); transform: none; }
+  .p.withscript .p-under { padding-block: 10px 6px; }
+  .p.withscript .p-low { inset-inline: 3%; }
+  .p.withscript .p-low .voice { max-width: none; }
+  .p.withscript .p-stage { box-sizing: content-box; padding-top: var(--safe-top); }
+  .p.withscript .p-box { top: calc(var(--pic-b) + var(--safe-top)); }
+  .p.withscript .p-hand { padding-top: calc(var(--safe-top) + 12px); }
+  .p-lines { padding-bottom: calc(72px + var(--safe-bottom)); }
+  .p-now { bottom: calc(18px + var(--safe-bottom)); }
+  .p-script header { padding-right: 6px; }
+}
+/* A tablet held upright has the same room as a phone. */
+@media (orientation: portrait) and (min-width: 761px) {
+  .p.withscript { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); --floor: 8px; }
+  .withscript .p-stage { aspect-ratio: 16/9; max-height: 46dvh; width: 100%; }
+  .p.withscript .p-under { grid-area: 2 / 1; opacity: 1; pointer-events: auto; }
+  .withscript .p-stage::after { display: none; }
+  .withscript .p-script { grid-area: 3 / 1; width: auto; border-top: 1px solid var(--edge); }
+}
+/* A finger leaves no pointer behind, though browsers think so. */
+@media (hover: none) { .p :is(.p-top, .p-ctl) .tool:hover:not(:disabled, :active, [aria-expanded="true"]) { background: none; } }
+/* ---------- on its side ---------- */
+@media (max-height: 460px) {
+  .p { --rib: 36px; }
+  .p .p-hand { margin-bottom: 84px; } /* two lines have room below them */
+  .p .p-load { padding-bottom: 84px; }
+  .p-top { padding-top: 6px; }
+  .p-note { margin-top: 54px; }
+  .p-under { padding-bottom: calc(8px + var(--safe-bottom)); }
+  .p-script { box-sizing: content-box; padding-right: var(--safe-right); }
+}
+
+/* ---------- Android's small window ---------- */
+/* Only the picture and what is said, in letters that can be read there. */
+[data-small] .p { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+[data-small] .p > :not(.p-stage), [data-small] .p-beat, [data-small] .p-high { display: none; }
+[data-small] .p .p-stage { grid-area: 1 / 1; aspect-ratio: auto; max-height: none; padding: 0; }
+[data-small] .p :is(.p-stage, .p-box)::before, [data-small] .p-stage::after { display: none; }
+[data-small] .p .p-subs { font-size: clamp(13px, 6.6cqw, 26px); }
+[data-small] .p .p-box { top: calc(var(--pic-b)); }
+[data-small] .p .p-low { inset: auto 3% 0; top: auto; transform: translateY(calc(-1 * (var(--pic-b) + 5px))); transition: none; }

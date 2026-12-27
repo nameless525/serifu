@@ -111,7 +111,7 @@ func best(body []byte, base *url.URL) (video, audio string, err error) {
 			if codecs == "" || strings.Contains(codecs, "avc") {
 				next.avc = 1
 			}
-			next.sound = next.height == 0 && codecs != "" && !videoCodecRe.MatchString(codecs)
+			next.sound = next.height == 0 && codecs != "" && !relay.Picture(codecs)
 		case l[0] != '#' && next != nil:
 			if next.url = relay.Resolve(base, l); next.url != "" && (top == nil || better(next, top)) {
 				top = next
@@ -124,8 +124,6 @@ func best(body []byte, base *url.URL) (video, audio string, err error) {
 	}
 	return top.url, sounds[top.group], nil
 }
-
-var videoCodecRe = regexp.MustCompile(`avc|hvc|hev|vp0?[89]|av01|dvh|vvc|mp4v`)
 
 // parse reads a playlist of pieces. It refuses what can't be fetched whole.
 func parse(body []byte, base *url.URL) ([]*piece, error) {

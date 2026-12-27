@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"serifu/internal/anicli"
+	"serifu/internal/ffmpeg"
 	"serifu/internal/fsx"
 	"serifu/internal/host"
 	"serifu/internal/model"
@@ -80,9 +81,17 @@ var specs = []spec{
 		names: []string{"curl_firefox135", "curl_chrome136", "curl_chrome116", "curl_ff117"}, install: map[string]string{brew: "brew install curl-impersonate"}},
 }
 
-func (s spec) here() bool { return len(s.only) == 0 || slices.Contains(s.only, host.OS) }
+func (s spec) here() bool {
+	if host.OnPhone() { // nothing can be started, so only what is inside counts
+		return s.id == "ani-cli" || s.id == "ffmpeg"
+	}
+	return len(s.only) == 0 || slices.Contains(s.only, host.OS)
+}
 
 func (s spec) look() string {
+	if s.id == "ffmpeg" && ffmpeg.Linked() {
+		return ffmpeg.Inside
+	}
 	dirs := append(host.ToolDirs(), host.SearchDirs()...)
 	for _, n := range s.names {
 		if p := host.Find(n, dirs); p != "" {
@@ -207,7 +216,7 @@ func (d *Doctor) scan(ctx context.Context, versions bool) model.Doctor {
 		t := &out.Tools[i]
 		*t = model.Tool{ID: s.id, Name: s.name, Need: s.need, Why: s.why, Path: d.Tool(s.id), Install: s.install[host.OS]}
 		t.Found = t.Path != ""
-		t.Bundled = t.Found && slices.Contains(host.ToolDirs(), filepath.Dir(t.Path))
+		t.Bundled = t.Found && (t.Path == ffmpeg.Inside || slices.Contains(host.ToolDirs(), filepath.Dir(t.Path)))
 		if s.id == "ani-cli" {
 			t.Version, _ = anicli.Script(t.Path)
 			t.Managed = true
@@ -226,16 +235,27 @@ var numberRe = regexp.MustCompile(`\d+(?:\.\d+)+`)
 func askVersion(ctx context.Context, path string, args []string) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	var out bytes.Buffer
+	if path == ffmpeg.Inside {
+		if code, err := ffmpeg.Run(ctx, path, args, nil, &out, nil); code != 0 || err != nil {
+			return ""
+		}
+		return number(out.Bytes())
+	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	host.Group(cmd) // a wrapper script's child must not live on, nor hold the pipe
 	defer host.EndGroup(cmd)
 	cmd.WaitDelay = time.Second
-	var out bytes.Buffer
 	cmd.Stdout = &out
 	if host.Start(cmd) != nil || cmd.Wait() != nil {
 		return ""
 	}
-	first, _, _ := bytes.Cut(out.Bytes(), []byte("\n"))
+	return number(out.Bytes())
+}
+
+// number is the version in the first line of what a program said.
+func number(said []byte) string {
+	first, _, _ := bytes.Cut(said, []byte("\n"))
 	return string(numberRe.Find(first))
 }
 
@@ -266,6 +286,9 @@ func (d *Doctor) Install(ctx context.Context) error {
 	data, err := d.fetch(ctx)
 	if err != nil {
 		return model.Err("offline", "ani-cli couldn't be fetched from GitHub.", "Check your connection, or install it yourself. "+err.Error())
+	}
+	if now := d.AniCli(); now != "" && !anicli.Fits(now, data) {
+		return model.Err("no_ani_cli", "The newest ani-cli doesn't run on a phone yet.", "The one that came with Serifu stays.")
 	}
 	return fsx.WriteAtomic(d.own(), data, 0o755)
 }
@@ -337,6 +360,9 @@ func (d *Doctor) renew(ctx context.Context) bool {
 	}
 	_ = fsx.WriteAtomic(stamp, nil, 0o600)
 	old, _ := anicli.Script(now)
+	if err == nil && newer(anicli.Version(data), old) && !anicli.Fits(now, data) {
+		err = errors.New("the newer one needs programs that this device doesn't have")
+	}
 	if err == nil && newer(anicli.Version(data), old) {
 		if err = fsx.WriteAtomic(d.own(), data, 0o755); err == nil {
 			slog.Info("fetched a newer ani-cli", "version", anicli.Version(data), "instead of", old)

@@ -1,7 +1,7 @@
 // Pack makes what a package needs that no other tool here can.
 //
 //	pack parts <folder>                       fetches ani-cli and what parts.txt lists
-//	pack licences <file> <parts> <name>...    joins the texts in packaging/licences
+//	pack licences <file> <parts> [phone] <name>...    joins the texts in packaging/licences
 //	pack page <file> <folder>                 the page as one file, for the Mac
 //	pack describe <file>                      prints what the program has to know about a file beside it
 //	pack icon <file> <icns>                   the Mac's icon in half the space
@@ -178,7 +178,11 @@ func right(name, sum string, data []byte) error {
 // ---- licences
 
 func licences(out, from string, names []string) error {
-	b, err := os.ReadFile("packaging/licences/start.txt")
+	start := "start"
+	if names[0] == "phone" { // in the apps for phones it is not the same
+		start, names = "start-phone", names[1:]
+	}
+	b, err := os.ReadFile("packaging/licences/" + start + ".txt")
 	if err != nil {
 		return err
 	}
@@ -459,9 +463,14 @@ func tarball(root string, edit func(name string, body []byte) ([]byte, bool), mo
 // ---- checks
 
 // programs looks into everything it is given. Builds for tests let Serifu talk to this computer, and
-// their orders come from outside, so none may ever get into a package.
+// their orders come from outside, so none may ever get into a package. Neither may a path that says whose
+// computer it was made on.
 func programs(paths []string) error {
 	seen := 0
+	home, _ := os.UserHomeDir()
+	owned := func(data []byte) bool {
+		return len(home) > 1 && (bytes.Contains(data, []byte(filepath.ToSlash(home)+"/")) || bytes.Contains(data, []byte(home+`\`)))
+	}
 	for _, root := range paths {
 		err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
 			if err != nil || !e.Type().IsRegular() {
@@ -474,11 +483,19 @@ func programs(paths []string) error {
 			if bytes.Contains(data, []byte("SERIFU_RIG")) {
 				return fmt.Errorf("%s is a build for tests", path)
 			}
+			if owned(data) {
+				return fmt.Errorf("%s contains the path of your own folder", path)
+			}
 			info, err := buildinfo.Read(bytes.NewReader(data))
 			if err != nil {
 				return nil // not a Go program
 			}
 			seen++
+			for _, d := range info.Deps {
+				if d.Replace != nil && filepath.IsAbs(d.Replace.Path) {
+					return fmt.Errorf("%s contains the path %s", path, d.Replace.Path)
+				}
+			}
 			for _, s := range info.Settings {
 				if s.Key == "-tags" && slices.Contains(strings.FieldsFunc(s.Value, func(r rune) bool { return r == ',' || r == ' ' }), "rig") {
 					return fmt.Errorf("%s was built with the tag rig", path)

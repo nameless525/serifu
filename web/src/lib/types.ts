@@ -289,7 +289,7 @@ export interface Settings {
 
 /** Inlined as <script id="boot" type="application/json"> so the first paint needs no request. */
 export interface Boot {
-  version: string; demo: boolean; settings: Settings; doctor: Doctor; home?: Home;
+  version: string; app?: "android" | "ios"; demo: boolean; settings: Settings; doctor: Doctor; home?: Home;
   /**
    * Only in a window of ours that can't do these itself (Linux). POST /api/pictures?name=Show%205.png with the
    * bytes of a PNG saves it in Pictures/Serifu and answers { file }. With `folder`, POST /api/folder { dir }

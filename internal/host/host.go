@@ -21,6 +21,9 @@ const OS = runtime.GOOS
 
 // ToolDirs are the folders with the tools that came in Serifu's package.
 func ToolDirs() []string {
+	if phone != nil {
+		return []string{phone.Tools}
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return nil
@@ -48,6 +51,9 @@ func toolDirs(self, system string) (out []string) {
 // SearchDirs are the folders of PATH, and after them the ones that a program started from the
 // desktop often lacks.
 func SearchDirs() []string {
+	if phone != nil {
+		return nil
+	}
 	var out []string
 	for _, d := range append(filepath.SplitList(os.Getenv("PATH")), usualDirs...) {
 		if filepath.IsAbs(d) && !slices.Contains(out, d) {
@@ -115,7 +121,12 @@ func of(name string) (string, error) {
 func Home() (string, error) { return of("home") }
 
 // ShellHome is what ani-cli takes for it when somebody runs it in a terminal.
-func ShellHome() (string, error) { return of("shell") }
+func ShellHome() (string, error) {
+	if phone != nil {
+		return "", errPhone
+	}
+	return of("shell")
+}
 
 // LibraryDir is where the library and the settings are kept.
 func LibraryDir() (string, error) {
@@ -129,11 +140,17 @@ func LibraryDir() (string, error) {
 
 // VideosDir is where this system keeps people's films.
 func VideosDir() (string, error) {
+	if phone != nil {
+		return phone.Videos, nil
+	}
 	return usersDir(videos)
 }
 
 // PicturesDir is the same for pictures.
 func PicturesDir() (string, error) {
+	if phone != nil {
+		return phone.Pictures, nil
+	}
 	return usersDir(pictures)
 }
 
@@ -174,6 +191,9 @@ func xdgDir(list, name, home string) string {
 
 // Computer is what people call the thing in front of them.
 func Computer() string {
+	if phone != nil {
+		return phone.Name
+	}
 	switch OS {
 	case "darwin":
 		return "This Mac"
@@ -187,6 +207,10 @@ var errTarget = errors.New("neither a web address nor a folder")
 
 // Open shows a web address in the browser, or a folder in the file manager.
 func Open(target string) error {
+	open := open
+	if phone != nil {
+		open = phone.Open
+	}
 	if u, err := url.Parse(target); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
 		return open(u.String())
 	}
@@ -202,6 +226,9 @@ func Open(target string) error {
 func Reveal(file string) error {
 	if _, err := os.Lstat(file); err != nil {
 		return err
+	}
+	if phone != nil {
+		return phone.Reveal(filepath.Clean(file))
 	}
 	return reveal(filepath.Clean(file))
 }

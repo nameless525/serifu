@@ -4,7 +4,7 @@ import { REVEAL } from "../lib/platform";
 import { navigate } from "../lib/router";
 import { nameOf } from "../lib/state";
 import type { Download, Mode, Title } from "../lib/types";
-import { DownDoneIcon, DownFailIcon, DownIcon, FolderIcon, PlayIcon, StopIcon, TrashIcon } from "./icons";
+import { DownDoneIcon, DownFailIcon, DownIcon, PlayIcon, RevealIcon, StopIcon, TrashIcon } from "./icons";
 import Menu, { type Choice } from "./Menu";
 
 
@@ -42,7 +42,7 @@ export default function DownloadButton(props: { show: { id: number; title: Title
     ? [{ label: "Stop", icon: StopIcon, run: () => void stop(x) }]
     : [
       { label: "Play", icon: PlayIcon, run: () => void navigate(playPath(x)) },
-      { label: REVEAL, icon: FolderIcon, run: () => void reveal(x) },
+      { label: REVEAL, icon: RevealIcon, run: () => void reveal(x) },
       { label: "Delete the file", icon: TrashIcon, bad: true, sure: "Delete it for good", run: () => void erase(x) },
     ];
   return (

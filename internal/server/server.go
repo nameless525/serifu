@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -60,6 +61,11 @@ type Options struct {
 	Window bool
 	// ChooseFolder asks for a folder. nil where there is nothing to ask with.
 	ChooseFolder func(ctx context.Context, dir string) (string, error)
+	// App is "android" or "ios" when the page is in the app for that.
+	App string
+	// Key has to come with every request, "" for none. On a phone any app can reach our port, so ours
+	// opens the page with ?key=, and from then on a cookie has it.
+	Key string
 	// ExtraPorts are other local ports the page may be served from, for a Vite proxy.
 	ExtraPorts []int
 
@@ -196,6 +202,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Serifu answers only on this computer.", http.StatusForbidden)
 		return
 	}
+	if s.Key != "" && !s.admit(w, r) {
+		return
+	}
 	site := r.Header.Get("Sec-Fetch-Site")
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		// A link from elsewhere may open the page, but nothing else.
@@ -218,6 +227,30 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	s.mux.ServeHTTP(w, r)
+}
+
+const keyCookie = "serifu"
+
+// admit lets in who has the key. The relay's addresses can't be guessed either, and what plays them may
+// not bring cookies along.
+func (s *Server) admit(w http.ResponseWriter, r *http.Request) bool {
+	right := func(key string) bool { return subtle.ConstantTimeCompare([]byte(key), []byte(s.Key)) == 1 }
+	c, err := r.Cookie(keyCookie)
+	known := err == nil && right(c.Value)
+	// The key leaves the address in any case: the app reads there where the page is.
+	if q := r.URL.Query(); r.Method == http.MethodGet && isPage(r.URL.Path) && q.Has("key") && (known || right(q.Get("key"))) {
+		q.Del("key")
+		http.SetCookie(w, &http.Cookie{Name: keyCookie, Value: s.Key, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		to := url.URL{Path: "/" + strings.TrimLeft(r.URL.Path, "/"), RawQuery: q.Encode()}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, to.String(), http.StatusSeeOther)
+		return false
+	}
+	if known || strings.HasPrefix(r.URL.Path, "/relay/") {
+		return true
+	}
+	http.Error(w, "Serifu answers only to its own app.", http.StatusForbidden)
+	return false
 }
 
 // isPage says whether a path is one of the page's own, and not data.

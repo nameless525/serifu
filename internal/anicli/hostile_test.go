@@ -31,6 +31,7 @@ const answer = "printf 'All links:\\n1080p A >https://a.example/x.m3u8|||1||\\nS
 
 // Something ani-cli left in the background must neither outlive the run nor spoil its answer.
 func TestLeftoverChildren(t *testing.T) {
+	needsProcesses(t)
 	d, log := another(t, "sleep 300 &\necho $! >\"$FAKE_LOG.pid\"\n"+answer)
 	r, err := d.Find(t.Context(), query(1, "1", "X"))
 	if err != nil || len(r.Links) != 1 {

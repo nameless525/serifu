@@ -1,5 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { api, asFailure } from "../lib/api";
+import { phone } from "../lib/platform";
 import { doctor, setDoctor, toast } from "../lib/state";
 import { copy } from "./copy";
 import { Dialog, SheetHead } from "./bits";
@@ -27,14 +28,14 @@ export default function GetAniCli(props: { onClose: () => void }) {
       <div class="sheet">
         <SheetHead title="Get ani-cli" onClose={props.onClose} />
         <div class="plea"><Say text="One small thing first." size="player" /></div>
-        <p style="color:var(--ink-2)">ani-cli is the free program that looks for episodes. Serifu keeps its own copy, apart from anything else on this computer, and you can update it in Settings.</p>
+        <p style="color:var(--ink-2)">ani-cli is the free program that looks for episodes. Serifu keeps its own copy, {phone ? "" : "apart from anything else on this computer, "}and you can update it in Settings.</p>
         <Show when={wrong()}><p role="alert" style="color:var(--bad)">{wrong()}</p></Show>
         <Show when={tool()?.managed !== false}>
           <Show when={busy() !== "get"} fallback={<div class="getting" role="status"><span>Getting ani-cli. This takes a few seconds.</span><span class="prog"><i /></span></div>}>
             <div class="row"><button class="go" autofocus onClick={() => void run("get")} disabled={!!busy()}>{wrong() ? "Try again" : "Get ani-cli"}</button></div>
           </Show>
         </Show>
-        <Show when={tool()?.install}>{(cmd) => (
+        <Show when={!phone && tool()?.install}>{(cmd) => (
           <div class="byhand">
             <span class="quiet">Or install it yourself in a terminal, then check again.</span>
             <div class="row"><code class="cmd">{cmd()}</code><button class="btn small" onClick={() => copy(cmd())}>Copy</button><button class="btn small" disabled={!!busy()} onClick={() => void run("look")}>{busy() === "look" ? "Checking…" : "Check again"}</button></div>

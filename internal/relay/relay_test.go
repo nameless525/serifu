@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -322,6 +323,30 @@ func TestHugePlaylistIsRefused(t *testing.T) {
 
 // ani-cli may be told that a master playlist is an ordinary one, and passes on its address. What
 // comes out must be what ani-cli would have made of it by reading it.
+// A player that is told of a variant without a picture may choose it, and then shows none.
+func TestVariantsThatAreOnlySoundAreLeftOut(t *testing.T) {
+	base, _ := url.Parse("https://a.example/x/master.m3u8")
+	got := unfold([]byte(`#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=932000,CODECS="mp4a.40.2,avc1.66.30",RESOLUTION=448x200
+200.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=136000,CODECS="mp4a.40.2"
+sound.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2000000,CODECS="mp4a.40.2,avc1.66.30"
+nosize.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2000000
+unknown.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=68000,CODECS="mp4a.40.2",SUPPLEMENTAL-CODECS="dvh1.08.07/db4h"
+sound2.m3u8
+`), base, model.Link{})
+	var names []string
+	for _, l := range got {
+		names = append(names, path.Base(l.URL))
+	}
+	if want := []string{"200.m3u8", "nosize.m3u8", "unknown.m3u8"}; !slices.Equal(names, want) {
+		t.Errorf("%q, not %q", names, want)
+	}
+}
+
 func TestMasterIsUnfolded(t *testing.T) {
 	base, _ := url.Parse("https://cdn.example/a/master.m3u8?t=1")
 	l := model.Link{Server: "A", URL: base.String(), Referer: "https://ref.example/", HLS: true, Sub: "https://sub.example/s.vtt"}

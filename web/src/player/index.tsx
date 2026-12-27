@@ -1,6 +1,6 @@
 /** /watch/:id/:ep */
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
-import { holdPlayer, inApp, tell } from "../lib/app";
+import { holdPlayer, inApp, kit, tell } from "../lib/app";
 import { back } from "../lib/router";
 import { api } from "../lib/api";
 import { boot, setSettings, settings } from "../lib/state";
@@ -18,10 +18,12 @@ import { SKIP_WORD, waitText } from "./rules";
 import { Script } from "./Script";
 import { Subtitles } from "./Subtitles";
 import { startTips } from "./tips";
+import type { Sign } from "./touch";
 import "./player.css";
 
 const OPEN = "serifu.script";
 const IDLE = 2500;
+
 
 export default function PlayerPage(props: { id: number; ep: string; mode?: Mode; t?: number; queue?: string }): JSX.Element {
   const p = createPlayer(props);
@@ -32,7 +34,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
 
   const [awake, setAwake] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
-  const [script, setScript] = createSignal(localStorage.getItem(OPEN) === "1");
+  const [script, setScript] = createSignal(kit.touch ? kit.touch.lines() : localStorage.getItem(OPEN) === "1");
   const [keys, setKeys] = createSignal(false);
   const [full, setFull] = createSignal(!!document.fullscreenElement);
   const still = createMemo(() => p.early().still);
@@ -63,7 +65,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
   /** The press only put a menu away. */
   let shut = false;
   /** What a press on the picture did, for a moment. */
-  const [sign, setSign] = createSignal<{ icon: () => JSX.Element; side?: number }>();
+  const [sign, setSign] = createSignal<Sign>();
   const onText = (e: Event) => !!(e.target as Element).closest(".voice, button, a, .p-end");
   function click(e: MouseEvent) {
     if ((e as PointerEvent).pointerType === "touch" || shut || onText(e) || p.phase() !== "ready") return;
@@ -90,12 +92,15 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
     if (side) { p.seek(p.at() + side * 10); setSign({ icon: side < 0 ? BackTenIcon : AheadTenIcon, side }); p.say(`${taps * 10} s ${side < 0 ? "back" : "forward"}`, undefined, 900); } else if (taps === 1) toggle();
   }
 
-  const goFull = () => void toggleFullscreen(p.video).catch(() => p.say("Full screen isn’t available here."));
+  /** What a phone does in another way. */
+  const hand = kit.touch?.hold({ p, stage: () => stage, main: () => main, shown: visible, wake, sleep: () => setAwake(false), busy: () => menuOpen() || otherMenu(), onText, sign: setSign, script, setScript });
+
+  const goFull = hand?.turn ?? (() => void toggleFullscreen(p.video).catch(() => p.say("Full screen isn’t available here.")));
   const goPip = () => void togglePip(p.video).catch(() => p.say("Picture in picture isn’t available yet. Try again once it plays."));
   const toggleScript = () => {
     const v = !script();
     if (!v && document.activeElement?.closest(".p-script")) main.focus();
-    setScript(v); try { localStorage.setItem(OPEN, v ? "1" : "0"); } catch { /* private window */ }
+    setScript(v); try { localStorage.setItem(kit.touch?.linesKey() ?? OPEN, v ? "1" : "0"); } catch { /* private window */ }
   };
   const findLine = () => { if (!script()) toggleScript(); main.querySelector<HTMLElement>(".p-script input")?.focus(); };
   async function capture() {
@@ -103,7 +108,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
     const name = `${p.title()}${p.film() ? "" : ` ${props.ep}`} ${p.where().replace(/:/g, "-")}`.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
     try {
       const png = await frameWithLines(p.video, () => ({ spoken: p.lines(), signs: p.signs() }), settings().subs);
-      if (boot?.window) await api.savePicture(`${name}.png`, png); else download(png, `${name}.png`);
+      if (boot?.window) { const { file } = await api.savePicture(`${name}.png`, png); if (hand) tell({ type: "picture", file }); } else download(png, `${name}.png`);
       p.say(inApp ? "Frame saved to Pictures, in Serifu." : "Frame saved to your downloads.");
     } catch { p.say("That frame couldn’t be saved. Try again while it plays."); }
   }
@@ -118,8 +123,10 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
   const menu = (always: boolean, f: () => void) => () => { if (!always && p.phase() !== "ready") return; f(); wake(); };
   holdPlayer({
     leave: p.leave,
+    over: () => (menuOpen() ? "menu" : hand?.over()),
+    back: () => { if (menuOpen()) closeMenu(); else if (hand?.over()) setScript(false); else leave(); },
     does: {
-      play: menu(true, p.toggle), "next-episode": menu(true, p.next), "previous-episode": menu(true, p.prev),
+      play: menu(true, p.toggle), pause: p.pause, resume: p.play, "next-episode": menu(true, p.next), "previous-episode": menu(true, p.prev),
       "back-10": menu(false, () => p.by(-10)), "forward-10": menu(false, () => p.by(10)),
       "next-line": menu(false, () => p.step(1)), "previous-line": menu(false, () => p.step(-1)), again: menu(false, p.again),
       script: menu(true, () => toggleScript()), subtitles: menu(false, subtitles), "night-audio": menu(false, night),
@@ -221,7 +228,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
     onFocusIn: (e: FocusEvent) => { if ((e.target as Element).matches(":focus-visible")) wake(6000); },
   };
   const layer = {
-    p, get id() { return props.id; }, get ep() { return props.ep; }, get scriptOpen() { return script(); }, get full() { return full(); },
+    p, get id() { return props.id; }, get ep() { return props.ep; }, get scriptOpen() { return script(); }, get full() { return hand?.wide() ?? full(); },
     do: { leave, full: goFull, pip: goPip, capture: () => void capture(), keys: () => setKeys(true), script: toggleScript, busy: setBusy },
   };
   /** Something was playing, and now there is nothing to see for a while. */
@@ -237,9 +244,9 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
       classList={{ show: visible(), withscript: script(), first: !p.shown(), dim: !p.shown() || p.phase() === "error" || p.phase() === "away" }}
       data-beside={p.card() ? "card" : p.skip() ? "skip" : undefined}
       onPointerMove={(e) => { if (e.pointerType !== "touch") wake(); }}
-      onPointerLeave={() => { if (p.playing()) arm(400); }}
+      onPointerLeave={(e) => { if (p.playing() && e.pointerType !== "touch") arm(400); }}
     >
-      <div class="p-stage" ref={stage} onClick={click} onDblClick={(e) => { if (!onText(e)) { setSign(undefined); goFull(); } }} onPointerDown={tapDown} onPointerUp={tapUp}>
+      <div class="p-stage" ref={stage} onClick={click} onDblClick={(e) => { if (!onText(e)) { setSign(undefined); goFull(); } }} onPointerDown={hand?.down ?? tapDown} onPointerUp={hand?.up ?? tapUp}>
         <div class="p-box" data-morph={`still:${props.id}`}>
           {p.video}
           <div class="p-hold" classList={{ on: p.holding() }}>{p.held}</div>
@@ -248,7 +255,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
           </Show>
         </div>
         <Subtitles p={p} stage={() => stage} />
-        <Show when={sign()} keyed>{(x) => <span class="p-beat" data-side={x.side} aria-hidden="true" onAnimationEnd={() => setSign(undefined)}>{x.icon()}</span>}</Show>
+        <Show when={sign()} keyed>{(x) => <span class="p-beat" data-side={x.side} aria-hidden="true" onAnimationEnd={() => setSign(undefined)}>{x.icon()}{x.text}</span>}</Show>
         <Show when={waiting()}><div class="p-load" role="status"><i class="p-turn" /><span classList={{ sr: p.phase() !== "asking" }}>{p.phase() === "asking" ? waitText("asking", p.waited(), p.mode(), false) : "Loading"}</span></div></Show>
       </div>
 
@@ -258,6 +265,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
         </Show>
         <Show when={p.card() && p.phase() === "ready"}><EndCard p={p} id={props.id} /></Show>
       </div>
+      {kit.touch?.Hand(p, waiting, PauseIcon, BackTenIcon, AheadTenIcon)}
       <Show when={p.blocked()}>
         <button type="button" class="go p-start" onClick={p.play}><PlayIcon />Press play to start</button>
       </Show>
@@ -269,7 +277,7 @@ export default function PlayerPage(props: { id: number; ep: string; mode?: Mode;
       <div class="p-under" ref={bar} {...inside}><Bar {...layer} /></div>
 
       <Show when={script()}><Script p={p} id={props.id} ep={props.ep} onClose={toggleScript} /></Show>
-      <Show when={keys()}><Keys onClose={() => setKeys(false)} /></Show>
+      <Show when={!hand && keys()}><Keys onClose={() => setKeys(false)} /></Show>
       <div class="p-tip" ref={tip} aria-hidden="true" hidden />
     </main>
   );

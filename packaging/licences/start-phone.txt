@@ -1,0 +1,25 @@
+What is inside Serifu, and where it comes from
+
+ani-cli ANI-CLI-VERSION finds the episodes. It is the official script, unchanged. Serifu reads and follows it
+with a shell of its own. GNU General Public License, version 3. The script is its own source.
+https://github.com/pystardust/ani-cli
+
+FFmpeg turns what was downloaded into a video file. Serifu has its libraries built in, with only what it
+needs, under the GNU Lesser General Public License, version 2.1. The text below was written for the program
+in the packages for computers; the configuration, the version and the source are the same. To put another
+build of the libraries into this app, change it in Serifu's own source, which has everything that is needed
+to build the app: docs/PACKAGING.md there says how.
+https://ffmpeg.org
+https://github.com/nameless525/serifu
+
+The catalogue of titles is what Serifu searches. Contains information from anime-offline-database (week 27 of
+2026), which is made available here under the Open Database License (ODbL). The licence stands below in full.
+The catalogue is a smaller database made from that one, and it is under the same licence: you may use it,
+change it and pass it on. It is in Serifu's source as internal/find/titles.txt.
+https://github.com/manami-project/anime-offline-database
+
+Part of Serifu itself: the Go standard library, the shell interpreter mvdan/sh (with three corrections, see
+packaging/phone/shell.go), Solid, hls.js, and the typeface Encode Sans.
+
+If a link here should be dead one day, ask whoever gave you Serifu for the source of the parts under a GNU
+licence. They can make a copy of all of it.

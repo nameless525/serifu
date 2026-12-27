@@ -96,11 +96,19 @@ func Resolve(base *url.URL, ref string) string {
 	return u.String()
 }
 
+var codecsRe = regexp.MustCompile(`[:,]CODECS="([^"]+)"`)
+var pictureRe = regexp.MustCompile(`avc|hvc|hev|vp0?[89]|av01|dvh|vvc|mp4v`)
+
+// Picture says whether one of these codecs is for a picture.
+func Picture(codecs string) bool { return pictureRe.MatchString(codecs) }
+
 // unfold turns a link to a master playlist into a link to each quality in it, with the sound that
-// goes along: the default one, else the first.
+// goes along: the default one, else the first. Variants that are only sound don't count: we can't tell the
+// player what they are, and it would take one for a good picture.
 func unfold(body []byte, base *url.URL, l model.Link) []model.Link {
 	var out []model.Link
 	audio, seen, chosen, height, next := "", false, false, 0, false
+	sound := false
 	for line := range strings.Lines(lineEnds.Replace(string(body))) {
 		switch line = strings.TrimSpace(line); {
 		case strings.HasPrefix(line, "#EXT-X-MEDIA:") && strings.Contains(line, "TYPE=AUDIO"):
@@ -117,9 +125,11 @@ func unfold(body []byte, base *url.URL, l model.Link) []model.Link {
 			if m := sizeRe.FindStringSubmatch(line); m != nil {
 				height, _ = strconv.Atoi(m[1])
 			}
+			c := codecsRe.FindStringSubmatch(line)
+			sound = height == 0 && c != nil && !Picture(c[1])
 		case next && line != "" && line[0] != '#':
 			next = false
-			if u := Resolve(base, line); u != "" && len(out) < maxVariants {
+			if u := Resolve(base, line); u != "" && !sound && len(out) < maxVariants {
 				v := l
 				v.URL, v.Height = u, cmp.Or(height, l.Height)
 				out = append(out, v)

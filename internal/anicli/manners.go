@@ -5,17 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"serifu/internal/downloads"
@@ -88,24 +85,6 @@ func tool(dir string, args []string) films.Tool {
 		t.AtOnce = calmly
 	}
 	return t
-}
-
-func interrupted() (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-}
-
-// fetch answers as yt-dlp.
-func fetch(dir string, args []string, out, errs io.Writer) int {
-	ctx, stop := interrupted()
-	defer stop()
-	return tool(dir, args).YtDlp(ctx, args, out, errs)
-}
-
-// film answers as ffmpeg.
-func film(dir, _ string, args []string, out, errs io.Writer) int {
-	ctx, stop := interrupted()
-	defer stop()
-	return tool(dir, args).Run(ctx, args, out, errs)
 }
 
 var (

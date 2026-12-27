@@ -1,0 +1,99 @@
+/* The page in the apps for Android and iPhone: what makes it an app and not a website. Only they fetch this.
+   The styles of a page come later, so every rule says :root first and wins over them. */
+
+:root { overscroll-behavior: none; scrollbar-width: none; scrollbar-gutter: auto; }
+/* A long press opens a menu or does nothing. Words that are read stay words. */
+:root body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:root main p, :root .voice, :root input, :root textarea, :root pre { -webkit-user-select: text; user-select: text; }
+:root kbd { display: none !important; }
+:root :is(a, button, label, summary, input) { touch-action: manipulation; }
+/* Under 16 px an iPhone zooms in on what is typed into. */
+:root input, :root select, :root textarea, :root .field { font-size: max(16px, 1em); }
+:root :active { transition-duration: 0ms !important; }
+
+/* ---------- under the bars of the system, and beside the camera ---------- */
+@media (max-width: 760px) {
+  :root .paused:not(.welcome, .bare) { height: calc(clamp(420px, 62vh, 620px) + var(--safe-top)); }
+  :root .title .hero { padding-top: calc(200px + var(--safe-top)); }
+  :root .title .art { height: calc(330px + var(--safe-top)); }
+  :root body { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+  :root .spine { padding-inline: max(6px, var(--safe-left)) max(6px, var(--safe-right)); }
+  :root .toasts { left: max(16px, var(--safe-left)); right: max(16px, var(--safe-right)); }
+}
+:root dialog { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+@media (min-width: 761px) {
+  :root body { padding-left: calc(var(--spine) + var(--safe-left)); padding-right: var(--safe-right); }
+  :root .spine { width: calc(var(--spine) + var(--safe-left)); padding: var(--safe-top) 0 calc(14px + var(--safe-bottom)) var(--safe-left); }
+  :root .topbar { left: calc(var(--spine) + var(--safe-left)); padding-right: calc(var(--gutter) + var(--safe-right)); }
+}
+:root body.watching { padding: 0; }
+/* On its side: everything of the first screen on one screen. */
+@media (max-height: 500px) {
+  :root .paused:not(.welcome, .bare) { height: calc(100dvh - var(--under, 0px)); }
+  :root .lined .lead { padding-bottom: 54px; }
+  :root .sharp, :root .paused:not(.welcome) .voice { display: none; }
+  :root .title .hero { min-height: 0; padding-top: calc(var(--bar) + 16px); }
+  :root .title .acts .go { flex: 1 0 auto; }
+}
+@media (max-height: 500px) and (max-width: 760px) { :root { --under: calc(60px + var(--safe-bottom)); } }
+@media (max-height: 500px) and (min-width: 761px) {
+  :root .mark { display: none; }
+  :root .spine { gap: 0; padding-top: calc(4px + var(--safe-top)); padding-bottom: calc(4px + var(--safe-bottom)); }
+  :root .tab { min-height: 50px; }
+}
+
+/* ---------- things you press ---------- */
+@media (max-width: 760px) {
+  :root .btn.small, :root .go.small, :root .seg.small, :root .filter .field { height: 44px; }
+  :root .chips > * { height: 40px; padding: 0 14px; }
+  :root .topbar { padding-left: calc(var(--gutter) + var(--safe-left)); padding-right: calc(var(--gutter) + var(--safe-right)); }
+  :root .topbar:has(.trail) { padding-left: calc(6px + var(--safe-left)); gap: 6px; }
+  :root .trail .tool { width: 44px; height: 44px; }
+  :root .tab:active { transform: scale(.94); }
+}
+
+/* ---------- menus and sheets come from below ---------- */
+@media (max-width: 760px) {
+  :root .menu:not(.p-menu) { inset: auto 8px calc(8px + var(--safe-bottom)) !important; width: auto; max-width: none; max-height: 72dvh; padding: 8px; border-radius: 16px; }
+  :root .menu:not(.p-menu):popover-open { animation: from-below 200ms var(--ease); }
+  :root .menu:not(.p-menu)::backdrop { background: rgb(0 0 0/.5); animation: wait var(--fast) both; }
+  :root .menu:not(.p-menu) button { min-height: 50px; padding: 8px 12px; gap: 14px; font-size: 1.0625rem; }
+  :root .menu:not(.p-menu) p { padding: 8px 12px 12px; }
+  :root .menu .i { width: 21px; height: 21px; }
+  :root dialog:not(.palette) { margin-bottom: var(--keys, 0px); max-height: calc(88dvh - var(--keys, 0px)); border-radius: 18px 18px 0 0; }
+  :root dialog[open]:not(.palette) { animation: from-below 240ms var(--ease); }
+  /* The bar to pull it down by. */
+  :root dialog:not(.palette)::before { content: ""; position: sticky; top: 8px; z-index: 2; display: block; width: 36px; height: 4px; margin: 8px auto -12px; border-radius: 2px; background: oklch(from var(--ink-3) l c h/.6); }
+  :root .palette { height: calc(100dvh - var(--keys, 0px)); }
+}
+
+@keyframes from-below { from { transform: translateY(100%); } }
+
+:root .licences pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .75rem/1.5 ui-monospace, monospace; color: var(--ink-2); }
+
+/* ---------- pages, where 360 px are not enough ---------- */
+@media (max-width: 760px) {
+  :root .title .acts { gap: 6px; }
+  :root .title .acts .seg button { padding: 0 11px; }
+  :root .title .acts .tool, :root .title .acts .tool.rated { min-width: 44px; padding: 0 4px; }
+  /* A line that wraps, without a dot at the start of the next one. */
+  :root .title .facts { display: flex; flex-wrap: wrap; margin-left: -1.1em; clip-path: inset(0 0 0 1.1em); }
+  :root .title .facts > span::before { content: "·"; display: inline-block; width: 1.1em; margin: 0; text-align: center; color: var(--ink-3); }
+  :root .pagehead { align-items: center; }
+  :root .found { padding-bottom: calc(8px + var(--safe-bottom)); }
+  /* The chosen row is for arrow keys. */
+  :root .hit.on:not(:active) { background: none; }
+  :root .hit:active { background: var(--bg-over); }
+  /* The names of shows need the room more than the words "Try again". */
+  :root .downloads .line:not(.dl-first *) .acts .btn { width: 44px; padding: 0; gap: 0; font-size: 0; }
+  :root .downloads .line:not(.dl-first *) .acts .btn .i { margin: 0; }
+  :root .title .episodes .head { position: relative; }
+  :root .title .far .prog { width: 56px; }
+  :root .title .ways .tool { position: absolute; top: -2px; right: -10px; width: 44px; height: 44px; margin: 0; }
+  :root .title .eps:not(.plain) { --pic: 104px; }
+  :root .title .ep > .tool { width: 38px; }
+  :root .title .ep.done .st .i { display: none; } /* it says so in words, and they need the room */
+}
+
+/* ---------- Android's small window ---------- */
+[data-small] :is(.toasts, .notice, .spine, .topbar) { display: none; }

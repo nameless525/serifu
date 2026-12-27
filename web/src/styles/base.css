@@ -1,4 +1,6 @@
 /* ---------- ground ---------- */
+/* What the system lays over the page. Android says it itself (index.html). */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); }
 *, *::before, *::after { box-sizing: border-box; }
 * { scrollbar-width: thin; }
 /* A percentage: in WebKit a rem here is taken from the last frame's size while --hue eases, so all text would shrink. */
@@ -73,7 +75,7 @@ a.mark:hover::after { transform: translate(2px, 2px); }
 .tab .dm { width: 22px; height: 22px; }
 
 /* ---------- the bar along the top ---------- */
-.topbar { position: fixed; inset: 0 0 auto var(--spine); height: var(--bar); z-index: 15; display: flex; align-items: center; gap: 8px; padding: 0 var(--gutter); background: var(--bg); view-transition-name: topbar; transition: background var(--fast); }
+.topbar { position: fixed; inset: 0 0 auto var(--spine); height: var(--bar); z-index: 15; display: flex; align-items: center; gap: 8px; padding: var(--safe-top) var(--gutter) 0; background: var(--bg); view-transition-name: topbar; transition: background var(--fast); }
 .topbar::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--edge); opacity: 0; transition: opacity var(--fast); }
 .topbar.off::after { opacity: .6; } /* the page has moved under it */
 .topbar.clear { background: transparent; }
@@ -293,12 +295,11 @@ dialog[open] { animation: rise var(--fast) var(--ease); }
 :root:is([data-moving="enter"], [data-moving="leave"])::view-transition-old(root) { animation-duration: 120ms; }
 
 @media (max-width: 760px) {
-  body { padding: 0 0 calc(60px + env(safe-area-inset-bottom)); }
+  body { padding: 0 0 calc(60px + var(--safe-bottom)); }
   body.watching { padding: 0; }
-  .spine { inset: auto 0 0; width: auto; height: calc(60px + env(safe-area-inset-bottom)); padding: 0 6px env(safe-area-inset-bottom); flex-direction: row; gap: 0; border: 0; border-top: 1px solid var(--edge); }
+  .spine { inset: auto 0 0; width: auto; height: calc(60px + var(--safe-bottom)); padding: 0 6px var(--safe-bottom); flex-direction: row; gap: 0; border: 0; border-top: 1px solid var(--edge); }
   .mark { display: none; }
   .tab { flex: 1 1 0; width: auto; min-width: 0; height: 52px; min-height: 0; background: none !important; gap: 3px; }
-  .topbar { padding-top: env(safe-area-inset-top); height: calc(var(--bar) + env(safe-area-inset-top)); }
   .find { flex: 1; height: 42px; font-size: var(--t-md); }
   .find kbd { display: none; }
   .tool { width: 44px; height: 44px; }
@@ -311,11 +312,11 @@ dialog[open] { animation: rise var(--fast) var(--ease); }
   .tabs > * { padding-block: 13px; }
   .pagehead { padding-top: var(--s4); }
   .posters, .frames { gap: var(--s5) var(--s3); }
-  .toasts { left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); }
-  .notice { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .toasts { left: 16px; right: 16px; bottom: calc(72px + var(--safe-bottom)); }
+  .notice { bottom: calc(60px + var(--safe-bottom)); }
   main > section, .wait > section { margin-bottom: 44px; }
   /* A sheet comes up from below, where the thumb is. */
-  dialog:not(.palette) { margin: auto 0 0; max-width: none; width: 100vw; border-radius: var(--r-box) var(--r-box) 0 0; padding-bottom: env(safe-area-inset-bottom); max-height: 88dvh; }
+  dialog:not(.palette) { margin: auto 0 0; max-width: none; width: 100vw; border-radius: var(--r-box) var(--r-box) 0 0; padding-bottom: var(--safe-bottom); max-height: 88dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }

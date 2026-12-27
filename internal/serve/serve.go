@@ -24,6 +24,7 @@ import (
 	"serifu/internal/external"
 	"serifu/internal/host"
 	"serifu/internal/meta"
+	"serifu/internal/model"
 	"serifu/internal/relay"
 	"serifu/internal/server"
 	"serifu/internal/store"
@@ -52,7 +53,12 @@ type Config struct {
 	Demo    bool
 	Fault   string
 	Version string
-	Window  bool // the page is in a window of ours that can't save pictures or choose folders itself
+	App     string // "android" or "ios", see server.Options
+	Key     string // has to come with every request, "" for none. See server.Options
+	// OnDownload hears of what is waiting at the start, and then of every change to a download. It has to
+	// return at once. d is nil for one that is deleted.
+	OnDownload func(key string, d *model.Download)
+	Window     bool // the page is in a window of ours that can't save pictures or choose folders itself
 }
 
 // Older says that a copy with another version has the library.
@@ -63,6 +69,7 @@ func (e *Older) Error() string { return "Serifu " + e.Version + " is already run
 type Server struct {
 	url    string
 	joined bool
+	ln     *sturdy
 	face   *server.Server
 	queue  *downloads.Queue
 	done   chan struct{}
@@ -107,8 +114,12 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 		return nil, fmt.Errorf("port %d is taken. Try --port with another number", port)
 	}
 	port = ln.Addr().(*net.TCPAddr).Port
+	hardy := &sturdy{ln: ln, again: host.OnPhone()}
 
-	o := server.Options{Version: c.Version, Demo: c.Demo, Port: port, Assets: data.Page(), Titles: data.Titles, Window: c.Window, ChooseFolder: host.Chooser()}
+	o := server.Options{Version: c.Version, Demo: c.Demo, Port: port, Assets: data.Page(), Titles: data.Titles, Window: c.Window, App: c.App, Key: c.Key}
+	if !host.OnPhone() {
+		o.ChooseFolder = host.Chooser()
+	}
 	if c.DevPort > 0 {
 		o.ExtraPorts = []int{c.DevPort}
 	}
@@ -125,10 +136,21 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 		ln.Close()
 		return nil, err
 	}
-	o.Downloads.Notify(face.DownloadEvent)
+	o.Downloads.Notify(func(key string, d *model.Download) {
+		face.DownloadEvent(key, d)
+		if c.OnDownload != nil {
+			c.OnDownload(key, d)
+		}
+	})
 	tools, _ := o.Doctor.(*doctor.Doctor)
 	if tools != nil {
 		tools.OnChange = face.DoctorEvent
+	}
+
+	if c.OnDownload != nil {
+		for _, d := range o.Downloads.List() {
+			c.OnDownload(d.Key, &d)
+		}
 	}
 
 	ctx, stop := context.WithCancel(ctx)
@@ -136,7 +158,7 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	face.Start(ctx)
 	failed := make(chan error, 1)
-	go func() { failed <- hs.Serve(ln) }()
+	go func() { failed <- hs.Serve(hardy) }()
 	lib.publish(port)
 	if tools != nil {
 		go tools.Watch(ctx) // versions take a moment, so they follow later
@@ -144,7 +166,7 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 	idle := make(chan struct{})
 	go func() { o.Downloads.Start(ctx); close(idle) }()
 
-	s := &Server{url: address(port), face: face, queue: o.Downloads, done: make(chan struct{})}
+	s := &Server{url: address(port), ln: hardy, face: face, queue: o.Downloads, done: make(chan struct{})}
 	go func() {
 		defer close(s.done)
 		defer cleanup()
@@ -168,6 +190,12 @@ func (c *Config) start(ctx context.Context, lib *library, cleanup func()) (*Serv
 }
 
 func (s *Server) URL() string { return s.url }
+
+// Port is the one that Serifu answers on.
+func (s *Server) Port() int { return s.ln.Addr().(*net.TCPAddr).Port }
+
+// Reopen listens anew. A phone that has put its app to sleep may take the port away without a word.
+func (s *Server) Reopen() error { return s.ln.reopen() }
 
 // Joined says that another copy has the library, and that this is its page.
 func (s *Server) Joined() bool { return s.joined }
@@ -213,6 +241,12 @@ func (c *Config) place() (cleanup func(), err error) {
 
 func (c *Config) real(o *server.Options) (err error) {
 	dir := c.State
+	if host.OnPhone() {
+		videos, _ := host.VideosDir()
+		if err = follow(dir, videos); err != nil {
+			return
+		}
+	}
 	if o.Store, err = store.Open(dir); err != nil {
 		return
 	}

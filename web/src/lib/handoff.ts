@@ -2,9 +2,12 @@ import { createEffect, on, onCleanup } from "solid-js";
 import type { Mode, PlayerId } from "./types";
 import { api, asFailure } from "./api";
 import { mediaQ, usualMode } from "./data";
+import { phone } from "./platform";
 import { guardRoutes, navigate } from "./router";
 import { demo, doctor, needAniCli, on as onServer, settings, toast } from "./state";
 
+/** On a phone there is only ours. */
+const chosen = () => (phone ? "app" : settings().player);
 const nameOfPlayer = (id: PlayerId) => doctor()?.tools.find((t) => t.id === id)?.name ?? id;
 
 /** Opens an episode in another program, from where it was left. */
@@ -20,7 +23,7 @@ export async function openIn(player: PlayerId, id: number, ep: string, mode: Mod
 /** While a page is open, has the episode its play button leads to ready, once the page has been open for a moment. */
 export function keepReady(next: () => { id: number; ep: string; mode: Mode } | undefined, after: number): void {
   const what = () => { const n = settings().prefetch && (demo() || doctor()?.ready) ? next() : undefined; return n && `${n.id}/${n.mode}/${n.ep}`; };
-  createEffect(on([what, () => settings().player], ([w, player]) => {
+  createEffect(on([what, chosen], ([w, player]) => {
     const n = w && next();
     if (!n) return;
     const stop = new AbortController();
@@ -102,7 +105,7 @@ export function guardPlaying(): void {
     const m = /^\/watch\/(\d+)\/([^/]+)$/.exec(url.pathname);
     if (!m || location.pathname.startsWith("/watch/")) return false;
     if (needAniCli()) return true;
-    const player = settings().player;
+    const player = chosen();
     if (player === "app" || here || url.searchParams.has("queue")) return false;
     const t = url.searchParams.get("t");
     const mode = url.searchParams.get("mode") === "dub" ? "dub" : url.searchParams.has("mode") ? "sub" : settings().mode;

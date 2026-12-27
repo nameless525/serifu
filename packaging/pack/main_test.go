@@ -103,7 +103,7 @@ func TestBuildsForTestsAreFound(t *testing.T) {
 	put(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n", 0o644)
 	build := func(name string, args ...string) string {
 		out := filepath.Join(t.TempDir(), name)
-		cmd := exec.Command("go", append(append([]string{"build"}, args...), "-o", out, filepath.Join(dir, "main.go"))...)
+		cmd := exec.Command("go", append(append([]string{"build", "-trimpath"}, args...), "-o", out, filepath.Join(dir, "main.go"))...)
 		if text, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%s", text)
 		}
@@ -119,6 +119,11 @@ func TestBuildsForTestsAreFound(t *testing.T) {
 	put(t, good, "… SERIFU_RIG …", 0o755)
 	if programs([]string{good}) == nil {
 		t.Error("a program that takes orders got through")
+	}
+	home, _ := os.UserHomeDir()
+	put(t, good, "… "+filepath.Join(home, "work", "x.go")+" …", 0o755)
+	if programs([]string{good}) == nil {
+		t.Error("a program with the path of somebody's own folder got through")
 	}
 	if programs([]string{dir}) == nil {
 		t.Error("nothing to check is not a pass")

@@ -125,7 +125,7 @@
   .btn:has(.w) { width: 46px; padding: 0; }
   .btn:has(.w) .i { margin: 0; }
   .lead .acts:has(.ask-list) { display: grid; }
-  .sharp { left: 0; right: 0; top: calc(var(--bar) + env(safe-area-inset-top) + 8px); bottom: auto; height: 34%; justify-content: center; }
+  .sharp { left: 0; right: 0; top: calc(var(--bar) + 8px); bottom: auto; height: 34%; justify-content: center; }
   .sharp .pic { height: 100%; }
   .day-strip { margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
   .headlinks .tool { display: none; }

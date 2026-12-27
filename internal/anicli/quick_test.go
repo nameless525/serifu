@@ -262,6 +262,7 @@ func TestRealErrorsAreNotRepeated(t *testing.T) {
 }
 
 func TestCancelKillsCurl(t *testing.T) {
+	needsProcesses(t)
 	d, _ := quick(t)
 	t.Setenv("CURL_SAYS", "hang")
 	ctx, cancel := context.WithCancel(t.Context())
@@ -360,7 +361,7 @@ func TestExitStatusComesThrough(t *testing.T) {
 		dir := t.TempDir()
 		setCurl(t, dir, errand{Real: map[string]string{"c": hosttest.Program(t, filepath.Join(dir, "real"), "#!/bin/sh\nprintf 'half 200'\n"+script+"\n")}})
 		var out, errs bytes.Buffer
-		if code := curl(dir, "c", []string{"-w", " %{http_code}", "https://site.example/"}, &out, &errs); code != want || out.String() != "half 200" {
+		if code := here(t).curl(dir, "c", []string{"-w", " %{http_code}", "https://site.example/"}, &out, &errs); code != want || out.String() != "half 200" {
 			t.Errorf("%s: %d %q", script, code, out.String())
 		}
 		if data, _ := os.ReadFile(filepath.Join(dir, pageFile+"1")); want == 0 != (len(data) > 0) {

@@ -39,7 +39,9 @@ func (s *Server) postPicture(w http.ResponseWriter, r *http.Request) error {
 		if dir, err = host.PicturesDir(); err != nil {
 			return err
 		}
-		dir = filepath.Join(dir, "Serifu")
+		if !host.OnPhone() { // there it is ours alone
+			dir = filepath.Join(dir, "Serifu")
+		}
 	}
 	unsaved := func(err error) error { return model.Err("unknown", "The picture couldn't be saved.", err.Error()) }
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -30,7 +30,7 @@
 @media (max-width: 760px) {
   .quick { margin-inline: 0; }
   .quick.tabs { padding-inline: var(--gutter); }
-  .browse > .filters { position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 10; gap: 8px; padding-block: 12px; overflow-x: auto; scrollbar-width: none; }
+  .browse > .filters { position: sticky; top: var(--bar); z-index: 10; gap: 8px; padding-block: 12px; overflow-x: auto; scrollbar-width: none; }
   .filters .chips { display: contents; }
   /* What is chosen comes first, then the picks: nobody looks for them behind the genres. */
   .filters .chips > * { height: 38px; flex: none; order: 1; }

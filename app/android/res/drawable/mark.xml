@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The corner brackets of web/public/icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+	<path android:fillColor="#ffe14d" android:pathData="M34.83,30.57h18.46v7.38h-18.46z" />
+	<path android:fillColor="#ffe14d" android:pathData="M34.83,30.57h7.38v26.27h-7.38z" />
+	<path android:fillColor="#ffe14d" android:pathData="M54.71,70.05h18.46v7.38h-18.46z" />
+	<path android:fillColor="#ffe14d" android:pathData="M65.79,51.16h7.38v26.27h-7.38z" />
+</vector>

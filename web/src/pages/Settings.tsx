@@ -1,9 +1,10 @@
-import { createEffect, createSignal, For, on as follow, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, lazy, on as follow, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { openShortcuts } from "../App";
 import { api, asFailure } from "../lib/api";
 import { inApp, tell } from "../lib/app";
 import { homeQ } from "../lib/data";
 import { now } from "../lib/layout";
+import { FOLDERS, local, phone } from "../lib/platform";
 import { useRoute } from "../lib/router";
 import { resumePicture } from "../lib/spoilers";
 import { adoptSettings, boot, demo, doctor, flushSettings, on, setDoctor, setRoom, setSettings, settings, toast, version } from "../lib/state";
@@ -18,6 +19,7 @@ import "./settings.css";
 const PARTS: [id: string, name: string][] = [
   ["playback", "Playback"], ["subtitles", "Subtitles"], ["spoilers", "Spoilers"], ["downloads", "Downloads"], ["appearance", "Appearance"], ["tools", "ani-cli and tools"], ["data", "Your data"], ["about", "About"],
 ];
+const Licences = lazy(() => import("../ui/Licences"));
 const wideQ = matchMedia("(min-width: 1001px)");
 const [wide, setWide] = createSignal(wideQ.matches);
 wideQ.addEventListener("change", () => setWide(wideQ.matches));
@@ -28,6 +30,7 @@ export default function Settings() {
   const route = useRoute();
   setRoom();
   const s = settings;
+  const [licences, setLicences] = createSignal(false);
   const players = () => [{ value: "app", label: "Serifu" }, ...(doctor()?.tools ?? []).filter((t) => ["mpv", "iina", "vlc", "syncplay"].includes(t.id)).map((t) => ({ value: t.id, label: t.found ? t.name : `${t.name}, not installed`, disabled: !t.found }))];
   return (
     <main id="main" tabindex="-1" class="settings">
@@ -40,7 +43,7 @@ export default function Settings() {
             <Row name="Picture quality" hint="Automatic follows your connection.">
               <Choice label="Picture" value={s().quality} options={[["auto", "Automatic"], ["best", "Best there is"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["worst", "Smallest"]]} pick={(quality) => setSettings({ quality })} />
             </Row>
-            <Row name="Play in" hint="Where an episode opens when you press play."><Pick class="btn small" label="Play in" value={s().player} options={players()} onPick={(v) => setSettings({ player: v as All["player"] })}>{players().find((p) => p.value === s().player)?.label ?? s().player}</Pick></Row>
+            <Show when={!phone}><Row name="Play in" hint="Where an episode opens when you press play."><Pick class="btn small" label="Play in" value={s().player} options={players()} onPick={(v) => setSettings({ player: v as All["player"] })}>{players().find((p) => p.value === s().player)?.label ?? s().player}</Pick></Row></Show>
             <Row name="Speed"><Slide label="Speed" min={0.5} max={3} step={0.05} value={s().speed} text={`${+s().speed.toFixed(2)}×`} set={(speed) => setSettings({ speed })} /></Row>
             <Flip name="Play the next episode by itself" hint="It starts after ten seconds, and you can stop it." on={s().autoNext} set={(autoNext) => setSettings({ autoNext })} />
             <Row name="Skip by itself" hint="What is off here gets a skip button instead." wide>
@@ -70,24 +73,25 @@ export default function Settings() {
           <Downloads />
 
           <Group id="appearance">
-            <Row name="Theme"><Seg label="Theme" value={s().theme} options={[["system", "Same as this computer"], ["dark", "Dark"], ["light", "Light"]]} pick={(theme) => setSettings({ theme })} /></Row>
+            <Row name="Theme"><Seg label="Theme" value={s().theme} options={[["system", local("Same as this computer")], ["dark", "Dark"], ["light", "Light"]]} pick={(theme) => setSettings({ theme })} /></Row>
             <Row name="Titles" hint="Romaji is the Japanese name in Latin letters."><Seg label="Titles" value={s().titleLang} options={[["english", "English"], ["romaji", "Romaji"]]} pick={(titleLang) => setSettings({ titleLang })} /></Row>
           </Group>
 
           <Tools />
 
           <Group id="data">
-            <Flip name="Share history with ani-cli" hint="Episodes you finish here show up in ani-cli’s own history, and the other way round." on={s().syncHistory} set={(syncHistory) => setSettings({ syncHistory })} />
+            <Show when={!phone}><Flip name="Share history with ani-cli" hint="Episodes you finish here show up in ani-cli’s own history, and the other way round." on={s().syncHistory} set={(syncHistory) => setSettings({ syncHistory })} /></Show>
             <Row name="Your AniList" hint="Copies in the lists of any public profile."><a class="btn small" href="/library?import">Import from AniList</a></Row>
           </Group>
 
           <Group id="about">
-            <Row name={`Serifu${version() ? ` ${version()}` : ""}`} hint={`A place to watch with ani-cli.${demo() ? " It is showing the demo library now." : ""}`}><button class="btn small" onClick={openShortcuts}>Keyboard shortcuts</button></Row>
-            <p class="fine">Everything Serifu knows about you is in plain files on this computer, and none of it is sent anywhere. Facts about shows come from AniList, episode names from ani.zip, and the times of openings and endings from AniSkip. What you search for is looked up here first, and the words go to AniList for covers, people and new shows.</p>
+            <Row name={`Serifu${version() ? ` ${version()}` : ""}`} hint={`A place to watch with ani-cli.${demo() ? " It is showing the demo library now." : ""}`}><Show when={!phone} fallback={<button class="btn small" onClick={() => setLicences(true)}>Licences</button>}><button class="btn small" onClick={openShortcuts}>Keyboard shortcuts</button></Show></Row>
+            <p class="fine">Everything Serifu knows about you is in plain files on {local("this computer")}, and none of it is sent anywhere. Facts about shows come from AniList, episode names from ani.zip, and the times of openings and endings from AniSkip. What you search for is looked up here first, and the words go to AniList for covers, people and new shows.</p>
             <p class="fine">Search knows its titles from the <a class="text" href="https://github.com/manami-project/anime-offline-database" target="_blank" rel="noreferrer">anime-offline-database</a>, under the Open Database License. The shorter list made from it, titles.txt, comes with Serifu and is yours to use as well.</p>
           </Group>
         </div>
       </div>
+      <Show when={licences()}><Licences onClose={() => setLicences(false)} /></Show>
     </main>
   );
 }
@@ -162,7 +166,7 @@ function Group(props: { id: string; beside?: JSX.Element; children: JSX.Element 
     </section>
   );
 }
-const Words = (props: { name: string; hint?: string }) => <span class="words"><span class="name">{props.name}</span><Show when={props.hint}><span class="hint">{props.hint}</span></Show></span>;
+const Words = (props: { name: string; hint?: string }) => <span class="words"><span class="name">{local(props.name)}</span><Show when={props.hint}><span class="hint">{props.hint}</span></Show></span>;
 function Row(props: { name: string; hint?: string; wide?: boolean; children: JSX.Element }) {
   return <div class="set" classList={{ wide: props.wide }}><Words name={props.name} hint={props.hint} /><div class="ctrl">{props.children}</div></div>;
 }
@@ -240,11 +244,13 @@ function Downloads() {
       <Row name="Quality" hint="What one press on a download button takes. Smaller files arrive sooner.">
         <Choice label="Download quality" value={settings().downloadQuality ?? "best"} options={[["best", "Best there is"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]]} pick={(downloadQuality) => setSettings({ downloadQuality })} />
       </Row>
-      <Show when={boot?.window ? boot.window.folder : inApp} fallback={<Row name="Folder" hint="Where new downloads go." wide><Path label="Download folder" value={settings().downloadDir} placeholder={dir()} save={save} /></Row>}>
-        <Row name="Folder" hint={dir()}><button class="btn small" onClick={() => void ask()}>Choose…</button></Row>
+      <Show when={!phone}>
+        <Show when={boot?.window ? boot.window.folder : inApp} fallback={<Row name="Folder" hint="Where new downloads go." wide><Path label="Download folder" value={settings().downloadDir} placeholder={dir()} save={save} /></Row>}>
+          <Row name="Folder" hint={dir()}><button class="btn small" onClick={() => void ask()}>Choose…</button></Row>
+        </Show>
       </Show>
       <Row name="On this computer" hint={space() ? `${space()!.used ? size(space()!.used) : "Nothing"} downloaded, ${size(space()!.free)} free` : undefined}>
-        <a class="btn small" href="/downloads">See downloads</a><button class="btn small" onClick={() => void api.openDownloads().catch((e) => toast(told(e)))}>Open folder</button>
+        <a class="btn small" href="/downloads">See downloads</a><Show when={FOLDERS}><button class="btn small" onClick={() => void api.openDownloads().catch((e) => toast(told(e)))}>{phone ? "Show in Files" : "Open folder"}</button></Show>
       </Row>
     </Group>
   );
@@ -265,7 +271,7 @@ function Tools() {
       <div class="set tool-gone" classList={{ needed: p.t.need !== "optional" }}>
         <Words name={p.t.name} hint={p.t.why} />
         <div class="ctrl"><span class="gone">{p.t.need === "optional" ? "Not installed" : "Missing"}</span><Get t={p.t} /></div>
-        <Show when={p.t.install}><div class="get"><code class="cmd">{p.t.install}</code><button class="btn small" aria-label={`Copy the command for ${p.t.name}`} onClick={() => copy(p.t.install!)}>Copy</button></div></Show>
+        <Show when={!phone && p.t.install}><div class="get"><code class="cmd">{p.t.install}</code><button class="btn small" aria-label={`Copy the command for ${p.t.name}`} onClick={() => copy(p.t.install!)}>Copy</button></div></Show>
       </div>}>
       <div class="set tool-here" title={p.t.path}><Words name={p.t.name} hint={p.t.why} /><div class="ctrl"><span class="here"><CheckIcon />{p.t.version ?? "Installed"}</span><Get t={p.t} /></div></div>
     </Show>
@@ -275,7 +281,7 @@ function Tools() {
   const main = () => doctor()!.tools.filter((t) => t.need !== "optional" && (!t.bundled || t.id === "ani-cli")).sort((a, b) => Number(a.found) - Number(b.found));
   const inside = () => doctor()!.tools.filter((t) => t.bundled && t.id !== "ani-cli").map((t) => t.name);
   const others = () => doctor()!.tools.filter((t) => t.need === "optional" && !t.bundled).sort((a, b) => Number(b.found) - Number(a.found));
-  const missing = () => main().some((t) => !t.found);
+  const missing = () => !phone && main().some((t) => !t.found);
   return (
     <Group id="tools">
       <Show when={doctor()} fallback={<p class="fine">Checking what is installed…</p>}>
@@ -283,8 +289,8 @@ function Tools() {
         <Show when={missing()}><Check /></Show>
       </Show>
       <Show when={doctor()?.tools.some((t) => t.id === "ani-cli" && t.managed)}><Flip name="Keep ani-cli up to date" hint="Serifu looks for a new version once a day." on={settings().keepAniCli !== false} set={(keepAniCli) => setSettings({ keepAniCli })} /></Show>
-      <Row name="Where ani-cli is" hint="Leave it empty and Serifu finds it by itself." wide><Path label="Path to ani-cli" value={settings().aniCliPath} placeholder="Found by itself" save={async (aniCliPath) => { await put({ aniCliPath }); setDoctor(await api.doctor()); }} /></Row>
-      <Show when={doctor() && others().length}>
+      <Show when={!phone}><Row name="Where ani-cli is" hint="Leave it empty and Serifu finds it by itself." wide><Path label="Path to ani-cli" value={settings().aniCliPath} placeholder="Found by itself" save={async (aniCliPath) => { await put({ aniCliPath }); setDoctor(await api.doctor()); }} /></Row></Show>
+      <Show when={!phone && doctor() && others().length}>
         <details class="others">
           <summary class="set"><Words name="Other programs" hint={`Serifu can open episodes in ${list(others().filter((t) => t.id !== "curl-impersonate").map((t) => t.name))} too.`} /><i class="chev" aria-hidden="true" /></summary>
           <For each={others()}>{(t) => <One t={t} />}</For>

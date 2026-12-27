@@ -11,12 +11,15 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"serifu/internal/data"
+	"serifu/internal/host"
 	"serifu/internal/model"
 )
 
@@ -85,7 +88,7 @@ func loadAssets(f fs.FS) (*assets, error) {
 }
 
 func (s *Server) boot() model.Boot {
-	return model.Boot{Version: s.Version, Demo: s.Demo, Window: s.window(), Settings: s.Store.Settings(), Doctor: s.Doctor.Last(), Home: s.cachedHome()}
+	return model.Boot{Version: s.Version, App: s.App, Demo: s.Demo, Window: s.window(), Settings: s.Store.Settings(), Doctor: s.Doctor.Last(), Home: s.cachedHome()}
 }
 
 func (s *Server) getPage(w http.ResponseWriter, r *http.Request) error {
@@ -103,6 +106,9 @@ func (s *Server) getPage(w http.ResponseWriter, r *http.Request) error {
 	}
 	if name == "titles.txt" { // whoever gets Serifu may have the catalogue too, as its licence says
 		return s.serveTitles(w, r)
+	}
+	if name == "licences.txt" && s.App != "" { // on a computer it is a file next to the program
+		return s.serveLicences(w, r)
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -159,6 +165,17 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, name string) 
 	}
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 	return nil
+}
+
+func (s *Server) serveLicences(w http.ResponseWriter, r *http.Request) error {
+	for _, dir := range host.ToolDirs() {
+		if text, err := os.ReadFile(filepath.Join(dir, "licences.txt")); err == nil {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			http.ServeContent(w, r, "licences.txt", time.Time{}, bytes.NewReader(text))
+			return nil
+		}
+	}
+	return model.Err("not_found", "The licences are missing.", "")
 }
 
 func (s *Server) serveTitles(w http.ResponseWriter, r *http.Request) error {

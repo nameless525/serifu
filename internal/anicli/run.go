@@ -4,17 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"serifu/internal/host"
 	"serifu/internal/model"
@@ -65,12 +62,8 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	self, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
 	names := slices.Clone(bridgeNames)
-	if host.Find(tput, filepath.SplitList(searchPath())) == "" {
+	if !inside && host.Find(tput, filepath.SplitList(searchPath())) == "" {
 		names = append(names, tput)
 	}
 	if a.fetch {
@@ -91,10 +84,7 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	if err != nil {
 		return nil, err
 	}
-	bin, err := stands(self, dir, a.shed, append(names, more...))
-	if err != nil {
-		return nil, err
-	}
+	names = append(names, more...)
 	w, err := json.Marshal(a.want)
 	if err != nil {
 		return nil, err
@@ -107,42 +97,21 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	if a.mode == model.Dub {
 		args = append(args, "--dub")
 	}
-	name, args, err := command(script, args)
-	if err != nil {
-		return nil, model.Err("no_ani_cli", "ani-cli can't be started.", err.Error())
-	}
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	cmd.Env = append(environ(bin),
-		"ANI_CLI_MENU="+filepath.Join(bin, bridgeName+host.Exe),
+	stdout, stderr := &capture{lines: a.lines}, &capture{lines: a.lines}
+	good, err := a.start(ctx, start{script: script, args: args, dir: dir, names: names, env: append(environ(),
 		"ANI_CLI_HIST_DIR="+dir,
 		"ANI_CLI_LOG=0",
 		"TERM=xterm",
-		runEnv+"="+dir,
-		binEnv+"="+bin,
-	)
-	cmd.Env = append(cmd.Env, a.env...)
-	host.Group(cmd) // so that stopping it also stops the curl or ffmpeg it is waiting for
-	cmd.WaitDelay = 2 * time.Second
-	stdout, stderr := &capture{lines: a.lines}, &capture{lines: a.lines}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err = host.Start(cmd); err == nil {
-		err = cmd.Wait()
-		host.EndGroup(cmd) // whatever it left running in the background
-	}
+	), out: stdout, errs: stderr})
 	tell.close()
 	if a.asked != nil {
 		host, _ := os.ReadFile(filepath.Join(dir, askedFile))
 		*a.asked = string(host)
 	}
-	if errors.Is(err, exec.ErrWaitDelay) { // it ended well, and only a leftover held the pipes open
-		err = nil
-	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	var exit *exec.ExitError
-	if err != nil && !errors.As(err, &exit) {
+	if err != nil {
 		return nil, model.Err("no_ani_cli", "ani-cli can't be started.", err.Error())
 	}
 
@@ -161,10 +130,19 @@ func run(ctx context.Context, script string, a runArgs) (*outcome, error) {
 	if a.quick {
 		o.look(dir, a.pages)
 	}
-	if err != nil {
+	if !good {
 		o.err = explain(stderr.String())
 	}
 	return o, nil
+}
+
+// start is what a run comes down to.
+type start struct {
+	script    string
+	args, env []string
+	dir       string   // the run's own, where the script begins too
+	names     []string // which we answer to
+	out, errs io.Writer
 }
 
 // standIn returns the names under which we answer for curl, and leaves the stand-ins what they need.
@@ -173,8 +151,8 @@ func (a runArgs) standIn(dir, script string, tell *telephone) ([]string, error) 
 	e := errand{Real: curls(text, searchPath()), Plain: !a.quick, Stand: a.stand, Tell: tell.address(), Secret: tell.secret, Skip: a.skip}
 	if len(e.Real) == 0 {
 		e.Real["curl"] = "" // then it is us, all the way
-	} else if !a.quick {
-		return nil, nil
+	} else if !a.quick && !inside {
+		return nil, nil // the script finds it by itself
 	}
 	data, err := json.Marshal(e)
 	if err != nil {
@@ -221,7 +199,7 @@ func cleanQuery(s string) string {
 
 // environ is our own environment without the person's ani-cli settings, which could change the
 // menu, the player or the output we rely on.
-func environ(bin string) []string {
+func environ() []string {
 	var env []string
 	for _, e := range os.Environ() {
 		name, _, _ := strings.Cut(e, "=")
@@ -229,11 +207,19 @@ func environ(bin string) []string {
 			env = append(env, e)
 		}
 	}
-	return append(env, "PATH="+bin+string(filepath.ListSeparator)+searchPath(), "BB_GLOBBING=0") // or busybox would take a "?" in a title for a pattern
+	return env
 }
+
+// startable is a PATH for builds that start nothing. Only tests have one.
+var startable func() string
 
 // searchPath is PATH, with the tools that came with Serifu in front.
 func searchPath() string {
+	if inside && startable == nil {
+		return ""
+	} else if inside {
+		return startable()
+	}
 	return strings.Join(append(host.ToolDirs(), host.SearchDirs()...), string(filepath.ListSeparator))
 }
 

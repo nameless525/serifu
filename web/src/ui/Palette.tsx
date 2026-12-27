@@ -7,7 +7,7 @@ import { arrange, leading, mergeFound, pieces, remember, type Group, type Recent
 import { match, pick } from "../lib/fuzzy";
 import { intend } from "../lib/handoff";
 import { narrow } from "../lib/layout";
-import { cmd } from "../lib/platform";
+import { cmd, local, phone } from "../lib/platform";
 import { watchPath } from "../lib/queue";
 import { QUICK } from "../lib/quick";
 import { navigate, preload } from "../lib/router";
@@ -66,7 +66,7 @@ const keepRecent = (l: Recent[]) => { putRecent(l); try { localStorage.setItem(K
 
 /* ---------- what the page has itself ---------- */
 function pages(): Item[] {
-  const go = (key: string, href: string, text: string, icon: Item["icon"], words: string, app?: string): Item => ({ key, href, text, icon, words, keys: alone ? app : undefined });
+  const go = (key: string, href: string, text: string, icon: Item["icon"], words: string, app?: string): Item => ({ key, href, text, icon, words, keys: alone && !phone ? app : undefined });
   return [
     go("home", "/", "Home", HomeIcon, "start, tonight, keep watching", cmd("1")),
     go("browse", "/browse", "Browse", BrowseIcon, "everything, filter, genres, discover", cmd("2")),
@@ -76,7 +76,7 @@ function pages(): Item[] {
     go("lines", "/library/lines", "Saved lines", QuoteIcon, "quotes, favourite lines"),
     go("history", "/library/history", "History", ClockIcon, "watched, recently watched"),
     go("settings", "/settings", "Settings", SettingsIcon, "preferences, options, configuration", cmd(",")),
-    go("tools", "/settings#tools", "ani-cli and other tools", CheckIcon, "check, doctor, mpv, iina, vlc"),
+    phone ? go("tools", "/settings#tools", "ani-cli", CheckIcon, "check, update") : go("tools", "/settings#tools", "ani-cli and other tools", CheckIcon, "check, doctor, mpv, iina, vlc"),
   ];
 }
 /** What people ask for who have no title in mind: "best anime", "new anime". */
@@ -90,10 +90,11 @@ function commands(): Item[] {
     act("mode", s.mode === "sub" ? "Prefer dubs" : "Prefer subs", VoiceIcon, s.mode === "sub" ? "switch to dub, dubs, english voices" : "switch to sub, subs, japanese voices", () => { setSettings({ mode: s.mode === "sub" ? "dub" : "sub" }); toast(s.mode === "sub" ? "Dubs first from now on." : "Subs first from now on."); }),
     act("spoilers", s.hideSpoilers ? "Show episode titles, pictures and lines" : "Cover episode titles, pictures and lines", EyeIcon, s.hideSpoilers ? "show spoilers, reveal" : "hide spoilers, cover spoilers", () => { setSettings({ hideSpoilers: !s.hideSpoilers }); toast(s.hideSpoilers ? "Episode titles, pictures and lines are all shown." : "What you haven’t watched stays covered."); }),
     { key: "import", href: "/library?import", text: "Import a list from AniList", icon: PlusIcon, words: "sync, myanimelist, mal" },
-    act("keys", "Keyboard shortcuts", KeysIcon, "help, keys, hotkeys", openShortcuts, "?"),
+    !phone && act("keys", "Keyboard shortcuts", KeysIcon, "help, keys, hotkeys", openShortcuts, "?"),
   ];
   return list.filter((x) => !!x);
 }
+const LISTED = phone ? SETTINGS.filter((s) => !s.desk).map((s) => ({ ...s, row: local(s.row), say: s.say && ((v: Parameters<typeof s.say>[0]) => local(s.say!(v))) })) : SETTINGS;
 const settingRow = (s: Setting): Item => {
   const now = () => valueOf(s, settings());
   return {
@@ -105,7 +106,7 @@ const settingRow = (s: Setting): Item => {
 
 /** The page's own things that fit, and whether they are meant before any show is. */
 function own(q: string, f?: Found): { rows: Item[]; first: boolean } {
-  const found = pick(q, [...pages(), ...lists(), ...commands(), ...SETTINGS.map(settingRow)], (i) => [i.text, ...i.words!.split(", ")]).slice(0, 4);
+  const found = pick(q, [...pages(), ...lists(), ...commands(), ...LISTED.map(settingRow)], (i) => [i.text, ...i.words!.split(", ")]).slice(0, 4);
   const mine = found[0]?.match;
   const names = f && leading(f);
   // What only the server could match was forgiven something.

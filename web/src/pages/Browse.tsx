@@ -121,7 +121,7 @@ export default function Browse() {
   let top!: HTMLElement;
   const [stuck, setStuck] = createSignal(false);
   onMount(() => {
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < innerHeight / 2), { rootMargin: "-57px 0px 0px" });
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < innerHeight / 2), { rootMargin: `-${(document.querySelector<HTMLElement>(".topbar")?.offsetHeight ?? 56) + 1}px 0px 0px` });
     io.observe(top);
     onCleanup(() => io.disconnect());
   });

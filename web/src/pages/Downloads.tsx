@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, lazy, onCleanup, Show, typ
 import { api, asFailure } from "../lib/api";
 import { downloadsQ, homeQ, mediaQ } from "../lib/data";
 import { again, download, erase, isGoing, isHere, playPath, progressText, reveal, stop } from "../lib/downloads";
-import { HERE, REVEAL } from "../lib/platform";
+import { FOLDERS, HERE, phone, REVEAL } from "../lib/platform";
 import { navigate } from "../lib/router";
 import { stageOf, visible } from "../lib/spoilers";
 import { nameOf, needAniCli, setRoom, settings, toast } from "../lib/state";
@@ -10,7 +10,7 @@ import { plural, size } from "../lib/time";
 import type { Download, DownloadSpace, Media, Resume } from "../lib/types";
 import { Empty, Failed, Pic } from "../ui/bits";
 import DownloadButton from "../ui/DownloadButton";
-import { CloseIcon, DownFailIcon, DownIcon, FolderIcon, MoreIcon, PlayIcon, RetryIcon, StopIcon, TrashIcon } from "../ui/icons";
+import { CloseIcon, DownFailIcon, DownIcon, FolderIcon, MoreIcon, PlayIcon, RetryIcon, RevealIcon, StopIcon, TrashIcon } from "../ui/icons";
 import Suggest from "../ui/Suggest";
 import Menu, { type Choice } from "../ui/Menu";
 import "./downloads.css";
@@ -64,7 +64,7 @@ export default function Downloads() {
         <h1>Downloads</h1>
         <div class="side">
           <Show when={space()}>{(s) => <span class="room num">{s().used ? `${gb(s().used)} here, ` : ""}{gb(s().free)} free</span>}</Show>
-          <button class="btn small" onClick={() => void api.openDownloads().catch(say)}><FolderIcon />Open folder</button>
+          <Show when={FOLDERS}><button class="btn small" onClick={() => void api.openDownloads().catch(say)}><FolderIcon />{phone ? "Show in Files" : "Open folder"}</button></Show>
         </div>
       </header>
 
@@ -181,13 +181,13 @@ function Group(props: { list: Download[]; open: (m: Open) => void; more: () => v
   };
   const choices = (): Choice[] => [
     { label: "Download more", icon: DownIcon, run: props.more },
-    ...(here().length ? [{ label: REVEAL, icon: FolderIcon, run: () => void reveal(here()[0]) }] : []),
+    ...(here().length && !phone ? [{ label: REVEAL, icon: FolderIcon, run: () => void reveal(here()[0]) }] : []),
     { label: "Delete all of them", icon: TrashIcon, bad: true, rule: true, sure: `Delete ${plural(list().length, "episode")} for good`, run: () => void eraseAll() },
   ];
   const one = (d: Download): Choice[] => isHere(d)
     ? [
       { label: "Play", icon: PlayIcon, run: () => void navigate(playPath(d)) },
-      { label: REVEAL, icon: FolderIcon, run: () => void reveal(d) },
+      { label: REVEAL, icon: RevealIcon, run: () => void reveal(d) },
       { label: "Delete the file", icon: TrashIcon, bad: true, rule: true, sure: "Delete it for good", run: () => void erase(d) },
     ]
     : [

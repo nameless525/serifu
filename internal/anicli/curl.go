@@ -2,6 +2,7 @@ package anicli
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"serifu/internal/host"
 )
@@ -105,8 +107,14 @@ func (r request) standIn() (string, bool) {
 	return lone + tail, plain && !r.data && strings.Contains(strings.ToLower(r.url.EscapedPath()+"?"+r.url.RawQuery), ".m3u8")
 }
 
+// caller is whoever asks for a page: until when, and in which folder. "" is the one this process is in.
+type caller struct {
+	ctx context.Context
+	at  string
+}
+
 // curl answers in the place of the program called name.
-func curl(dir, name string, args []string, out, errs io.Writer) int {
+func (c caller) curl(dir, name string, args []string, out, errs io.Writer) int {
 	var e errand
 	data, err := os.ReadFile(filepath.Join(dir, curlFile))
 	if err == nil {
@@ -118,7 +126,7 @@ func curl(dir, name string, args []string, out, errs io.Writer) int {
 		return 127
 	}
 	if e.Plain {
-		return become(dir, real, name, args, out, errs)
+		return c.become(dir, real, name, args, out, errs)
 	}
 	r, ok := parseCurl(args)
 	host := ""
@@ -128,7 +136,7 @@ func curl(dir, name string, args []string, out, errs io.Writer) int {
 	switch site, first := siteOf(dir, host); {
 	case !ok || site == "":
 	case !first && host != site && len(e.Skip) > 0:
-		return pass(dir, real, name, args, host, e.Skip, out, errs)
+		return c.pass(dir, real, name, args, host, e.Skip, out, errs)
 	case !first && host != site:
 		if body, plain := r.standIn(); e.Stand && plain && mark(dir, stoodFile) == nil {
 			r.tip.tell(e.Tell, e.Secret)
@@ -136,20 +144,20 @@ func curl(dir, name string, args []string, out, errs io.Writer) int {
 			return 0
 		}
 	default:
-		return ask(dir, real, name, args, r, out, errs)
+		return c.ask(dir, real, name, args, r, out, errs)
 	}
-	return become(dir, real, name, args, out, errs)
+	return c.become(dir, real, name, args, out, errs)
 }
 
 // pass gets a server's playlist for ani-cli, unless the server or the video in it is on one of the hosts
 // to skip. ani-cli then goes on without that server.
-func pass(dir, real, name string, args []string, host string, skip []string, out, errs io.Writer) int {
+func (c caller) pass(dir, real, name string, args []string, host string, skip []string, out, errs io.Writer) int {
 	const failed = 22 // what curl says of an HTTP error
 	if slices.Contains(skip, host) {
 		return failed
 	}
 	var body bytes.Buffer
-	if code := through(dir, real, name, args, &body, errs); code != 0 {
+	if code := c.through(dir, real, name, args, &body, errs); code != 0 {
 		return code
 	}
 	for _, h := range skip {
@@ -162,11 +170,11 @@ func pass(dir, real, name string, args []string, host string, skip []string, out
 }
 
 // through runs the real program and returns what a shell would make of its end.
-func through(dir, real, name string, args []string, out, errs io.Writer) int {
+func (c caller) through(dir, real, name string, args []string, out, errs io.Writer) int {
 	if real == "" {
-		return ownCurl(args, out, errs)
+		return c.ownCurl(args, out, errs)
 	}
-	cmd := exec.Command(real, args...)
+	cmd := exec.CommandContext(c.ctx, real, args...)
 	cmd.Args[0] = name
 	cmd.Env = pastUs(dir)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, out, errs
@@ -183,12 +191,19 @@ func through(dir, real, name string, args []string, out, errs io.Writer) int {
 	return 0
 }
 
+var naming sync.Mutex
+
 // siteOf returns the host of the run's first request, which is ani-cli's source. It is "" when that
 // request was not understood, and then nothing is stood in for.
 func siteOf(dir, host string) (site string, first bool) {
+	naming.Lock() // for those of this process. The others have files to go by
+	defer naming.Unlock()
 	path := filepath.Join(dir, siteFile)
 	if data, err := os.ReadFile(path); err == nil {
 		return string(data), false
+	}
+	if inside { // no others, and Android makes no links
+		return host, os.WriteFile(path, []byte(host), 0o600) == nil
 	}
 	// Written aside and then linked, so that whoever finds it finds all of it.
 	own := path + "." + strconv.Itoa(os.Getpid())
@@ -210,7 +225,7 @@ func sum(name string, args []string) string {
 
 // ask gets a page from the source, or a kept one. The first pages of a run are left for the driver,
 // which decides later whether they are worth keeping.
-func ask(dir, real, name string, args []string, r request, out, errs io.Writer) int {
+func (c caller) ask(dir, real, name string, args []string, r request, out, errs io.Writer) int {
 	n, key := 1, sum(name, args)
 	for ; ; n++ { // take the next number
 		f, err := os.OpenFile(filepath.Join(dir, pageFile+strconv.Itoa(n)), os.O_CREATE|os.O_EXCL, 0o600)
@@ -219,7 +234,7 @@ func ask(dir, real, name string, args []string, r request, out, errs io.Writer) 
 			break
 		}
 		if !errors.Is(err, fs.ErrExist) {
-			return become(dir, real, name, args, out, errs)
+			return c.become(dir, real, name, args, out, errs)
 		}
 	}
 	kept := filepath.Join(dir, keptFile+key)
@@ -228,10 +243,10 @@ func ask(dir, real, name string, args []string, r request, out, errs io.Writer) 
 		return 0
 	}
 	if n > keepFirst {
-		return become(dir, real, name, args, out, errs)
+		return c.become(dir, real, name, args, out, errs)
 	}
 	var body bytes.Buffer
-	if code := through(dir, real, name, args, io.MultiWriter(out, &body), errs); code != 0 {
+	if code := c.through(dir, real, name, args, io.MultiWriter(out, &body), errs); code != 0 {
 		return code
 	}
 	if code := r.status(body.Bytes()); len(code) == 3 && code[0] == '2' && body.Len() <= maxPage {
@@ -241,9 +256,9 @@ func ask(dir, real, name string, args []string, r request, out, errs io.Writer) 
 }
 
 // become leaves the rest to the real program, whose end is ours.
-func become(dir, real, name string, args []string, out, errs io.Writer) int {
-	if real == "" {
-		return ownCurl(args, out, errs)
+func (c caller) become(dir, real, name string, args []string, out, errs io.Writer) int {
+	if real == "" || inside { // this process is all of Serifu there, so nothing may take its place
+		return c.through(dir, real, name, args, out, errs)
 	}
 	code, err := host.Become(real, append([]string{name}, args...), pastUs(dir))
 	if err != nil {

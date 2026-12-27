@@ -85,9 +85,9 @@
 .get .cmd { height: 36px; line-height: 36px; }
 
 @media (max-width: 1000px) {
-  .contents { scroll-behavior: smooth; position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 10; background: var(--bg); margin: 0 calc(-1 * var(--gutter)) var(--s5); padding: 0 var(--gutter); }
+  .contents { scroll-behavior: smooth; position: sticky; top: var(--bar); z-index: 10; background: var(--bg); margin: 0 calc(-1 * var(--gutter)) var(--s5); padding: 0 var(--gutter); }
   .group { scroll-margin-top: calc(var(--bar) + 68px); }
-  .preview-at { top: calc(var(--bar) + 46px + env(safe-area-inset-top)); }
+  .preview-at { top: calc(var(--bar) + 46px); }
 }
 @media (max-width: 760px) {
   .settings .pagehead .side { flex-basis: 100%; padding: 0; }
@@ -96,8 +96,8 @@
   .set .words { flex: 1 1 170px; }
   .set.wide .ctrl { flex: 1 0 100%; }
   .set.wide .chips { flex-wrap: wrap; margin: 0; padding: 0; justify-content: start; width: 100%; }
-  .slide, .set:has(.slide) .ctrl { flex: 1 0 100%; }
-  .slide input { flex: 1; height: 40px; }
+  .slide, .set:has(.slide) .ctrl { flex: 1 0 100%; min-width: 0; }
+  .slide input { flex: 1; min-width: 0; height: 40px; }
   .settings .seg.small { height: 44px; }
   .get .cmd { height: 44px; line-height: 44px; }
   .path .field { height: 44px; font-size: 16px; }

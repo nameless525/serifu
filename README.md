@@ -6,7 +6,7 @@
 
 **Watch anime, and find any line you have heard.**
 
-An app for Windows, Mac and Linux, built on [ani-cli](https://github.com/pystardust/ani-cli).<br>No account, no ads, no tracking.
+An app for Windows, Mac, Linux, Android and iPhone, built on [ani-cli](https://github.com/pystardust/ani-cli).<br>No account, no ads, no tracking.
 
 <a href="../../releases/latest/download/Serifu.for.Windows.zip"><img src="docs/media/get-windows.svg" alt="Download for Windows" height="44"></a> <a href="../../releases/latest/download/Serifu.for.Mac.dmg"><img src="docs/media/get-mac.svg" alt="Download for macOS" height="44"></a> <a href="../../releases/latest"><img src="docs/media/get-linux.svg" alt="Download for Linux" height="44"></a>
 
@@ -68,6 +68,14 @@ The scrubber shows the dialogue of the whole episode. Point at it to read what i
 - **Your players too:** opens episodes in mpv, IINA or VLC, and with friends in Syncplay.
 - **Light and dark:** it follows your system, and so do the pictures on this page.
 
+## In your pocket
+
+The apps for Android and iPhone do all of it on the phone itself. Held upright, the script runs along under the picture. Tap twice at the side to jump ten seconds. Leave the app, and on Android it keeps playing in a small window, while on an iPhone the sound goes on.
+
+<img src="docs/media/phones.webp" alt="Three phones: Home with the last line you heard, the player with the script under the picture, and a search for a line" width="100%">
+
+Both are new. [How to get them](#on-your-phone)
+
 ## Install
 
 Everything is inside one file of less than 10 MB.
@@ -87,6 +95,13 @@ Then open Serifu, choose subtitles or dubbing, and pick something to watch.
 > - **Mac:** press *Done*, open System Settings > Privacy & Security, scroll down and press *Open Anyway*.
 >
 > Only do that with a file from this page or from somebody you know.
+
+### On your phone
+
+Serifu for Android 8 or later (64-bit, so nearly every phone since 2017) and for iPhone and iPad with iOS 17 or later does everything by itself, without a computer. Both are new and not in a release yet, so for now you [build them yourself](#build-it-yourself).
+
+- **Android:** open *Serifu for Android.apk* on the phone. It asks once whether the app you opened it with may install apps.
+- **iPhone:** Apple only lets you install an app outside the App Store when you sign it yourself. [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io) does that with *Serifu for iPhone.ipa* and your Apple ID. With a free one it lasts seven days, then you do it again. So far this app has only run in Apple's simulator, not on a real iPhone.
 
 <details>
 <summary><b>Updating, removing and other questions</b></summary>
@@ -134,7 +149,7 @@ Then open Serifu, choose subtitles or dubbing, and pick something to watch.
 
 ## How it works
 
-1. **ani-cli finds the episode.** Serifu runs it and answers its menus. The packages bring it along.
+1. **ani-cli finds the episode.** Serifu runs it and answers its menus. The packages and the apps bring it along.
 2. **The quickest server plays.** The video passes through Serifu on your computer, because browsers can't send what those servers ask for.
 3. **The subtitles are read once and kept.** The scrubber, the script and the search for lines come from them.
 
@@ -146,11 +161,13 @@ Titles, covers and air dates come from AniList, episode names from ani.zip, open
 
 ## Build it yourself
 
-You need Go 1.26 and Node 24, and Xcode or its command line tools for the Mac app.
+You need Go 1.26 and Node 24, and Xcode or its command line tools for the Mac app. The Android app needs the Android SDK with the NDK, the iPhone app a Mac with Xcode.
 
 ```sh
 make              # ./serifu, one file that opens in your browser
 make app          # dist/Serifu.app
+make android      # dist/packages/Serifu for Android.apk
+make iphone       # dist/packages/Serifu for iPhone.ipa, not signed
 make demo         # a made-up library to try everything, without ani-cli
 ```
 
@@ -177,7 +194,7 @@ make packages             # the files for other people, in dist/packages
 
 ## Credits
 
-- [ani-cli](https://github.com/pystardust/ani-cli) does all the finding.
+- [ani-cli](https://github.com/pystardust/ani-cli) does all the finding. On phones it runs in [mvdan/sh](https://github.com/mvdan/sh).
 - The names of the shows come from the [anime-offline-database](https://github.com/manami-project/anime-offline-database), used under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 - The anime in the tour and the player is [*Morevna*, Episode 3](https://morevnaproject.org/anime/episode-3/) by Morevna Project, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with its [English subtitles](https://github.com/morevnaproject-org/subtitles-translation) under CC BY 4.0. Its scenes are cropped and scaled here, and stay under that licence.
 - The library in the pictures is made up.

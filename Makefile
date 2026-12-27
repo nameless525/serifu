@@ -1,4 +1,4 @@
-VERSION ?= 0.5.1
+VERSION ?= 0.6.0
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PREFIX ?= $(HOME)/.local
 
@@ -6,7 +6,7 @@ PREFIX ?= $(HOME)/.local
 DIST ?= dist
 
 .PHONY: all web build dev demo check test install app app-only app-types install-app \
-	packages parts fetch-parts windows mac linux dmg deb appimage
+	packages parts fetch-parts windows mac linux dmg deb appimage phones android iphone phone-parts test-inside
 
 all: web build
 
@@ -39,6 +39,7 @@ check: web/node_modules
 	@test -z "$$(gofmt -l cmd internal web/embed.go)" || { gofmt -l cmd internal web/embed.go; exit 1; }
 	go vet ./...
 	$(MAKE) test
+	@if [ "$$(uname -sm)" = "Darwin arm64" ]; then $(MAKE) test-inside; else echo "The tests as on a phone need a Mac."; fi
 	cd web && npm run typecheck
 	$(MAKE) web
 	node web/scripts/budget.mjs
@@ -125,6 +126,40 @@ LICENCES := anime-offline-database encode-sans solid-js hls.js Go
 
 packages: windows deb $(if $(filter Darwin,$(ON)),dmg,appimage)
 	$(PACK) sizes $(PACKAGES)/*
+
+# ---- The apps for phones, docs/SPEC.md section 17. Android needs its SDK with the NDK and Java 17, the
+# iPhone a Mac with Xcode. SIGNING is the folder with the key for Android, made once by app/android/key.sh.
+
+SIGNING ?= $(HOME)/Library/Application Support/serifu-signing
+PHONE := $(PARTS)/phone
+INSIDE := -modfile=$(abspath $(PHONE))/mod/go.mod -tags inside
+
+phones: android iphone
+
+phone-parts: parts
+	go run packaging/phone/shell.go $(PHONE)/mod
+	install -d $(PHONE)/tools $(PACKAGES)
+	install -m 644 $(PARTS)/ani-cli $(PHONE)/tools/ani-cli
+	$(PACK) licences $(PHONE)/tools/licences.txt $(PARTS) phone ffmpeg GPL-3 $(LICENCES) sh
+
+android: phone-parts | $(FFMPEG)/android-arm64
+	SIGNING="$$([ ! -f "$(SIGNING)/key.p12" ] || echo "$(SIGNING)")" \
+		app/android/build.sh $(FFMPEG)/android-arm64 $(PHONE)/mod/go.mod $(PHONE)/tools $(PHONE)/android $(VERSION)
+	$(PACK) programs $(PHONE)/android/work/apk
+	cp "$(PHONE)/android/Serifu for Android.apk" $(PACKAGES)/
+	$(PACK) sizes "$(PACKAGES)/Serifu for Android.apk"
+
+iphone: phone-parts | $(FFMPEG)/ios-arm64
+	app/ios/build.sh device $(FFMPEG)/ios-arm64 $(PHONE)/mod/go.mod $(PHONE)/tools $(PHONE)/ios $(VERSION)
+	$(PACK) programs $(PHONE)/ios
+	cp "$(PHONE)/ios/Serifu for iPhone.ipa" $(PACKAGES)/
+	$(PACK) sizes "$(PACKAGES)/Serifu for iPhone.ipa"
+
+# All tests again, built as for a phone. Only on a Mac so far, because ffmpeg's libraries have to be there.
+test-inside: | $(FFMPEG)/darwin-arm64-lib
+	go run packaging/phone/shell.go $(PHONE)/mod
+	export CGO_CFLAGS="-I$(abspath $(FFMPEG))/darwin-arm64-lib/include" CGO_LDFLAGS="-L$(abspath $(FFMPEG))/darwin-arm64-lib/lib"; \
+		go vet $(INSIDE) ./internal/... ./cmd/serifu-phone && go test -race $(INSIDE) ./internal/...
 
 # ani-cli and the pieces listed in packaging/parts.txt, and the pictures.
 parts:

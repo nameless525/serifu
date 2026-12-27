@@ -33,7 +33,7 @@ export type SearchParams = {
 };
 
 const CHECK = inApp ? "It is being started again. Try once more in a moment." : "Check that it is still open.";
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, read: (text: string) => unknown = JSON.parse): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, init);
@@ -50,7 +50,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  return (text ? read(text) : undefined) as T;
 }
 
 const get = <T,>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
@@ -115,6 +115,8 @@ export const api = {
   askFolder: (dir: string) => send<{ dir: string }>("POST", "/api/folder", { dir }),
   savePicture: (name: string, png: Blob) => request<{ file: string }>(`/api/pictures?name=${enc(name)}`, { method: "POST", headers: { "content-type": "image/png" }, body: png }),
   openDownloads: () => send("POST", "/api/downloads-folder/open"),
+  /** Of everything inside. Only phones have it: elsewhere it is a file beside the app. */
+  licences: () => request<string>("/licences.txt", undefined, (t) => t),
   retryDownload: (key: string) => send("POST", `/api/downloads/${enc(key)}/retry`),
   revealDownload: (key: string) => send("POST", `/api/downloads/${enc(key)}/reveal`),
 

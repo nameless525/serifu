@@ -1,6 +1,8 @@
 import Home from "./pages/Home";
+import { kit } from "./lib/app";
 import type { RouteDef } from "./lib/router";
 import { browseKey, downloadsQ, homeQ, libraryQ, mediaQ, searchQ, weekQ } from "./lib/data";
+import { phone } from "./lib/platform";
 import { weekStart } from "./lib/time";
 
 /** Every page. Home is in the first bundle, the rest arrive when their link is touched. */
@@ -14,5 +16,5 @@ export const routes: RouteDef[] = [
   { path: "/library", tab: "library", load: () => import("./pages/Library"), data: () => libraryQ.prefetch() },
   { path: "/library/:view", tab: "library", load: () => import("./pages/Library"), data: () => libraryQ.prefetch() },
   { path: "/settings", tab: "settings", load: () => import("./pages/Settings") },
-  { path: "/watch/:id/:ep", load: () => import("./player/index") },
+  { path: "/watch/:id/:ep", load: async () => { const page = import("./player/index"); if (phone) kit.touch = await import("./player/touch"); return page; } },
 ];

@@ -15,13 +15,17 @@
 <div id="app"></div>
 <script id="boot" type="application/json">null</script>
 <script>
-/* Theme and room colour before the first paint, so nothing flashes. */
+/* Theme, room colour and which phone app this is in before the first paint, so nothing flashes. */
 (function(d,b,t,c){try{b=JSON.parse(document.getElementById("boot").textContent)}catch(e){}
 t=b?b.settings.theme:localStorage.getItem("serifu.theme")||"system";
 if(t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches))d.dataset.theme="light";
 c=b&&b.home&&location.pathname==="/"&&b.home.resume[0]&&b.home.resume[0].card.color;
-if(!/Mac|iP/.test(navigator.platform))d.dataset.bars="";
-if(c){d.style.setProperty("--hue",c.hue);d.style.setProperty("--tint",c.tint)}})(document.documentElement)
+if(b&&b.app)d.dataset.app=b.app;else if(!/Mac|iP/.test(navigator.platform))d.dataset.bars="";
+if(c){d.style.setProperty("--hue",c.hue);d.style.setProperty("--tint",c.tint)}
+/* Where Android's own bars and the camera lie on the page: "24 0 48 0", from the top round to the left. */
+function edges(e){["top","right","bottom","left"].forEach(function(k,i){d.style.setProperty("--safe-"+k,(+e.split(" ")[i]||0)+"px")})}
+if(b&&b.app==="android"){if(window.serifuApp&&serifuApp.edges)edges(serifuApp.edges());addEventListener("serifu:edges",function(e){edges(e.detail)})}
+})(document.documentElement)
 </script>
 <script type="module" src="/src/index.tsx"></script>
 </body>

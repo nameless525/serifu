@@ -41,7 +41,7 @@
   --r-ctl: 9px;   /* things you press */
   --r-box: 14px;  /* sheets, menus' big sisters */
   --spine: 84px;  /* lib/layout.ts knows it too */
-  --bar: 56px;    /* the bar along the top, and the strip that moves the Mac window */
+  --bar: calc(56px + var(--safe-top)); /* the bar along the top, and the strip that moves the Mac window */
   --gutter: clamp(16px, 2.6vw, 40px);
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);

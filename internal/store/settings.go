@@ -23,6 +23,9 @@ func defaultDownloads() string {
 	if err != nil {
 		return "Serifu"
 	}
+	if host.OnPhone() { // that folder is ours alone
+		return films
+	}
 	return filepath.Join(films, "Serifu")
 }
 

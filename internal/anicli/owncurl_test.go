@@ -17,6 +17,8 @@ import (
 	"serifu/internal/relay"
 )
 
+func here(t *testing.T) caller { return caller{ctx: t.Context()} }
+
 func website(t *testing.T, f http.HandlerFunc) string {
 	s := httptest.NewServer(f)
 	t.Cleanup(s.Close)
@@ -48,7 +50,7 @@ func TestOwnCurlRefusesThisComputer(t *testing.T) {
 	site := website(t, func(http.ResponseWriter, *http.Request) { asked = true })
 	for _, u := range []string{site, "http://localhost" + site[strings.LastIndex(site, ":"):], "http://10.0.0.1/", "http://169.254.169.254/"} {
 		var out, errs bytes.Buffer
-		if code := ownCurl([]string{"-sSL", "-w", " %{http_code}", u}, &out, &errs); code != curlConnect || out.String() != " 000" || errs.Len() == 0 {
+		if code := here(t).ownCurl([]string{"-sSL", "-w", " %{http_code}", u}, &out, &errs); code != curlConnect || out.String() != " 000" || errs.Len() == 0 {
 			t.Errorf("%s: %d %q %q", u, code, out.String(), errs.String())
 		}
 	}
@@ -56,10 +58,10 @@ func TestOwnCurlRefusesThisComputer(t *testing.T) {
 		t.Error("it went there")
 	}
 	var out, errs bytes.Buffer
-	if code := ownCurl([]string{"-s", "http://no.such.host.invalid/"}, &out, &errs); code != curlName || out.Len()+errs.Len() != 0 {
+	if code := here(t).ownCurl([]string{"-s", "http://no.such.host.invalid/"}, &out, &errs); code != curlName || out.Len()+errs.Len() != 0 {
 		t.Errorf("%d %q %q", code, out.String(), errs.String())
 	}
-	if code := ownCurl([]string{"--nonsense"}, &out, &errs); code != curlUsage {
+	if code := here(t).ownCurl([]string{"--nonsense"}, &out, &errs); code != curlUsage {
 		t.Error(code)
 	}
 }
@@ -131,7 +133,7 @@ func TestOwnCurlIsLikeCurl(t *testing.T) {
 		}
 		want := result(string(data))
 		var out, errs bytes.Buffer
-		got := ownCurl(args, &out, &errs)
+		got := here(t).ownCurl(args, &out, &errs)
 		if have := result(out.String()); got != code || have != want {
 			t.Errorf("%q\n got %d %q\nwant %d %q", args, got, have, code, want)
 		}

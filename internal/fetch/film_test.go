@@ -31,12 +31,12 @@ func TestMain(m *testing.M) {
 
 var (
 	ts, pieces, mark, silence = fetchtest.TS, fetchtest.Pieces, fetchtest.Mark, fetchtest.Silence
-	ffmpeg                    = fetchtest.FFmpeg
+	realFFmpeg                = fetchtest.FFmpeg
 )
 
 func run(t *testing.T, args ...string) {
 	t.Helper()
-	if out, err := exec.Command(ffmpeg(t), append([]string{"-nostdin", "-v", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
+	if out, err := exec.Command(realFFmpeg(t), append([]string{"-nostdin", "-v", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
@@ -145,7 +145,7 @@ var local = relay.Client(relay.Transport(true))
 func (s *server) get(ctx context.Context, path string, change ...func(*Film)) (file string, err error) {
 	s.t.Helper()
 	dir := s.t.TempDir()
-	f := Film{URL: s.URL + path, Out: filepath.Join(dir, "a film.mp4"), Temp: filepath.Join(dir, "tmp"), FFmpeg: ffmpeg(s.t), Client: local}
+	f := Film{URL: s.URL + path, Out: filepath.Join(dir, "a film.mp4"), Temp: filepath.Join(dir, "tmp"), FFmpeg: realFFmpeg(s.t), Client: local}
 	for _, c := range change {
 		c(&f)
 	}

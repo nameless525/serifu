@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- What shows for the moment before the page is there. The page's own colour follows, and is kept for the next start. -->
+	<color name="light">#f4f3f0</color>
+	<color name="dark">#111110</color>
+	<color name="room">@color/light</color>
+	<color name="ink">#11171b</color>
+	<color name="brand">#ffe14d</color>
+	<style name="Light" parent="android:Theme.Material.Light.NoActionBar">
+		<item name="android:windowBackground">@color/light</item>
+		<item name="android:windowSplashScreenBackground">@color/light</item>
+		<item name="android:colorAccent">#7a6400</item>
+		<item name="android:statusBarColor">#00000000</item>
+		<item name="android:navigationBarColor">#00000000</item>
+		<item name="android:windowLightStatusBar">true</item>
+	</style>
+	<style name="Dark" parent="android:Theme.Material.NoActionBar">
+		<item name="android:windowBackground">@color/dark</item>
+		<item name="android:windowSplashScreenBackground">@color/dark</item>
+		<item name="android:colorAccent">@color/brand</item>
+		<item name="android:statusBarColor">#00000000</item>
+		<item name="android:navigationBarColor">#00000000</item>
+	</style>
+	<style name="Page" parent="Light" />
+</resources>

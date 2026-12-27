@@ -452,3 +452,62 @@ An `Index` is safe for many readers and one writer, and a `Find` never waits for
 | Seasons and parts | 90 % | 97 % |
 
 **Budgets** on an M-series Mac: `Find` 5 ms at the 95th percentile over those queries, `/api/find` 10 ms, lines 20 ms in 1,000 episodes. Ready 200 ms after it is first wanted, and it is first wanted when the search window opens, so that starting takes no longer and no more memory. 45 MB more memory at most, and 80 with 1,000 episodes of subtitles. The catalogue at most 5 MB, and 1.4 MB as LZMA. Every package stays under 10 MB: the page is embedded once, uncompressed (it never crosses a network), and in the Mac app page and catalogue lie once in Resources instead of in both halves of the program.
+
+## 17. Android and iPhone
+
+Two apps that stand alone, like the packages of section 15, and are not in any store: `Serifu for Android.apk` and `Serifu for iPhone.ipa`. Same page, same Go code, no other computer needed. Android 8 and later on 64-bit ARM; iOS and iPadOS 17 and later. Each file under 10 MB.
+
+**One process.** A phone doesn't let an app start programs, so everything that is one elsewhere runs inside: builds with the tag **`inside`** have the shell for ani-cli (`internal/shell`, on `mvdan.cc/sh`, with our own sed, grep and so on, compared with the real ones in its tests), the stand-ins as functions, and ffmpeg's libraries (`internal/ffmpeg`). Computers never get such a build, but it runs there, and `make check` runs all tests with it too. The shell library needs corrections that `packaging/phone/shell.go` makes in a copy.
+
+**The core** is `internal/phone`: one server on 127.0.0.1, usual port 4649. `cmd/serifu-phone` makes a C library of it with four functions:
+
+| | |
+|---|---|
+| `char *SerifuStart(const char *config)` | `phone.Config` as JSON → `{"url":"http://127.0.0.1:4649/?key=…"}` or `{"error":"…"}`. The app calls it at the start and each time it comes to the front, off the main thread: a server that still answers stays, a lost port is opened again |
+| `char *SerifuNext(void)` | waits for the next event, as JSON (below). On a thread of its own, in a loop |
+| `void SerifuStop(void)` | saves and ends, in 4 s at most |
+| `void SerifuFree(char *)` | for what the first two return |
+
+Java has the same as `app.serifu.Core.start/next/stop` with UTF-8 bytes.
+
+| core → app | |
+|---|---|
+| `{type:"open", target}` | an address for the browser, or the downloads folder |
+| `{type:"file", file}` | offer what can be done with this download: open elsewhere, share, save |
+| `{type:"downloads", n, title, ep, pct, held}` | how many are under way or waiting, and the one at work. Until `n` is 0 the app does what it can to stay awake |
+| `{type:"downloaded", key, title, ep}`, `{type:"undownloaded", …, error}` | say so when the app isn't in front. Title and number only, nothing that spoils |
+
+**Only our app.** On Android every app can reach 127.0.0.1. So each process makes up a key; `?key=` on the first address becomes a cookie (HttpOnly, SameSite=Strict), and without it nothing answers but the relay, whose addresses can't be guessed. The web view opens nothing but that address; any other link goes to the browser. Only that page can call the app.
+
+**The page knows** by `boot.app`, `"android"` or `"ios"`, which the inline script puts on `<html data-app>`. `tell` posts to `window.webkit.messageHandlers.serifu` on iOS and calls `window.serifuApp.post(JSON)` on Android.
+
+| page → app | |
+|---|---|
+| `{type:"room", bg, dark, over}` | colour behind the page, and whether it is dark. `over`: a dark picture lies under the status bar right now, so clock and battery have to be light in any case |
+| `{type:"player", open, playing, controls}` | open: the system's bars go, and the screen may turn. Playing: it stays on |
+| `{type:"now", show, title, art, pos, dur, rate, playing, next, prev}` | for the lock screen, headphones and the small window. After every change and seek, not every second. `null` for `show` when nothing is open. Android only: on iOS Media Session does it |
+| `{type:"turn", wide}` | the player's full screen button: keep it landscape, or as the phone is held |
+| `{type:"pip"}` | the player's button for a small window. Android only |
+| `{type:"picture", file}` | a frame was saved with `POST /api/pictures`; put it with the other pictures |
+
+| app → page | |
+|---|---|
+| `serifu:do` with a name of section 12 | `next-episode previous-episode back-10 forward-10`, from headphones and the small window. And two that only phones have, because `play` is a switch: `pause` and `resume`. After `pause` nothing starts by itself again, even if the system had already stopped the video |
+| `serifu:seek`, seconds | from the lock screen |
+| `serifu:small`, true or false | Android's small window shows the whole page, so everything but picture and lines has to go |
+| `serifu:turned`, true or false | whether `turn` is in force |
+| `serifu:edges`, `"24 0 48 0"` | Android: the four are different now |
+| `await window.serifuLeave?.()` | the app goes to the back: save the place |
+| `window.serifuBack()` → bool | Android's back: closes what is on top (menu, sheet, player), else goes back a page. False on the first page, and then the app goes to the back |
+
+**On a phone** the page leaves out what isn't there: other players, the path of ani-cli, the choice of a folder, ani-cli's own history, keyboard keys. *Show in Finder* becomes *Share or open…*, *This Mac* becomes *This phone*. The page has the whole screen, also under the system's bars and the camera, and keeps what matters clear of them: `--safe-top`, `--safe-right`, `--safe-bottom` and `--safe-left` in CSS. They are `env(safe-area-inset-*)`; on Android the inline script sets them on `<html>` from `serifuApp.edges()`, `"24 0 48 0"` in pixels, top, right, bottom, left, because older web views don't know them.
+
+**By touch** (`web/src/player/touch.tsx`): one tap on the picture shows or hides the controls, two on the left or right third jump ten seconds, and every further one ten more. A tap that brings the controls never presses one of them: browsers send the click after the finger has lifted, to whatever is there by then. The ribbon hears of a thumb only once it goes sideways, because it may be on its way up from the edge of the phone. A slider in Settings goes back to what it was when the touch turns out to be a scroll. Held upright, the script is under the picture until somebody closes it.
+
+`GET /licences.txt` has the licences of everything inside, since there is no folder to find them in. Settings shows them.
+
+**Android** (`app/android`): Java and the system's own classes only, built by the Makefile with the SDK's tools, no Gradle. While something downloads or a copy is being saved, a foreground service with a quiet notification keeps it alive. While something plays, leaving the app makes a small window; where that isn't allowed, and when the screen goes off, it pauses. Downloads are in the app's own folder, which can stay when the app is removed.
+
+**iPhone** (`app/ios`): Swift, UIKit, built by the Makefile with Xcode's tools. Downloads show in Files under *On My iPhone > Serifu*. They only go on for a short while after the app leaves the front, and continue when it is back. The sound of an episode goes on, also with the screen locked: the video comes from our own process, so the app plays silence beside it to stay awake. An iPad lets no app turn its screen, so the button for that isn't there.
+
+**Signing.** Android: with our own key, which is never in the repository. The same key every time, or nobody can update. Installing asks once to allow it. iPhone: Apple lets nobody install an app that no paid account has signed, so the `.ipa` is unsigned, and whoever wants it signs it with an Apple ID of their own (AltStore, Sideloadly); with a free one that lasts 7 days at a time. The README says so plainly.

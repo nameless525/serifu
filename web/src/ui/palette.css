@@ -44,7 +44,7 @@ mark { background: none; color: inherit; }
 
 @media (max-width: 760px), (hover: none) { .hints { display: none; } }
 @media (max-width: 760px) {
-  .palette { margin: 0; max-width: none; width: 100vw; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; padding-top: env(safe-area-inset-top); }
+  .palette { margin: 0; max-width: none; width: 100vw; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; padding-top: var(--safe-top); }
   .ask-in { padding: 0 6px 0 16px; gap: 12px; }
   .ask-in input { height: 58px; font-size: 1.125rem; }
   .hit > a { min-height: 50px; }

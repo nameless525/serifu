@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -185,8 +186,11 @@ func (o *curlLine) value(f, v string) error {
 }
 
 // ownCurl does what a command line asks for, as curl would.
-func ownCurl(args []string, out, errs io.Writer) int {
+func (c caller) ownCurl(args []string, out, errs io.Writer) int {
 	o, err := readCurl(args)
+	if o.file != "" && !filepath.IsAbs(o.file) {
+		o.file = filepath.Join(c.at, o.file)
+	}
 	if err == nil && o.url == nil {
 		err = errors.New("no address")
 	}
@@ -194,7 +198,7 @@ func ownCurl(args []string, out, errs io.Writer) int {
 		fmt.Fprintln(errs, "curl: "+err.Error())
 		return curlUsage
 	}
-	status, code, err := o.fetch(out)
+	status, code, err := o.fetch(c.ctx, out)
 	if err != nil && o.talk {
 		fmt.Fprintf(errs, "curl: (%d) %v\n", code, err)
 	}
@@ -203,8 +207,7 @@ func ownCurl(args []string, out, errs io.Writer) int {
 	return code
 }
 
-func (o *curlLine) fetch(out io.Writer) (status, code int, err error) {
-	ctx := context.Background()
+func (o *curlLine) fetch(ctx context.Context, out io.Writer) (status, code int, err error) {
 	if o.limit > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, o.limit)

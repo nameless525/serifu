@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { download, downloadOf, isGoing, isHere, lacking } from "../lib/downloads";
+import { phone } from "../lib/platform";
 import { nameOf, settings } from "../lib/state";
 import { plural } from "../lib/time";
 import type { Media, Mode, Settings } from "../lib/types";
@@ -70,7 +71,7 @@ export default function DownloadSheet(props: { m: Media; mode: Mode; next?: stri
           <Show when={lacking().length}><p>{lacking().map((t) => t.name).join(" and ")} {lacking().length > 1 ? "are" : "is"} needed for downloads. <a class="text" href="/settings#tools" onClick={() => props.onClose()}>See how to get {lacking().length > 1 ? "them" : "it"}</a></p></Show>
           <Show when={left()}><p role="status">{left()}</p></Show>
           <button class="go" disabled={!eps().length}>{eps().length === 1 ? `Download episode ${eps()[0]}` : eps().length ? `Download ${plural(eps().length, "episode")}` : chosen().length ? "Nothing left to download" : "No such episodes"}</button>
-          <Show when={settings().downloadDir}>{(d) => <p class="quiet">Saved in {shortDir(d())}</p>}</Show>
+          <Show when={!phone && settings().downloadDir}>{(d) => <p class="quiet">Saved in {shortDir(d())}</p>}</Show>
         </div>
       </form>
     </Dialog>

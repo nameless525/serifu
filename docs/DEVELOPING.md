@@ -77,3 +77,16 @@
 - `SERIFU_TRACE=1` prints how long after launch the window, the server and the first paint arrive.
 - `SERIFU_PLAIN=1` makes every lookup a plain ani-cli run. Compare with it when an episode can't be found.
 - Don't run `BenchmarkLargeLibrary` and `BenchmarkSegment` in a loop together: they use up the Mac's local ports for some minutes.
+
+# The apps for phones (`app/android`, `app/ios`, `internal/phone`)
+
+`SPEC.md`, section 17, has the whole agreement between the core, the page and the two apps. Change it there first.
+
+    make test-inside                                # all Go tests, built as for a phone
+    go run packaging/phone/try.go android 5210      # the page as the app has it, in a browser, with the demo
+    make android iphone
+
+- The build tag `inside` is what makes a phone's build: `internal/shell` instead of `/bin/sh`, `internal/ffmpeg` with the libraries linked in, no other programs. Code that starts a program needs an answer for it, see `host.OnPhone()`.
+- `internal/shell` has its own `sed`, `grep`, `tr`, `cut` and so on, only with the options that ani-cli uses. An unknown option is an error, never ignored. When a new ani-cli needs more, the tests compare with the real tools: `go test -tags inside ./internal/shell`. A phone only accepts a newer ani-cli when every program in it is known (`anicli.Fits`).
+- On Android, the page of a test build shows up in `chrome://inspect` of Chrome on a computer that adb is connected to. In the Simulator, use Safari's Develop menu.
+- Go doesn't see environment variables that an app sets after the library was loaded. Use `phone.Config`.
