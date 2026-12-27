@@ -20,7 +20,7 @@ Someone gets one file in a chat, opens it, and watches. `SPEC.md`, section 15, s
 
 6. **Put them on the Releases page**, at the commit they were built from. The words after `#` are what the page shows:
 
-       gh release create v0.6.0 --target <commit> --title "Serifu 0.6.0" "dist/packages/Serifu for Windows.zip#Serifu for Windows.zip" …
+       gh release create v0.7.0 --target <commit> --title "Serifu 0.7.0" "dist/packages/Serifu for Windows.zip#Serifu for Windows.zip" …
 
 7. **Send them.** Whoever gets one on Windows sees "Windows protected your PC" and on a Mac "can't be opened". `How to install.txt` says what to press. Serifu is not signed, and nothing in it tries to get around that.
 

@@ -1,6 +1,7 @@
 package door
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -202,10 +203,14 @@ func status(program string, within time.Duration) []byte {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, "serve", "status", "--json")
 	cmd.Env = append(os.Environ(), "TAILSCALE_BE_CLI=1") // on a Mac it is the app itself, which must not open
-	cmd.WaitDelay = 100 * time.Millisecond
-	host.Quiet(cmd)
-	out, _ := cmd.Output()
-	return out
+	var out bytes.Buffer
+	cmd.WaitDelay, cmd.Stdout = 100*time.Millisecond, &out
+	host.Group(cmd) // it may be a launcher, and what that started must not live on
+	defer host.EndGroup(cmd)
+	if host.Start(cmd) != nil || cmd.Wait() != nil {
+		return nil
+	}
+	return out.Bytes()
 }
 
 type serving struct {

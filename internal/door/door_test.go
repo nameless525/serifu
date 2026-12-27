@@ -721,14 +721,29 @@ func TestLeading(t *testing.T) {
 func TestAskingTailscale(t *testing.T) {
 	dir := t.TempDir()
 	good := hosttest.Program(t, filepath.Join(dir, "tailscale"), "#!/bin/sh\necho \"$@\"\n")
-	// Windows looks through a new program before it starts, and that may take longer than we wait otherwise.
+	// A busy computer may need longer than we wait otherwise.
 	if got := strings.TrimSpace(string(status(good, time.Minute))); got != "serve status --json" {
 		t.Errorf("%q", got)
 	}
-	slow := hosttest.Program(t, filepath.Join(dir, "slow"), "#!/bin/sh\nsleep 20\n")
+	// Some package managers put a launcher in front. Stopping only that would leave the program itself.
+	log := filepath.Join(dir, "pid")
+	slow := hosttest.Program(t, filepath.Join(dir, "slow"), "#!/bin/sh\nsh -c 'echo $$ >\"$1\"; sleep 60; :' x '"+log+"'\n:\n")
 	began := time.Now()
-	status(slow, patience)
-	if took := time.Since(began); took > 10*time.Second {
+	if got := status(slow, 3*patience); len(got) != 0 { // so that a slow computer gets to starting the second one
+		t.Errorf("%q", got)
+	}
+	if took := time.Since(began); took > 15*time.Second {
 		t.Errorf("waited %v", took)
+	}
+	data, _ := os.ReadFile(log)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 0; host.Alive(pid); n++ {
+		if n == 100 {
+			t.Fatal("what it started lives on")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
