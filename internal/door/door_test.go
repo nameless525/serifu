@@ -721,13 +721,14 @@ func TestLeading(t *testing.T) {
 func TestAskingTailscale(t *testing.T) {
 	dir := t.TempDir()
 	good := hosttest.Program(t, filepath.Join(dir, "tailscale"), "#!/bin/sh\necho \"$@\"\n")
-	if got := strings.TrimSpace(string(status(good))); got != "serve status --json" {
+	// Windows looks through a new program before it starts, and that may take longer than we wait otherwise.
+	if got := strings.TrimSpace(string(status(good, time.Minute))); got != "serve status --json" {
 		t.Errorf("%q", got)
 	}
 	slow := hosttest.Program(t, filepath.Join(dir, "slow"), "#!/bin/sh\nsleep 20\n")
 	began := time.Now()
-	status(slow)
-	if took := time.Since(began); took > 3*time.Second {
+	status(slow, patience)
+	if took := time.Since(began); took > 10*time.Second {
 		t.Errorf("waited %v", took)
 	}
 }

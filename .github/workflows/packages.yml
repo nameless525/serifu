@@ -108,7 +108,7 @@ jobs:
           $env:SERIFU_SHELL = 'system'
           go test $mod -timeout 3m -v ./internal/anicli ./internal/downloads >> test.log 2>&1
           if ($LASTEXITCODE) { $bad = $LASTEXITCODE }
-          Select-String -Path test.log -Pattern '^\s*--- (FAIL|SKIP)|^(FAIL|panic|ok)\b|build failed|one lookup took' | ForEach-Object { $_.Line }
+          Select-String -Path test.log -Pattern '^\s*--- (FAIL|SKIP)|^(FAIL|panic|ok)\b|build failed|one lookup took|^\s+\w+_test\.go:\d+: ' | ForEach-Object { $_.Line }
           exit $bad
       - if: always()
         uses: actions/upload-artifact@v5

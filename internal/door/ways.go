@@ -21,7 +21,10 @@ import (
 	"serifu/internal/model"
 )
 
-const aboutFor = time.Minute
+const (
+	aboutFor = time.Minute
+	patience = time.Second // with Tailscale. Its plain address does too
+)
 
 // about is what this computer is called, asked for at most once a minute.
 type about struct {
@@ -176,7 +179,7 @@ func (a *about) served(port int) string {
 	if a.serveAt.IsZero() || time.Since(a.serveAt) > aboutFor || a.servePt != port {
 		a.serve, a.servePt, a.serveAt = "", port, time.Now()
 		if program := tailscale(); program != "" {
-			a.serve = leading(status(program), port)
+			a.serve = leading(status(program, patience), port)
 		}
 	}
 	return a.serve
@@ -194,8 +197,8 @@ func tailscale() string {
 	return ""
 }
 
-func status(program string) []byte {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+func status(program string, within time.Duration) []byte {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, "serve", "status", "--json")
 	cmd.Env = append(os.Environ(), "TAILSCALE_BE_CLI=1") // on a Mac it is the app itself, which must not open
